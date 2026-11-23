@@ -16,14 +16,18 @@ export const itemMethods = {
             this.spawnLevelUpParticles();
             this.logMessage(`LEVEL UP! You reached Level ${this.player.lvl}!`, 'log-level');
 
+            // Owed talent picks live on the player so they are autosaved and survive a closed tab
+            this.player.pendingTalents = (this.player.pendingTalents || 0) + 1;
             this.levelUpAnim = { timer: 0, phase: 'zoom' };
             this.emitHud();
-            setTimeout(() => this.openTalentDraft(), 900);
+            const owner = this.player;
+            setTimeout(() => { if (this.player === owner) this.openTalentDraft(); }, 900);
         }
     },
 
     openTalentDraft() {
         if (!this.player || this.player.hp <= 0 || this.gameOverHandled) return;
+        if (!(this.player.pendingTalents > 0) || this.ui.hasModal('talent')) return;
         const pool = BASE_TALENTS.slice();
         const classTalent = CLASS_TALENTS[this.player.classType];
         if (classTalent) pool.push(classTalent);
@@ -42,7 +46,7 @@ export const itemMethods = {
             if (choices.length >= 3) break;
             if (!choices.includes(t)) choices.push(t);
         }
-        if (choices.length === 0) return; // every talent already owned
+        if (choices.length === 0) { this.player.pendingTalents = 0; return; } // every talent already owned
 
         this.ui.openModal('talent', {
             lvl: this.player.lvl,
@@ -63,7 +67,9 @@ export const itemMethods = {
         const t = TALENT_DEFS[id];
         if (!t || this.talents.includes(id)) return;
         this.ui.closeModal('talent');
+        this.player.pendingTalents = Math.max(0, (this.player.pendingTalents || 0) - 1);
         this.applyTalent(t);
+        this.saveAutosave();
     },
 
     // [old] 

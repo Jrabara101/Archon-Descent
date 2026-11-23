@@ -22,6 +22,8 @@ export const runMethods = {
     initNewPlayer(playerClass) {
         this.gameOverHandled = false;
         this.paused = false;
+        // A stairs/chasm transition from the previous run must not fire into this one
+        this.transition = null; this.chasmFalling = false;
         this.ui.clearLog();
 
         this.inventory = Array(12).fill(null);
@@ -357,6 +359,7 @@ export const runMethods = {
         music.duck(false);
         music.stop();
         if (this.player && this.player.hp > 0 && !this.gameOverHandled) this.saveAutosave();
+        this.transition = null; this.chasmFalling = false;
         this.player = null;
         this.emitHud();
         this.ui.navigate('title');
@@ -364,6 +367,7 @@ export const runMethods = {
 
     togglePause() {
         if (!this.player || this.player.hp <= 0 || this.gameOverHandled) return;
+        if (this.transition) return; // finish the stairs fade before the pause menu can quit the run
         const open = this.ui.hasModal('pause');
         if (!open && this.ui.isBlocking()) return; // a draft, shop or other modal owns input
         this.paused = !open;
@@ -446,6 +450,7 @@ export const runMethods = {
 
         this.gameOverHandled = false;
         this.paused = false;
+        this.transition = null; this.chasmFalling = false;
         this.ui.clearLog();
 
         this.level = data.level; this.player = data.player; this.inventory = data.inventory; this.equipped = data.equipped;
@@ -499,6 +504,16 @@ export const runMethods = {
         sfx.playVictory();
         music.start(); music.setBiome(this.textures.currentBiome); music.setTarget(0);
         this.logMessage('Resumed your expedition.', 'log-system');
+
+        // A level-up choice left unanswered when the game closed is offered again.
+        // Saves from before this counter existed: infer it from levels vs talents owned.
+        if (typeof this.player.pendingTalents !== 'number') {
+            this.player.pendingTalents = Math.max(0, (this.player.lvl || 1) - 1 - this.talents.length);
+        }
+        if (this.player.pendingTalents > 0) {
+            const owner = this.player;
+            setTimeout(() => { if (this.player === owner) this.openTalentDraft(); }, 600);
+        }
         return true;
     },
 };

@@ -301,6 +301,14 @@ export const generationMethods = {
                 for (let ry = y; ry < y + h && ry < this.mapHeight - 1; ry++) this.map[ry][rx] = 1;
             }
             const room = { x, y, w, h, cx: Math.floor(x + w / 2), cy: Math.floor(y + h / 2) };
+            // Punch a doorway through the 2-tile wall back to the previous room, on the
+            // shared centre line, so the chain of rooms is actually walkable to the stairs.
+            if (rooms.length > 0) {
+                for (let d = 1; d <= 2; d++) {
+                    if (horizontal) this.map[room.cy][x - d] = 1;
+                    else this.map[y - d][room.cx] = 1;
+                }
+            }
             rooms.push(room);
             cursor += (horizontal ? w : h) + 2;
         }

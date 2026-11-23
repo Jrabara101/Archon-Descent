@@ -267,6 +267,12 @@ export const combatMethods = {
                     this.dropGoldAt(enemy.x, enemy.y, 100 + this.level * 10);
                     this.dropRelicAt(enemy.x, enemy.y);
                     this.recordBossKill(enemy.codexKey);
+                    // Its bound helpers fade with it (no XP or loot: they were part of the guardian)
+                    let freed = 0;
+                    this.enemies.forEach(m => {
+                        if (m.boundToBoss && !m.dying) { m.hp = 0; m.dying = true; m.deathTimer = 1.0; freed++; }
+                    });
+                    if (freed > 0) this.logMessage('With their master fallen, the bound servants crumble to dust.', 'log-system');
                 } else if (enemy.codexKey === 'mimic') {
                     this.dropLootAt(enemy.x, enemy.y);
                     this.dropGoldAt(enemy.x, enemy.y, 40 + this.level * 6);
@@ -388,7 +394,7 @@ export const combatMethods = {
                 const sx = enemy.x + (Math.random() < 0.5 ? 2 : -2) + (i === 2 ? 1 : 0);
                 const sy = enemy.y + (Math.random() < 0.5 ? 2 : -2);
                 if (sx >= 0 && sx < this.mapWidth && sy >= 0 && sy < this.mapHeight && this.map[sy][sx] === 1 && !this.enemies.some(e => e.x === sx && e.y === sy)) {
-                    this.enemies.push({ x: sx, y: sy, visualX: sx, visualY: sy, name: minion.name, hp: minion.hp, maxHp: minion.hp, atk: minion.atk, def: 1, xpReward: 25, icon: minion.icon, color: minion.color, codexKey: minion.codexKey, ai: 'melee', statuses: [], aware: true, elite: false, affixes: [], hitFlash: 0, knockX: 0, knockY: 0, ghostHp: minion.hp, ghostDelay: 0, dying: false, deathTimer: 0 });
+                    this.enemies.push({ x: sx, y: sy, visualX: sx, visualY: sy, name: minion.name, hp: minion.hp, maxHp: minion.hp, atk: minion.atk, def: 1, xpReward: 25, icon: minion.icon, color: minion.color, codexKey: minion.codexKey, ai: 'melee', statuses: [], aware: true, elite: false, affixes: [], hitFlash: 0, knockX: 0, knockY: 0, ghostHp: minion.hp, ghostDelay: 0, dying: false, deathTimer: 0, boundToBoss: true });
                 }
             }
             if (tide) {
@@ -920,10 +926,16 @@ export const combatMethods = {
             const captive = this.captives[captiveIndex];
             captive.rescued = true;
             this.dropGoldAt(targetX, targetY, 30 + this.level * 8);
-            this.addItemToInventory(this.generateProceduralItem('rare_plus'));
+            const reward = this.generateProceduralItem('rare_plus');
+            const stored = this.addItemToInventory(reward);
+            if (!stored) {
+                // Bag full: leave it at the captive's feet instead of losing it
+                reward.x = targetX; reward.y = targetY; reward.popZ = 0; reward.popVz = 4.5;
+                this.itemsOnGround.push(reward);
+            }
             sfx.playLevelUp();
             this.spawnGoldSparkles(targetX, targetY);
-            this.logMessage('Rescued a captive! They reward you with gold and a relic.', 'log-loot');
+            this.logMessage(`Rescued a captive! They reward you with gold and ${reward.name} (${reward.rarity.toUpperCase()})${stored ? '' : ' — your bag is full, so it lies on the ground'}.`, 'log-loot');
             this.recruitRescuedAlly(targetX, targetY);
             this.postTurnSystems();
             return true;
@@ -935,8 +947,12 @@ export const combatMethods = {
         }
 
         if (targetX === this.stairs.x && targetY === this.stairs.y) {
-            if (this.isBossArena && this.enemies.length > 0) {
-                this.logMessage('The way is sealed while the guardian still lives!', 'log-system');
+            // Only the guardian holds the seal; stray enemies never trap you in the arena.
+            const guardian = this.isBossArena && this.enemies.find(e => e.isBoss);
+            if (guardian) {
+                this.logMessage(guardian.dying
+                    ? 'The seal is breaking... wait for the guardian to fall.'
+                    : `The way is sealed while ${guardian.name} still lives!`, 'log-system');
                 return false;
             }
             sfx.playVictory();
