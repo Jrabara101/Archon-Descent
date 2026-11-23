@@ -354,7 +354,20 @@ export const itemMethods = {
                     this.showLoreToast(`${item.icon} ${item.name} — "${item.lore}"`);
                 }
             }
+            return added;
         }
+        return true;
+    },
+
+    // Collect everything lying on a tile in one step (gear only while the bag has room).
+    pickupAllAt(x, y) {
+        const pile = this.itemsOnGround.filter(i => i.x === x && i.y === y);
+        let left = 0;
+        for (const item of pile) {
+            const idx = this.itemsOnGround.indexOf(item);
+            if (idx !== -1 && !this.pickupItem(idx)) left++;
+        }
+        if (left > 0) this.logMessage(`Your bag is full — ${left} item${left > 1 ? 's' : ''} left on the ground.`, 'log-system');
     },
 
     // [old] 

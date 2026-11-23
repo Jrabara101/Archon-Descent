@@ -712,8 +712,7 @@ export const combatMethods = {
             this.player.path = [];
             this.spawnFootstepDust(this.player.x, this.player.y);
             this.logMessage(moved > 1 ? 'The current drags you along!' : 'The current shoves you aside.', 'log-system');
-            const loot = this.itemsOnGround.findIndex(i => i.x === this.player.x && i.y === this.player.y);
-            if (loot !== -1) this.pickupItem(loot);
+            this.pickupAllAt(this.player.x, this.player.y);
         }
     },
 
@@ -941,10 +940,7 @@ export const combatMethods = {
             return true;
         }
 
-        let lootIndex = this.itemsOnGround.findIndex(i => i.x === targetX && i.y === targetY);
-        if (lootIndex !== -1) {
-            this.pickupItem(lootIndex);
-        }
+        this.pickupAllAt(targetX, targetY);
 
         if (targetX === this.stairs.x && targetY === this.stairs.y) {
             // Only the guardian holds the seal; stray enemies never trap you in the arena.
