@@ -165,9 +165,15 @@ export class DungeonEngine {
             const t = Date.now();
             if (t - this.lastPathStepTime > 130) {
                 const nextStep = this.player.path.shift();
-                const collidesEnemy = this.enemies.some(e => e.x === nextStep.x && e.y === nextStep.y && !e.dying);
-                if (collidesEnemy) this.player.path = [];
-                this.processAction(nextStep.x, nextStep.y);
+                if (Math.abs(nextStep.x - this.player.x) + Math.abs(nextStep.y - this.player.y) !== 1) {
+                    this.player.path = []; // the route no longer starts next to us; never jump
+                } else {
+                    const collidesEnemy = this.enemies.some(e => e.x === nextStep.x && e.y === nextStep.y && !e.dying);
+                    if (collidesEnemy) this.player.path = [];
+                    this.processAction(nextStep.x, nextStep.y);
+                    // A step that didn't land on its tile (locked door, chest, shrine, attack) ends the walk
+                    if (this.player.x !== nextStep.x || this.player.y !== nextStep.y) this.player.path = [];
+                }
                 this.lastPathStepTime = t;
             }
         }

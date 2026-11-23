@@ -51,7 +51,7 @@ export const inputMethods = {
             // Tapping an adjacent tile acts on it directly (attack, open, talk) instead of pathing
             const dx = targetX - this.player.x, dy = targetY - this.player.y;
             if (Math.abs(dx) + Math.abs(dy) === 1) { this.executeTurn(dx, dy); return; }
-            const path = AStar.findPath(this.map, this.mapWidth, this.mapHeight, this.player, { x: targetX, y: targetY });
+            const path = AStar.findPath(this.map, this.mapWidth, this.mapHeight, this.player, { x: targetX, y: targetY }, [], (x, y) => this.blocksWalkThrough(x, y));
             if (path.length > 0) this.player.path = path;
         };
         this._onClick = e => handleTapMove(e.clientX, e.clientY);
@@ -63,6 +63,16 @@ export const inputMethods = {
         };
         this.canvas.addEventListener('click', this._onClick);
         this.canvas.addEventListener('touchend', this._onTouchEnd, { passive: false });
+    },
+
+    // Tiles a tap-to-walk route won't pass through on its way somewhere else: locked doors,
+    // spikes, lava, chasms, stairs, and anything you'd bump into (chests, shrines, captives).
+    blocksWalkThrough(x, y) {
+        const t = this.map[y][x];
+        if (t === 3 || t === 5 || t === 6 || t === 7 || t === 11) return true;
+        return this.chests.some(c => !c.opened && c.x === x && c.y === y) ||
+            this.shrines.some(s => s.x === x && s.y === y) ||
+            this.captives.some(c => !c.rescued && c.x === x && c.y === y);
     },
 
     unbindInput() {

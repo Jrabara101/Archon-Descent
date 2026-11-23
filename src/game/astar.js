@@ -3,7 +3,8 @@
 // ============================================================================
 
 export class AStar {
-    static findPath(map, width, height, start, end, avoidEnemies = []) {
+    // isBlocked(x, y), when given, rules out extra tiles along the way (never the end tile).
+    static findPath(map, width, height, start, end, avoidEnemies = [], isBlocked = null) {
         const openSet = [];
         const closedSet = new Set();
         const startNode = { x: start.x, y: start.y, g: 0, h: this.heuristic(start, end), f: 0, parent: null };
@@ -39,6 +40,7 @@ export class AStar {
                 const tile = map[neighbor.y][neighbor.x];
                 if (tile === 0 || tile === 4 || tile === 9 || tile === 10) continue; // Wall, Destructible, Secret, Class-Locked
                 if (closedSet.has(`${neighbor.x},${neighbor.y}`)) continue;
+                if (isBlocked && !(neighbor.x === end.x && neighbor.y === end.y) && isBlocked(neighbor.x, neighbor.y)) continue;
                 
                 // Avoid other enemies if flagged
                 if (avoidEnemies.some(e => e.x === neighbor.x && e.y === neighbor.y && !(e.x === end.x && e.y === end.y))) continue;

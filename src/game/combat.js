@@ -393,7 +393,7 @@ export const combatMethods = {
             for (let i = 0; i < (tide ? 3 : 2); i++) {
                 const sx = enemy.x + (Math.random() < 0.5 ? 2 : -2) + (i === 2 ? 1 : 0);
                 const sy = enemy.y + (Math.random() < 0.5 ? 2 : -2);
-                if (sx >= 0 && sx < this.mapWidth && sy >= 0 && sy < this.mapHeight && this.map[sy][sx] === 1 && !this.enemies.some(e => e.x === sx && e.y === sy)) {
+                if (this.isFreeSpawnTile(sx, sy)) {
                     this.enemies.push({ x: sx, y: sy, visualX: sx, visualY: sy, name: minion.name, hp: minion.hp, maxHp: minion.hp, atk: minion.atk, def: 1, xpReward: 25, icon: minion.icon, color: minion.color, codexKey: minion.codexKey, ai: 'melee', statuses: [], aware: true, elite: false, affixes: [], hitFlash: 0, knockX: 0, knockY: 0, ghostHp: minion.hp, ghostDelay: 0, dying: false, deathTimer: 0, boundToBoss: true });
                 }
             }
@@ -492,7 +492,7 @@ export const combatMethods = {
             // Summon minion
             let sx = enemy.x + (Math.random() < 0.5 ? 1 : -1);
             let sy = enemy.y + (Math.random() < 0.5 ? 1 : -1);
-            if (this.map[sy] && this.map[sy][sx] === 1 && !this.enemies.some(e=>e.x===sx && e.y===sy)) {
+            if (this.isFreeSpawnTile(sx, sy)) {
                 this.enemies.push({ x: sx, y: sy, visualX: sx, visualY: sy, name: 'Void Spawn', hp: 10, maxHp: 10, atk: 5, def: 0, xpReward: 5, icon: '👾', color: '#a855f7', codexKey: 'void_spawn', ai: 'melee', statuses: [], aware: true, elite: false, affixes: [], hitFlash: 0, knockX: 0, knockY: 0, ghostHp: 10, ghostDelay: 0, dying: false, deathTimer: 0 });
                 this.logMessage(`${enemy.name} summons a minion!`, 'log-system');
                 return;
@@ -656,6 +656,58 @@ export const combatMethods = {
         if (elite) this.showTutorialTip('elite', 'Elites (named enemies) hit much harder and carry a special affix — worth extra caution or a quick retreat.');
     },
 
+    // Tiles that stop arrows, teleports and sight lines: walls, crates, locked doors, secret and class walls.
+    blocksLine(x, y) {
+        const t = this.map[y] && this.map[y][x];
+        return t === undefined || t === 0 || t === 4 || t === 6 || t === 9 || t === 10;
+    },
+
+    // Grid cells from (x0,y0) toward (x1,y1), start excluded (Bresenham). With maxLen the
+    // line keeps going past the end point in the same direction until it has maxLen cells.
+    traceLine(x0, y0, x1, y1, maxLen = 0) {
+        let dx = x1 - x0, dy = y1 - y0;
+        if (dx === 0 && dy === 0) return [];
+        if (maxLen > 0) {
+            const k = Math.ceil(maxLen / Math.max(Math.abs(dx), Math.abs(dy)));
+            dx *= k; dy *= k;
+        }
+        const ex = x0 + dx, ey = y0 + dy;
+        const sx = Math.sign(dx), sy = Math.sign(dy);
+        const adx = Math.abs(dx), ady = -Math.abs(dy);
+        let err = adx + ady, x = x0, y = y0;
+        const cells = [];
+        while (x !== ex || y !== ey) {
+            const e2 = 2 * err;
+            if (e2 >= ady) { err += ady; x += sx; }
+            if (e2 <= adx) { err += adx; y += sy; }
+            cells.push({ x, y });
+            if (maxLen > 0 && cells.length >= maxLen) break;
+        }
+        return cells;
+    },
+
+    // True when nothing solid sits between the two tiles (the end tile itself is not checked),
+    // including diagonal steps pinched shut by two solid tiles.
+    hasClearLine(x0, y0, x1, y1) {
+        const cells = this.traceLine(x0, y0, x1, y1);
+        let px = x0, py = y0;
+        for (let i = 0; i < cells.length; i++) {
+            const c = cells[i];
+            if (c.x !== px && c.y !== py && this.blocksLine(c.x, py) && this.blocksLine(px, c.y)) return false;
+            if (i < cells.length - 1 && this.blocksLine(c.x, c.y)) return false;
+            px = c.x; py = c.y;
+        }
+        return true;
+    },
+
+    // An open floor tile nobody stands on: no living enemy, not the player, no ally.
+    isFreeSpawnTile(x, y) {
+        if (!this.map[y] || this.map[y][x] !== 1) return false;
+        if (this.player && this.player.x === x && this.player.y === y) return false;
+        if (this.enemies.some(e => !e.dying && e.x === x && e.y === y)) return false;
+        return !this.allies.some(a => a.x === x && a.y === y);
+    },
+
     // [new] 
     updateFOV() {
         for (let y = 0; y < this.mapHeight; y++) {
@@ -718,6 +770,8 @@ export const combatMethods = {
 
     processAction(targetX, targetY) {
         if (targetX < 0 || targetX >= this.mapWidth || targetY < 0 || targetY >= this.mapHeight) return false;
+        // One tile per action, ever
+        if (Math.max(Math.abs(targetX - this.player.x), Math.abs(targetY - this.player.y)) > 1) return false;
 
         const stepDx = targetX - this.player.x, stepDy = targetY - this.player.y;
         if (stepDx !== 0 || stepDy !== 0) {
@@ -909,6 +963,8 @@ export const combatMethods = {
             } else if (shrine.type === 'forge') {
                 this.offerForgeSwap(shrineIndex, targetX, targetY);
             }
+            // Lock in the shrine's outcome so quitting can't undo or re-roll it
+            this.saveAutosave();
             return false;
         }
 
