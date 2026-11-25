@@ -47,7 +47,7 @@ export const skillMethods = {
                     this.particles.push({ x: this.player.visualX * this.tileSize, y: this.player.visualY * this.tileSize, tx: target.x * this.tileSize, ty: target.y * this.tileSize, life: 1, decay: 0.1, type: 'projectile', color: '#f97316', trailTimer: 0, cb: () => {
                         const fireballDmg = this.applyDamageToEnemy(target, this.player.baseAtk * 2);
                         target.hp -= fireballDmg;
-                        this.applyStatus(target, 'burn', 3);
+                        this.applyStatus(target, 'burn', 3, { source: 'Fireball' });
                         this.triggerHitFlash(target); this.triggerKnockback(target, this.player.x, this.player.y); this.resetGhostDelay(target);
                         this.spawnBloodParticles(target.x, target.y, '#f97316');
                         this.spawnSparks(target.x, target.y);
@@ -226,7 +226,7 @@ export const skillMethods = {
                 if (enemy) {
                     const dmg = this.applyDamageToEnemy(enemy, this.getPlayerAttack() + 5);
                     enemy.hp -= dmg;
-                    this.applyStatus(enemy, 'poison', 5);
+                    this.applyStatus(enemy, 'poison', 5, { source: 'Poison Blade' });
                     this.triggerHitFlash(enemy); this.triggerKnockback(enemy, this.player.x, this.player.y); this.resetGhostDelay(enemy);
                     this.spawnDamageNumber(enemy.x, enemy.y, `-${dmg}`, '#84cc16');
                     this.fxSlash(this.player.x, this.player.y, enemy.x, enemy.y, '#84cc16');
@@ -353,7 +353,7 @@ export const skillMethods = {
                     if (e.dying || Math.hypot(e.x - cx, e.y - cy) > 2) return;
                     const dmg = this.applyDamageToEnemy(e, Math.floor(this.getPlayerAttack() * 2.5));
                     e.hp -= dmg;
-                    this.applyStatus(e, 'burn', 4);
+                    this.applyStatus(e, 'burn', 4, { source: 'Meteor Storm' });
                     this.triggerHitFlash(e); this.resetGhostDelay(e);
                     this.spawnDamageNumber(e.x, e.y, `-${dmg}`, '#f97316');
                     hitCount++;

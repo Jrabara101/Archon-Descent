@@ -269,12 +269,12 @@ export const runMethods = {
         this.generateLevel();
     },
 
-    recordRunHistory(mode, depth) {
+    recordRunHistory(mode, depth, killer = null) {
         if (!this.meta.runHistory) this.meta.runHistory = [];
         this.meta.runHistory.unshift({
             d: Date.now(), cls: this.player.classType, depth, lvl: this.player.lvl,
             kills: this.runStats ? this.runStats.kills : 0, ms: this.runStats ? this.runStats.activeMs : 0,
-            daily: !!this.dailyMode, mode, killer: this.lastAttacker || null,
+            daily: !!this.dailyMode, mode, killer: killer || this.lastAttacker || null,
             relics: this.relics.length, gold: this.player.gold
         });
         if (this.meta.runHistory.length > 30) this.meta.runHistory.length = 30;
@@ -302,7 +302,11 @@ export const runMethods = {
         const runMs = this.runStats ? this.runStats.activeMs : 0;
         const kills = this.runStats ? this.runStats.kills : 0;
         const mode = this.trialMode ? 'trial' : (isEndless ? 'endless' : (this.bossRushMode ? 'bossrush' : (this.dailyMode ? 'daily' : 'normal')));
-        this.recordRunHistory(mode, scoreDepth);
+
+        // Death as a story beat: the Descent remembers who keeps killing you
+        const killerAliases = { burn: 'burning flames', poison: 'poison' };
+        const killer = (this.lastAttacker && killerAliases[this.lastAttacker]) || this.lastAttacker || 'the Descent itself';
+        this.recordRunHistory(mode, scoreDepth, killer);
 
         // Daily challenge personal best
         let daily = null;
@@ -323,8 +327,6 @@ export const runMethods = {
             if (this.level > prevBest) this.meta.bestDepthByClass[cls] = this.level;
         }
 
-        // Death as a story beat: the Descent remembers who keeps killing you
-        const killer = this.lastAttacker || 'the Descent itself';
         if (!this.meta.deathsBy) this.meta.deathsBy = {};
         const timesKilled = (this.meta.deathsBy[killer] || 0) + 1;
         this.meta.deathsBy[killer] = timesKilled;

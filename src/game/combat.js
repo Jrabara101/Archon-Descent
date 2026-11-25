@@ -58,9 +58,11 @@ export const combatMethods = {
     applyStatus(entity, type, turns, opts = {}) {
         if (entity === this.player && type === 'chill' && this.relics && this.relics.includes('frost_walker')) return;
         if (!entity.statuses) entity.statuses = [];
+        const cleanOpts = { ...opts };
+        if (cleanOpts.source === undefined) delete cleanOpts.source;
         const existing = entity.statuses.find(s => s.type === type);
-        if (existing) { existing.turns = Math.max(existing.turns, turns); Object.assign(existing, opts); }
-        else entity.statuses.push({ type, turns, ...opts });
+        if (existing) { existing.turns = Math.max(existing.turns, turns); Object.assign(existing, cleanOpts); }
+        else entity.statuses.push({ type, turns, ...cleanOpts });
     },
 
     // [old] 
@@ -78,10 +80,25 @@ export const combatMethods = {
                 skipTurn = true;
             } else if (s.type === 'burn' || s.type === 'poison') {
                 const dmg = s.type === 'burn' ? (3 + Math.ceil((entity.maxHp || 100) * 0.015)) : Math.ceil((entity.maxHp || 20) * 0.05);
-                entity.hp -= dmg;
-                this.spawnDamageNumber(entity.x, entity.y, `-${dmg}`, s.type === 'burn' ? '#f97316' : '#84cc16');
-                this.resetGhostDelay(entity);
-                if (s.type === 'burn' && Math.random() < 0.25) this.spreadBurn(entity);
+                if (entity === this.player) {
+                    this.lastAttacker = s.source
+                        ? `${s.source} (${s.type})`
+                        : (s.type === 'burn' ? 'burning flames' : 'poison');
+                    const actual = this.damagePlayer(dmg);
+                    this.spawnDamageNumber(entity.x, entity.y, `-${actual}`, s.type === 'burn' ? '#f97316' : '#84cc16');
+                    this.resetGhostDelay(entity);
+                    if (this.player.hp <= 0) {
+                        s.turns--;
+                        if (s.turns <= 0) entity.statuses.splice(i, 1);
+                        break;
+                    }
+                } else {
+                    entity.hp -= dmg;
+                    this.spawnDamageNumber(entity.x, entity.y, `-${dmg}`, s.type === 'burn' ? '#f97316' : '#84cc16');
+                    this.resetGhostDelay(entity);
+                    if (entity.hp <= 0) entity.killedBy = s.source || s.type;
+                }
+                if (s.type === 'burn' && entity.hp > 0 && Math.random() < 0.25) this.spreadBurn(entity);
             }
             s.turns--;
             if (s.turns <= 0) entity.statuses.splice(i, 1);
@@ -96,7 +113,9 @@ export const combatMethods = {
         this.enemies.forEach(e => { if (e !== source && !e.dying && Math.abs(e.x - source.x) + Math.abs(e.y - source.y) === 1 && !this.hasStatus(e, 'burn')) candidates.push(e); });
         if (candidates.length > 0) {
             const target = candidates[Math.floor(Math.random() * candidates.length)];
-            this.applyStatus(target, 'burn', 3);
+            const burn = source.statuses && source.statuses.find(s => s.type === 'burn');
+            const origin = (burn && burn.source) || (source !== this.player && source.name) || 'spreading flames';
+            this.applyStatus(target, 'burn', 3, { source: origin });
             this.logMessage('The flames spread!', 'log-combat-enemy');
         }
     },
@@ -137,11 +156,11 @@ export const combatMethods = {
         if (this.equipped.weapon && this.equipped.weapon.uniqueEffect === 'lifesteal') heal(Math.floor(dmg * 0.15), '#a855f7');
         if (isCrit && this.talents.includes('executioner')) heal(Math.floor(dmg * 0.25), '#34d399');
         // Cinderheart: every strike sets the target alight
-        if (this.equipped.weapon && this.equipped.weapon.uniqueEffect === 'burn_on_hit' && enemy.hp > 0) this.applyStatus(enemy, 'burn', 3);
+        if (this.equipped.weapon && this.equipped.weapon.uniqueEffect === 'burn_on_hit' && enemy.hp > 0) this.applyStatus(enemy, 'burn', 3, { source: this.equipped.weapon.name });
         // Tidebreaker: every strike chills
         if (this.equipped.weapon && this.equipped.weapon.uniqueEffect === 'chill_on_hit' && enemy.hp > 0) this.applyStatus(enemy, 'chill', 2);
         // Arcane Overload (mage talent): critical hits ignite
-        if (isCrit && this.talents.includes('arcane_overload')) this.applyStatus(enemy, 'burn', 3);
+        if (isCrit && this.talents.includes('arcane_overload')) this.applyStatus(enemy, 'burn', 3, { source: 'Arcane Overload' });
 
         enemy.hp -= dmg;
         enemy.aware = true;
@@ -154,7 +173,7 @@ export const combatMethods = {
         // Enchanted weapons have a chance to inflict their elemental status
         if (this.equipped.weapon && this.equipped.weapon.enchant && Math.random() < 0.3) {
             const map = { fire: 'burn', frost: 'chill', poison: 'poison' };
-            this.applyStatus(enemy, map[this.equipped.weapon.enchant], 3);
+            this.applyStatus(enemy, map[this.equipped.weapon.enchant], 3, { source: this.equipped.weapon.name });
         }
 
         if (dmg > 0) {
@@ -300,6 +319,7 @@ export const combatMethods = {
         this.spawnDeathBurst({ x, y, color: '#f97316' });
 
         if (Math.abs(this.player.x - x) <= 1 && Math.abs(this.player.y - y) <= 1) {
+            this.lastAttacker = 'an exploding barrel';
             const dmg = this.damagePlayer(18 + this.level * 1.5);
             this.triggerHitFlash(this.player); this.resetGhostDelay(this.player);
             this.spawnDamageNumber(this.player.x, this.player.y, `-${dmg}`, '#fb7185');
@@ -380,7 +400,9 @@ export const combatMethods = {
     // [old] 
     runEnemyAction(enemy) {
         const dist = Math.hypot(this.player.x - enemy.x, this.player.y - enemy.y);
-        if (!(dist <= 8 && this.fog[enemy.y] && this.fog[enemy.y][enemy.x] === 2)) return; // Out of aggro range or hidden
+        const inView = !!(this.fog[enemy.y] && this.fog[enemy.y][enemy.x] === 2);
+        const arenaActive = this.isBossArena || this.isEndlessArena;
+        if (!arenaActive && !(enemy.aware ? (inView || dist <= 16) : (dist <= 8 && inView))) return; // Out of aggro range or hidden
 
         if (enemy.isBoss && enemy.phase === 1 && enemy.hp <= enemy.maxHp * 0.5) {
             enemy.phase = 2;
@@ -415,7 +437,7 @@ export const combatMethods = {
             this.triggerCameraShake(16, 320);
         }
 
-        if (enemy.ai === 'telegraph') {
+        if (enemy.ai === 'telegraph' && (inView || enemy.isBoss)) {
             if (enemy.isBoss && enemy.phase === 3 && dist <= 7 && Math.random() < 0.4) {
                 for (let dy = -2; dy <= 2; dy++) {
                     for (let dx = -2; dx <= 2; dx++) {
@@ -447,7 +469,7 @@ export const combatMethods = {
             }
         }
 
-        if (enemy.ai === 'ranged') {
+        if (enemy.ai === 'ranged' && inView) {
             if (dist < 2.5) {
                 // Kite: the player closed the distance, so back off instead of standing and shooting point-blank
                 let best = null, bestDist = dist;
@@ -458,6 +480,7 @@ export const combatMethods = {
                         if (nx < 0 || nx >= this.mapWidth || ny < 0 || ny >= this.mapHeight) continue;
                         if (this.map[ny][nx] !== 1) continue;
                         if (this.enemies.some(e => e !== enemy && !e.dying && e.x === nx && e.y === ny)) continue;
+                        if (this.allies.some(a => a.x === nx && a.y === ny)) continue;
                         const nd = Math.hypot(this.player.x - nx, this.player.y - ny);
                         if (nd > bestDist) { bestDist = nd; best = { x: nx, y: ny }; }
                     }
@@ -488,7 +511,7 @@ export const combatMethods = {
             }
         }
 
-        if (enemy.ai === 'summoner' && Math.random() < 0.2) {
+        if (enemy.ai === 'summoner' && (inView || arenaActive) && Math.random() < 0.2) {
             // Summon minion
             let sx = enemy.x + (Math.random() < 0.5 ? 1 : -1);
             let sy = enemy.y + (Math.random() < 0.5 ? 1 : -1);
@@ -499,7 +522,7 @@ export const combatMethods = {
             }
         }
 
-        if (enemy.ai === 'trapper' && dist > 2 && dist <= 6 && Math.random() < 0.35) {
+        if (enemy.ai === 'trapper' && inView && dist > 2 && dist <= 6 && Math.random() < 0.35) {
             // Weave a hex trap near the player instead of closing in
             const tx = this.player.x + Math.floor(Math.random() * 3) - 1;
             const ty = this.player.y + Math.floor(Math.random() * 3) - 1;
@@ -510,7 +533,7 @@ export const combatMethods = {
             }
         }
 
-        if (dist <= 1.5) {
+        if (dist <= 1.5 && this.hasClearLine(enemy.x, enemy.y, this.player.x, this.player.y)) {
             this.lastAttacker = enemy.name;
             const dmg = this.damagePlayer(Math.max(1, enemy.atk - this.getPlayerDefense()));
             if (this.talents.includes('thorns') || (this.equipped.shield && this.equipped.shield.uniqueEffect === 'thorns')) {
@@ -543,10 +566,11 @@ export const combatMethods = {
             }
         } else {
             if (this.hasStatus(enemy, 'chill') && Math.random() < 0.4) return; // Chilled: sometimes fails to close the distance
-            const path = AStar.findPath(this.map, this.mapWidth, this.mapHeight, enemy, this.player, this.enemies.filter(e => !e.dying));
+            const blockers = this.enemies.filter(e => !e.dying).concat(this.allies);
+            const path = AStar.findPath(this.map, this.mapWidth, this.mapHeight, enemy, this.player, blockers);
             if (path.length > 0) {
                 const next = path[0];
-                if (this.player.x !== next.x || this.player.y !== next.y) {
+                if ((this.player.x !== next.x || this.player.y !== next.y) && !this.allies.some(a => a.x === next.x && a.y === next.y)) {
                     this.spawnFootstepDust(enemy.x, enemy.y);
                     enemy.x = next.x; enemy.y = next.y;
                     this.checkPlayerTrapTrigger(enemy);
@@ -575,7 +599,11 @@ export const combatMethods = {
     // [old] 
     recruitPet() {
         if (this.allies.some(a => a.type === 'pet')) return;
-        const x = this.player.x, y = this.player.y;
+        let x = this.player.x, y = this.player.y;
+        const adj = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];
+        for (const [dx, dy] of adj) {
+            if (this.isFreeSpawnTile(x + dx, y + dy)) { x += dx; y += dy; break; }
+        }
         this.allies.push({ x, y, visualX: x, visualY: y, icon: '🐺', color: '#38bdf8', name: 'Spirit Wolf', type: 'pet', atk: 4 + Math.floor(this.player.lvl * 0.5), hitFlash: 0, knockX: 0, knockY: 0 });
         sfx.playLevelUp();
         this.logMessage('A Spirit Wolf now fights at your side!', 'log-loot');
@@ -637,7 +665,7 @@ export const combatMethods = {
             if (dist > 1.5) {
                 const blockers = this.enemies.filter(e => !e.dying).concat(this.allies.filter(x => x !== a));
                 const path = AStar.findPath(this.map, this.mapWidth, this.mapHeight, a, this.player, blockers);
-                if (path.length > 0) { a.x = path[0].x; a.y = path[0].y; }
+                if (path.length > 0 && !(path[0].x === this.player.x && path[0].y === this.player.y)) { a.x = path[0].x; a.y = path[0].y; }
             }
         }
         this.checkEnemyDeaths();
@@ -753,6 +781,7 @@ export const combatMethods = {
             const t = this.map[ny] && this.map[ny][nx];
             const blocked = t === undefined || t === 0 || t === 4 || t === 6 || t === 9 || t === 10 || t === 3 ||
                 this.enemies.some(e => !e.dying && e.x === nx && e.y === ny) ||
+                this.allies.some(a => a.x === nx && a.y === ny) ||
                 this.shrines.some(sh => sh.x === nx && sh.y === ny) || this.chests.some(c => !c.opened && c.x === nx && c.y === ny);
             if (blocked) break;
             this.player.x = nx; this.player.y = ny;
@@ -1034,9 +1063,16 @@ export const combatMethods = {
             return true;
         }
 
-        this.spawnFootstepDust(this.player.x, this.player.y);
+        const prevX = this.player.x, prevY = this.player.y;
+        const swapAlly = this.allies.find(a => a.x === targetX && a.y === targetY);
+        this.spawnFootstepDust(prevX, prevY);
         this.player.x = targetX;
         this.player.y = targetY;
+        if (swapAlly) {
+            swapAlly.x = prevX;
+            swapAlly.y = prevY;
+            this.logMessage(`You swap places with ${swapAlly.name}.`, 'log-system');
+        }
         sfx.playStep();
 
         const steppedTile = this.map[targetY][targetX];
