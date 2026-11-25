@@ -222,6 +222,83 @@ await check('#19 ranged enemy out of sight does not shoot through a wall', () =>
   return { fogArcher: g.fog[10][12], projectiles: g.particles.filter(p => p.type === 'projectile').length };
 }, r => r.fogArcher !== 2 && r.projectiles === 0);
 
+// ---- #16 Enemy diagonal movement + corner pinch + diagonal turn cost ----
+await check('#16 enemy moves diagonally toward the player in open space', () => {
+  const g = window.__box('warrior'); window.__open(8, 8, 16, 16);
+  const e = window.__enemy(14, 14, 100); g.enemies = [e];
+  g.runEnemyAction(e);
+  return { movedTo: [e.x, e.y] };
+}, r => r.movedTo[0] === 13 && r.movedTo[1] === 13);
+
+await check('#16 enemy diagonal movement obeys #15 solid-corner pinch rule', async () => {
+  const { AStar } = await import('/src/game/astar.js');
+  const g = window.__box('warrior'); window.__open(9, 9, 13, 13);
+  // Case A: locked door + wall pinch between enemy (11,11) and player (10,10); open detour around (11,12)->(9,12)->(9,10)
+  g.map[10][11] = 6; g.map[11][10] = 0;
+  const eA = window.__enemy(11, 11, 100); g.enemies = [eA];
+  const hp0 = g.player.hp;
+  g.runEnemyAction(eA);
+  const caseA = { enemyAt: [eA.x, eA.y], playerHit: g.player.hp < hp0 };
+
+  // Case B: two crates pinch (12,12) -> (11,11)
+  const g2 = window.__box('warrior'); window.__open(9, 9, 13, 13);
+  g2.map[12][11] = 4; g2.map[11][12] = 4;
+  const pB = AStar.findPath(g2.map, g2.mapWidth, g2.mapHeight, { x: 12, y: 12 }, { x: 10, y: 10 }, [], null, 1500, {
+    allowDiagonal: true,
+    isCornerSolid: (x, y) => g2.isDiagonalCornerSolid ? g2.isDiagonalCornerSolid(x, y) : g2.blocksLine(x, y),
+  });
+  const squeezedCrates = pB.length > 0 && pB[0].x === 11 && pB[0].y === 11;
+
+  // Case C: only one side blocked -> diagonal around single crate is allowed
+  const g3 = window.__box('warrior'); window.__open(9, 9, 13, 13);
+  g3.map[12][11] = 4;
+  const eC = window.__enemy(12, 12, 100); g3.enemies = [eC];
+  g3.runEnemyAction(eC);
+  const caseC = [eC.x, eC.y];
+
+  return { caseA, squeezedCrates, caseC };
+}, r => !r.caseA.playerHit && !(r.caseA.enemyAt[0] === 10 && r.caseA.enemyAt[1] === 10) && !(r.caseA.enemyAt[0] === 11 && r.caseA.enemyAt[1] === 10) && !r.squeezedCrates && r.caseC[0] === 11 && r.caseC[1] === 11);
+
+await check('#16 ranged enemy does not kite diagonally through a pinched corner', () => {
+  const g = window.__box('warrior');
+  g.map[10][10] = 1; g.map[11][11] = 1; g.map[12][12] = 1;
+  g.map[11][12] = 4; g.map[12][11] = 4; // two crates pinch (11,11) -> (12,12)
+  const archer = window.__enemy(11, 11, 100); archer.ai = 'ranged'; g.enemies = [archer];
+  g.runEnemyAction(archer);
+  return { archerAt: [archer.x, archer.y] };
+}, r => r.archerAt[0] === 11 && r.archerAt[1] === 11);
+
+await check('#16 player diagonal steps cost ~1.4x turns (5 diagonals give a cardinal enemy 7 steps)', () => {
+  const g = window.__box('warrior');
+  window.__open(8, 8, 22, 16);
+  // Build a 1-tile-wide cardinal-only lane at y=18 from x=10 to x=22 connecting up at x=22 to y=15
+  window.__open(10, 18, 22, 18);
+  window.__open(22, 15, 22, 18);
+  g.isBossArena = true; // keep enemy active regardless of FOV
+  const runner = window.__enemy(10, 18, 500); g.enemies = [runner];
+  for (let i = 0; i < 5; i++) g.executeTurn(1, 1);
+  return { playerAt: [g.player.x, g.player.y], runnerX: runner.x, runnerMoved: runner.x - 10, playerDiagDebt: g.player.diagDebt };
+}, r => r.playerAt[0] === 15 && r.playerAt[1] === 15 && r.runnerMoved === 7 && r.playerDiagDebt === 0);
+
+await check('#16 diagonal chase parity: diagonal enemy keeps exact pace with diagonal player', () => {
+  const g = window.__box('warrior'); window.__open(5, 5, 25, 25);
+  g.player.x = 12; g.player.y = 12; g.player.visualX = 12; g.player.visualY = 12;
+  const chaser = window.__enemy(9, 9, 500); g.enemies = [chaser];
+  g.updateFOV();
+  for (let i = 0; i < 5; i++) g.executeTurn(1, 1);
+  return { playerAt: [g.player.x, g.player.y], chaserAt: [chaser.x, chaser.y], gap: [g.player.x - chaser.x, g.player.y - chaser.y] };
+}, r => r.playerAt[0] === 17 && r.playerAt[1] === 17 && r.gap[0] === 3 && r.gap[1] === 3);
+
+await check('#16 diagonal extra enemy turn does not double-tick enemy status DOTs', () => {
+  const g = window.__box('warrior'); window.__open(8, 8, 16, 16);
+  const e = window.__enemy(15, 10, 500); g.enemies = [e];
+  g.applyStatus(e, 'burn', 3, { source: 'Fireball' });
+  g.player.diagDebt = 8; // next diagonal step triggers the extra enemy turn
+  g.executeTurn(1, 1);
+  const burn = e.statuses.find(s => s.type === 'burn');
+  return { burnTurnsLeft: burn ? burn.turns : 0, playerDiagDebt: g.player.diagDebt };
+}, r => r.burnTurnsLeft === 2 && r.playerDiagDebt === 2);
+
 for (const c of checks) console.log(`${c.ok ? 'PASS' : 'FAIL'}  ${c.name}${c.ok ? '' : '  ' + JSON.stringify(c.r)}`);
 console.log(`\n${checks.filter(c => c.ok).length}/${checks.length} passed`);
 console.log('errors:', errors.slice(0, 10));

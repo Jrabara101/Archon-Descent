@@ -357,28 +357,32 @@ export const combatMethods = {
         if (this.player.hp <= 0) this.handleGameOver();
     },
 
-    processEnemyAI() {
+    processEnemyAI(tickStatuses = true) {
         this.enemies.forEach(enemy => {
             if (enemy.dying) return;
-            const stunned = this.processStatuses(enemy);
-            if (enemy.hp <= 0) return;
-            if (stunned) { this.logMessage(`${enemy.name} is stunned!`, 'log-system'); return; }
+            if (tickStatuses) {
+                const stunned = this.processStatuses(enemy);
+                if (enemy.hp <= 0) return;
+                if (stunned) { this.logMessage(`${enemy.name} is stunned!`, 'log-system'); return; }
 
-            // Warded affix recharges its shield a few turns after it breaks
-            if (enemy.affixes && enemy.affixes.includes('warded') && !enemy.wardCharge) {
-                enemy.wardCooldown = (enemy.wardCooldown || 0) - 1;
-                if (enemy.wardCooldown <= 0) enemy.wardCharge = 1;
+                // Warded affix recharges its shield a few turns after it breaks
+                if (enemy.affixes && enemy.affixes.includes('warded') && !enemy.wardCharge) {
+                    enemy.wardCooldown = (enemy.wardCooldown || 0) - 1;
+                    if (enemy.wardCooldown <= 0) enemy.wardCharge = 1;
+                }
+            } else {
+                if (enemy.hp <= 0 || this.hasStatus(enemy, 'stun')) return;
             }
 
             this.updateEnemyAwareness(enemy);
             if (!enemy.aware) return;
 
-            enemy.combatTurns = (enemy.combatTurns || 0) + 1;
+            if (tickStatuses) enemy.combatTurns = (enemy.combatTurns || 0) + 1;
             this.runEnemyAction(enemy);
             const swift = enemy.affixes && enemy.affixes.includes('swift');
             // Frenzied affix: once a fight drags on, it starts acting twice
             const frenzied = enemy.affixes && enemy.affixes.includes('frenzied') && enemy.combatTurns >= 6;
-            if (frenzied && enemy.combatTurns === 6) this.logMessage(`${enemy.name} works itself into a frenzy!`, 'log-combat-enemy');
+            if (tickStatuses && frenzied && enemy.combatTurns === 6) this.logMessage(`${enemy.name} works itself into a frenzy!`, 'log-combat-enemy');
             if ((swift || frenzied) && !enemy.dying && enemy.hp > 0 && this.player.hp > 0) {
                 this.runEnemyAction(enemy);
             }
@@ -403,6 +407,10 @@ export const combatMethods = {
         const inView = !!(this.fog[enemy.y] && this.fog[enemy.y][enemy.x] === 2);
         const arenaActive = this.isBossArena || this.isEndlessArena;
         if (!arenaActive && !(enemy.aware ? (inView || dist <= 16) : (dist <= 8 && inView))) return; // Out of aggro range or hidden
+        if (enemy.diagDebt >= 10) {
+            enemy.diagDebt -= 10;
+            return; // diagonal steps cost ~1.4x turns; recover before acting again
+        }
 
         if (enemy.isBoss && enemy.phase === 1 && enemy.hp <= enemy.maxHp * 0.5) {
             enemy.phase = 2;
@@ -479,13 +487,19 @@ export const combatMethods = {
                         const nx = enemy.x + dx, ny = enemy.y + dy;
                         if (nx < 0 || nx >= this.mapWidth || ny < 0 || ny >= this.mapHeight) continue;
                         if (this.map[ny][nx] !== 1) continue;
+                        if (dx !== 0 && dy !== 0 && this.isDiagonalCornerSolid(nx, enemy.y) && this.isDiagonalCornerSolid(enemy.x, ny)) continue;
                         if (this.enemies.some(e => e !== enemy && !e.dying && e.x === nx && e.y === ny)) continue;
                         if (this.allies.some(a => a.x === nx && a.y === ny)) continue;
                         const nd = Math.hypot(this.player.x - nx, this.player.y - ny);
                         if (nd > bestDist) { bestDist = nd; best = { x: nx, y: ny }; }
                     }
                 }
-                if (best) { this.spawnFootstepDust(enemy.x, enemy.y); enemy.x = best.x; enemy.y = best.y; }
+                if (best) {
+                    const isDiag = best.x !== enemy.x && best.y !== enemy.y;
+                    this.spawnFootstepDust(enemy.x, enemy.y);
+                    enemy.x = best.x; enemy.y = best.y;
+                    if (isDiag) enemy.diagDebt = (enemy.diagDebt || 0) + 4;
+                }
                 return;
             }
             if (dist === Math.floor(dist) || dist < 4) { // Roughly line of sight
@@ -567,12 +581,18 @@ export const combatMethods = {
         } else {
             if (this.hasStatus(enemy, 'chill') && Math.random() < 0.4) return; // Chilled: sometimes fails to close the distance
             const blockers = this.enemies.filter(e => !e.dying).concat(this.allies);
-            const path = AStar.findPath(this.map, this.mapWidth, this.mapHeight, enemy, this.player, blockers);
+            const path = AStar.findPath(
+                this.map, this.mapWidth, this.mapHeight, enemy, this.player, blockers,
+                (x, y) => this.map[y][x] === 6, undefined,
+                { allowDiagonal: true, isCornerSolid: (x, y) => this.isDiagonalCornerSolid(x, y) }
+            );
             if (path.length > 0) {
                 const next = path[0];
                 if ((this.player.x !== next.x || this.player.y !== next.y) && !this.allies.some(a => a.x === next.x && a.y === next.y)) {
+                    const isDiag = next.x !== enemy.x && next.y !== enemy.y;
                     this.spawnFootstepDust(enemy.x, enemy.y);
                     enemy.x = next.x; enemy.y = next.y;
+                    if (isDiag) enemy.diagDebt = (enemy.diagDebt || 0) + 4;
                     this.checkPlayerTrapTrigger(enemy);
                 }
             }
@@ -664,7 +684,11 @@ export const combatMethods = {
             const dist = Math.hypot(this.player.x - a.x, this.player.y - a.y);
             if (dist > 1.5) {
                 const blockers = this.enemies.filter(e => !e.dying).concat(this.allies.filter(x => x !== a));
-                const path = AStar.findPath(this.map, this.mapWidth, this.mapHeight, a, this.player, blockers);
+                const path = AStar.findPath(
+                    this.map, this.mapWidth, this.mapHeight, a, this.player, blockers,
+                    (x, y) => this.map[y][x] === 6, undefined,
+                    { allowDiagonal: true, isCornerSolid: (x, y) => this.isDiagonalCornerSolid(x, y) }
+                );
                 if (path.length > 0 && !(path[0].x === this.player.x && path[0].y === this.player.y)) { a.x = path[0].x; a.y = path[0].y; }
             }
         }
@@ -688,6 +712,13 @@ export const combatMethods = {
     blocksLine(x, y) {
         const t = this.map[y] && this.map[y][x];
         return t === undefined || t === 0 || t === 4 || t === 6 || t === 9 || t === 10;
+    },
+
+    // Solid tiles/objects that pinch a diagonal step shut when both orthogonal sides are occupied.
+    isDiagonalCornerSolid(x, y) {
+        return this.blocksLine(x, y) ||
+            this.chests.some(c => !c.opened && c.x === x && c.y === y) ||
+            this.shrines.some(s => s.x === x && s.y === y);
     },
 
     // Grid cells from (x0,y0) toward (x1,y1), start excluded (Bresenham). With maxLen the
@@ -1134,7 +1165,22 @@ export const combatMethods = {
         const horde = this.hordeTriggers.find(t => !t.spawned && t.x === targetX && t.y === targetY);
         if (horde) this.startHorde(horde);
 
+        const isDiagStep = stepDx !== 0 && stepDy !== 0;
+        if (isDiagStep) this.player.diagDebt = (this.player.diagDebt || 0) + 4;
+
         this.postTurnSystems();
+
+        // Diagonal steps cover ~1.4x Euclidean distance: once +4/10 debt reaches 10, enemies take a catch-up turn.
+        if (isDiagStep && this.player && this.player.hp > 0 && !this.gameOverHandled && !this.transition && this.player.diagDebt >= 10) {
+            this.player.diagDebt -= 10;
+            const hasteSkipped = this.player.hasteTurns > 0 && Math.random() < 0.5;
+            if (!hasteSkipped) this.processEnemyAI(false);
+            this.updateFOV();
+            this.updateStatsUI();
+            this.drawMinimap();
+            if (this.player.hp <= 0) this.handleGameOver();
+            this.saveAutosave();
+        }
         return true;
     },
 

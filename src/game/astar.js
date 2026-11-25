@@ -2,19 +2,34 @@
 // --- A* PATHFINDING ALGORITHM ---
 // ============================================================================
 
-const DIRS = [1, 0, -1, 0, 0, 1, 0, -1];
+const DIRS_4 = [1, 0, -1, 0, 0, 1, 0, -1];
+const DIRS_8 = [1, 0, -1, 0, 0, 1, 0, -1, 1, 1, -1, 1, 1, -1, -1, -1];
 const DEFAULT_MAX_NODES = 1500;
 const INF = 0x3fffffff;
 
 export class AStar {
     // isBlocked(x, y), when given, rules out extra tiles along the way (never the end tile).
     // maxExpanded caps how many nodes are popped so unreachable targets never stall a frame.
-    static findPath(map, width, height, start, end, avoidEnemies = [], isBlocked = null, maxExpanded = DEFAULT_MAX_NODES) {
+    // options: { allowDiagonal?: boolean, isCornerSolid?: (x, y) => boolean }
+    static findPath(map, width, height, start, end, avoidEnemies = [], isBlocked = null, maxExpanded = DEFAULT_MAX_NODES, options = null) {
         if (start.x === end.x && start.y === end.y) return [];
         if (start.x < 0 || start.x >= width || start.y < 0 || start.y >= height) return [];
         if (end.x < 0 || end.x >= width || end.y < 0 || end.y >= height) return [];
         const endTile = map[end.y][end.x];
         if (endTile === 0 || endTile === 4 || endTile === 9 || endTile === 10) return [];
+
+        const allowDiagonal = !!(options && options.allowDiagonal);
+        const isCornerSolid = options && options.isCornerSolid;
+        const dirs = allowDiagonal ? DIRS_8 : DIRS_4;
+        const stepCard = allowDiagonal ? 10 : 1;
+        const stepDiag = 14;
+
+        const cornerSolid = (x, y) => {
+            if (x < 0 || x >= width || y < 0 || y >= height) return true;
+            const t = map[y][x];
+            if (t === 0 || t === 4 || t === 6 || t === 9 || t === 10) return true;
+            return !!(isCornerSolid && isCornerSolid(x, y));
+        };
 
         const size = width * height;
         const startIdx = start.y * width + start.x;
@@ -36,9 +51,11 @@ export class AStar {
         // Fast reject: if every neighbor of end is unwalkable/blocked/avoided (and not start),
         // no path can enter end.
         let canReachEnd = false;
-        for (let d = 0; d < 8; d += 2) {
-            const nx = end.x + DIRS[d], ny = end.y + DIRS[d + 1];
+        for (let d = 0; d < dirs.length; d += 2) {
+            const dx = dirs[d], dy = dirs[d + 1];
+            const nx = end.x + dx, ny = end.y + dy;
             if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
+            if (dx !== 0 && dy !== 0 && cornerSolid(end.x + dx, end.y) && cornerSolid(end.x, end.y + dy)) continue;
             const nIdx = ny * width + nx;
             if (nIdx === startIdx) { canReachEnd = true; break; }
             const t = map[ny][nx];
@@ -98,8 +115,13 @@ export class AStar {
             return top;
         };
 
+        const heur = (x, y) => {
+            const adx = Math.abs(x - end.x), ady = Math.abs(y - end.y);
+            return allowDiagonal ? (10 * (adx + ady) - 6 * (adx < ady ? adx : ady)) : (adx + ady);
+        };
+
         gScore[startIdx] = 0;
-        push(startIdx, Math.abs(start.x - end.x) + Math.abs(start.y - end.y));
+        push(startIdx, heur(start.x, start.y));
 
         let expanded = 0;
         while (heapNode.length > 0) {
@@ -119,24 +141,27 @@ export class AStar {
 
             const cx = current % width;
             const cy = (current / width) | 0;
-            const nextG = gScore[current] + 1;
+            const curG = gScore[current];
 
-            for (let d = 0; d < 8; d += 2) {
-                const nx = cx + DIRS[d];
-                const ny = cy + DIRS[d + 1];
+            for (let d = 0; d < dirs.length; d += 2) {
+                const dx = dirs[d], dy = dirs[d + 1];
+                const nx = cx + dx;
+                const ny = cy + dy;
                 if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
                 const nIdx = ny * width + nx;
                 if (closed[nIdx]) continue;
                 const tile = map[ny][nx];
                 if (tile === 0 || tile === 4 || tile === 9 || tile === 10) continue; // Wall, Destructible, Secret, Class-Locked
+                if (dx !== 0 && dy !== 0 && cornerSolid(cx + dx, cy) && cornerSolid(cx, cy + dy)) continue;
                 if (nIdx !== endIdx) {
                     if (avoidMask && avoidMask[nIdx]) continue;
                     if (isBlocked && isBlocked(nx, ny)) continue;
                 }
+                const nextG = curG + (dx !== 0 && dy !== 0 ? stepDiag : stepCard);
                 if (nextG < gScore[nIdx]) {
                     gScore[nIdx] = nextG;
                     parent[nIdx] = current;
-                    push(nIdx, nextG + Math.abs(nx - end.x) + Math.abs(ny - end.y));
+                    push(nIdx, nextG + heur(nx, ny));
                 }
             }
         }
