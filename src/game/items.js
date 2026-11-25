@@ -42,7 +42,11 @@ export const itemMethods = {
             const weight = presetIds.includes(t.id) ? 3 : 1;
             for (let i = 0; i < weight; i++) weighted.push(t);
         });
-        const shuffled = weighted.sort(() => 0.5 - Math.random());
+        for (let i = weighted.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [weighted[i], weighted[j]] = [weighted[j], weighted[i]];
+        }
+        const shuffled = weighted;
         const choices = [];
         for (const t of shuffled) {
             if (choices.length >= 3) break;

@@ -779,7 +779,7 @@ export const generationMethods = {
                 const r = 4 + Math.random() * (radius - 6);
                 const ex = Math.round(cx + Math.cos(angle) * r);
                 const ey = Math.round(cy + Math.sin(angle) * r);
-                if (this.map[ey] && this.map[ey][ex] === 1 && !this.enemies.some(e => e.x === ex && e.y === ey)) {
+                if (this.isFreeSpawnTile(ex, ey)) {
                     this.spawnEnemy(ex, ey);
                     const spawned = this.enemies[this.enemies.length - 1];
                     if (spawned) spawned.aware = true; // engage immediately in the arena
@@ -789,6 +789,10 @@ export const generationMethods = {
         }
         this.level = savedLevel;
 
+        if (this.endlessWave === 1) {
+            this.showLoreToast('Endless Arena — no exit, survive the waves!');
+            this.logMessage('No exit — survive as many waves as you can!', 'log-system');
+        }
         this.logMessage(`Wave ${this.endlessWave} begins! (${waveEnemyCount} enemies)`, 'log-combat-enemy');
         this.triggerCameraShake(6, 200);
         this.depthLabel = `ENDLESS · WAVE ${this.endlessWave} - ${(BIOME_INFO[this.textures.currentBiome] || { name: '' }).name.toUpperCase()}`;

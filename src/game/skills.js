@@ -45,6 +45,7 @@ export const skillMethods = {
                     this.fxCastCircle(this.player.x, this.player.y, '#f97316', 620);
                     this.pulseSkillIcon('ability-1');
                     this.particles.push({ x: this.player.visualX * this.tileSize, y: this.player.visualY * this.tileSize, tx: target.x * this.tileSize, ty: target.y * this.tileSize, life: 1, decay: 0.1, type: 'projectile', color: '#f97316', trailTimer: 0, cb: () => {
+                        if (!this.player || !target || target.hp <= 0 || target.dying) return;
                         const fireballDmg = this.applyDamageToEnemy(target, this.player.baseAtk * 2);
                         target.hp -= fireballDmg;
                         this.applyStatus(target, 'burn', 3, { source: 'Fireball' });
@@ -274,6 +275,8 @@ export const skillMethods = {
                     this.fxCastCircle(this.player.x, this.player.y, '#7c3aed', 620);
                     this.pulseSkillIcon('ability-2');
                     this.particles.push({ x: this.player.visualX * this.tileSize, y: this.player.visualY * this.tileSize, tx: target.x * this.tileSize, ty: target.y * this.tileSize, life: 1, decay: 0.1, type: 'projectile', color: '#7c3aed', trailTimer: 0, cb: () => {
+                        if (!this.player || this.player.hp <= 0 || this.gameOverHandled) return;
+                        if (!target || target.hp <= 0 || target.dying) return;
                         const dmg = this.applyDamageToEnemy(target, this.getPlayerAttack() + 10);
                         target.hp -= dmg;
                         const heal = Math.floor(dmg * 0.4);
