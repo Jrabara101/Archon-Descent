@@ -155,7 +155,7 @@ export const runMethods = {
         this.level = 10;
         this.initNewPlayer(playerClass);
         this.launchRun();
-        this.logMessage('BOSS RUSH: face all three floor guardians in sequence. No exploring, no loot runs — just steel and nerve.', 'log-level');
+        this.logMessage(`BOSS RUSH: face all ${this.bossRushOrder.length} floor guardians in sequence. No exploring, no loot runs — just steel and nerve.`, 'log-level');
     },
 
     startEndless(playerClass) {
@@ -412,7 +412,7 @@ export const runMethods = {
             unstableFloor: this.unstableFloor, unstableTimer: this.unstableTimer, routeModifier: this.routeModifier,
             dailyMode: this.dailyMode, dailyKey: this.dailyKey, dailySeed: this.dailySeed,
             activeMutators: this.activeMutators, activeBounty: this.activeBounty,
-            phoenixUsed: this.phoenixUsed, seenRelicSynergies: this.seenRelicSynergies,
+            phoenixUsed: this.phoenixUsed, luckyCounter: this.luckyCounter || 0, momentumReady: !!this.momentumReady, seenRelicSynergies: this.seenRelicSynergies,
             runStats: this.runStats, biome: this.textures.currentBiome, depthLabel: this.depthLabel, savedAt: Date.now()
         };
     },
@@ -479,7 +479,7 @@ export const runMethods = {
         this.bossRushMode = false; this.endlessMode = false; this.trialMode = false; this.ascensionTier = 0; this.endlessWave = 0;
         this.runStats = data.runStats || { activeMs: 0, kills: 0 };
         this.lastTimerSecs = -1;
-        this.phoenixUsed = !!data.phoenixUsed; this.luckyCounter = 0; this.momentumReady = false;
+        this.phoenixUsed = !!data.phoenixUsed; this.luckyCounter = data.luckyCounter || 0; this.momentumReady = !!data.momentumReady;
         this.seenRelicSynergies = data.seenRelicSynergies || [];
 
         this.textures.setBiome(data.biome || 'catacombs');
