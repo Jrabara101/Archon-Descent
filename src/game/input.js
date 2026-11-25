@@ -5,6 +5,9 @@
 // ============================================================================
 import { AStar } from './astar.js';
 
+// Minimum interval between steps while a movement key is held down.
+const HOLD_REPEAT_MS = 130;
+
 const MOVES = {
     ArrowUp: [0, -1], w: [0, -1], W: [0, -1],
     ArrowDown: [0, 1], s: [0, 1], S: [0, 1],
@@ -26,7 +29,14 @@ export const inputMethods = {
             if (e.key === 'p' || e.key === 'P') { if (this.ui.getRoute && this.ui.getRoute() === 'play') this.togglePause(); return; }
             if (!this.canAct()) return;
             const mv = MOVES[e.key];
-            if (mv) { e.preventDefault(); this.executeTurn(mv[0], mv[1]); return; }
+            if (mv) {
+                e.preventDefault();
+                const now = performance.now();
+                if (e.repeat && now - (this._lastMoveKeyTime || 0) < HOLD_REPEAT_MS) return;
+                this._lastMoveKeyTime = now;
+                this.executeTurn(mv[0], mv[1]);
+                return;
+            }
             if (e.key === '1') { e.preventDefault(); this.useSkill(); }
             else if (e.key === '2' || e.key === 'q' || e.key === 'Q') { e.preventDefault(); this.usePotion('hp'); }
             else if (e.key === '3' || e.key === 'e' || e.key === 'E') { e.preventDefault(); this.usePotion('mp'); }

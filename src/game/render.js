@@ -2,20 +2,22 @@
 
 export const renderMethods = {
     // [old] 
-    render() {
+    render(dt = 1000 / 60) {
         if (!this.player) return;
+        const step60 = dt / (1000 / 60);
         this.ctx.save(); this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
         let shakeX = 0, shakeY = 0;
         if (this.cameraShake.duration > 0) {
             shakeX = (Math.random()-0.5)*this.cameraShake.intensity;
             shakeY = (Math.random()-0.5)*this.cameraShake.intensity;
             this.ctx.translate(shakeX, shakeY);
-            this.cameraShake.duration -= 16;
+            this.cameraShake.duration -= dt;
         }
         const targetCamX = Math.max(0, Math.min(this.player.visualX - this.viewWidth / 2, this.mapWidth - this.viewWidth));
         const targetCamY = Math.max(0, Math.min(this.player.visualY - this.viewHeight / 2, this.mapHeight - this.viewHeight));
-        this.camX = this.camX === null ? targetCamX : this.camX + (targetCamX - this.camX) * 0.15;
-        this.camY = this.camY === null ? targetCamY : this.camY + (targetCamY - this.camY) * 0.15;
+        const camLerp = 1 - Math.pow(1 - 0.15, step60);
+        this.camX = this.camX === null ? targetCamX : this.camX + (targetCamX - this.camX) * camLerp;
+        this.camY = this.camY === null ? targetCamY : this.camY + (targetCamY - this.camY) * camLerp;
         const camX = this.camX, camY = this.camY;
         const ox = -camX * this.tileSize; const oy = -camY * this.tileSize;
         this.syncSkillFXCamera(ox + shakeX, oy + shakeY);
@@ -325,7 +327,7 @@ export const renderMethods = {
         }
         if (this.player.hasteTurns > 0) { this.ctx.font = '10px serif'; this.ctx.fillText('⚡', px+16, py-18); }
 
-        this.renderLightingOverlay(ox, oy, startX, endX, startY, endY);
+        this.renderLightingOverlay(ox, oy, startX, endX, startY, endY, step60);
 
         this.particles.forEach(p => {
             const rx = p.screenSpace ? p.x : p.x + ox;
@@ -413,7 +415,7 @@ export const renderMethods = {
     },
 
     // [old] 
-    renderLightingOverlay(ox, oy, startX, endX, startY, endY) {
+    renderLightingOverlay(ox, oy, startX, endX, startY, endY, step60 = 1) {
         const lctx = this.lightCanvas.getContext('2d');
         lctx.fillStyle = 'rgba(7, 10, 18, 0.90)'; lctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
         lctx.globalCompositeOperation = 'destination-out';
@@ -426,10 +428,11 @@ export const renderMethods = {
         radGrad.addColorStop(0, 'rgba(0, 0, 0, 1.0)'); radGrad.addColorStop(0.3, 'rgba(0, 0, 0, 0.8)'); radGrad.addColorStop(1, 'rgba(0, 0, 0, 0.0)');
         lctx.fillStyle = radGrad; lctx.beginPath(); lctx.arc(pVisualX, pVisualY, playerLightRadius, 0, Math.PI * 2); lctx.fill();
 
+        const emberChance = 1 - Math.pow(1 - 0.1, step60);
         this.torches.forEach(t => {
             if (t.x >= startX && t.x < endX && t.y >= startY && t.y < endY && this.fog[t.y][t.x] === 2) {
                 const tx = t.x * this.tileSize + 16 + ox; const ty = t.y * this.tileSize + 16 + oy;
-                if (Math.random() < 0.1) this.particles.push({x:t.x*this.tileSize+16+(Math.random()-0.5)*8,y:t.y*this.tileSize+16,vx:(Math.random()-0.5)*1.5,vy:-Math.random()*2-0.5,life:1,decay:0.05,color:'#fb923c',size:Math.random()*3+1,type:'dust'});
+                if (Math.random() < emberChance) this.particles.push({x:t.x*this.tileSize+16+(Math.random()-0.5)*8,y:t.y*this.tileSize+16,vx:(Math.random()-0.5)*1.5,vy:-Math.random()*2-0.5,life:1,decay:0.05,color:'#fb923c',size:Math.random()*3+1,type:'dust'});
                 const torchGrad = lctx.createRadialGradient(tx, ty, 5, tx, ty, 90 * (1.0 + Math.sin(Date.now() * 0.012 + t.flickerPhase) * 0.05));
                 torchGrad.addColorStop(0, 'rgba(0, 0, 0, 1.0)'); torchGrad.addColorStop(0.4, 'rgba(0, 0, 0, 0.7)'); torchGrad.addColorStop(1, 'rgba(0, 0, 0, 0.0)');
                 lctx.fillStyle = torchGrad; lctx.beginPath(); lctx.arc(tx, ty, 100, 0, Math.PI * 2); lctx.fill();
@@ -497,14 +500,16 @@ export const renderMethods = {
     resetGhostDelay(entity) { entity.ghostDelay = 300; },
 
     // [old] 
-    updateEntityAnim(e) {
+    updateEntityAnim(e, dt = 1000 / 60) {
+        const s = dt / (1000 / 60);
         if (e.ghostHp === undefined) e.ghostHp = e.hp;
-        e.hitFlash = Math.max(0, (e.hitFlash || 0) - 0.08);
-        e.knockX = (e.knockX || 0) * 0.8; if (Math.abs(e.knockX) < 0.05) e.knockX = 0;
-        e.knockY = (e.knockY || 0) * 0.8; if (Math.abs(e.knockY) < 0.05) e.knockY = 0;
+        e.hitFlash = Math.max(0, (e.hitFlash || 0) - 0.08 * s);
+        const damp = Math.pow(0.8, s);
+        e.knockX = (e.knockX || 0) * damp; if (Math.abs(e.knockX) < 0.05) e.knockX = 0;
+        e.knockY = (e.knockY || 0) * damp; if (Math.abs(e.knockY) < 0.05) e.knockY = 0;
         if (e.ghostHp > e.hp) {
-            e.ghostDelay = (e.ghostDelay || 0) - 16;
-            if (e.ghostDelay <= 0) e.ghostHp = Math.max(e.hp, e.ghostHp - e.maxHp * 0.025);
+            e.ghostDelay = (e.ghostDelay || 0) - dt;
+            if (e.ghostDelay <= 0) e.ghostHp = Math.max(e.hp, e.ghostHp - e.maxHp * 0.025 * s);
         } else {
             e.ghostHp = e.hp;
         }
@@ -587,40 +592,42 @@ export const renderMethods = {
     },
 
     // [old] 
-    updateParticles() {
+    updateParticles(dt = 1000 / 60) {
+        const s = dt / (1000 / 60);
         for (let i = this.particles.length - 1; i >= 0; i--) {
             const p = this.particles[i];
             if (p.type === 'projectile') {
                 const dx = p.tx - p.x; const dy = p.ty - p.y;
                 const dist = Math.hypot(dx, dy);
-                p.trailTimer = (p.trailTimer || 0) - 1;
+                p.trailTimer = (p.trailTimer || 0) - s;
                 if (p.trailTimer <= 0) {
                     this.particles.push({ x: p.x, y: p.y, vx: 0, vy: 0, life: 0.6, decay: 0.07, color: p.color, size: 3, type: 'trail' });
                     p.trailTimer = 2;
                 }
-                if (dist < 5) { p.life = 0; if(p.cb) p.cb(); }
-                else { p.x += (dx/dist)*8; p.y += (dy/dist)*8; }
+                const step = 8 * s;
+                if (dist < Math.max(5, step)) { p.life = 0; if(p.cb) p.cb(); }
+                else { p.x += (dx/dist)*step; p.y += (dy/dist)*step; }
             } else if (p.type === 'converge') {
                 const dx = p.tx - p.x, dy = p.ty - p.y;
                 const dist = Math.hypot(dx, dy);
-                if (dist > 2) { p.x += (dx/dist)*p.speed; p.y += (dy/dist)*p.speed; }
-                p.life -= p.decay;
+                if (dist > 2) { const step = Math.min(dist, p.speed * s); p.x += (dx/dist)*step; p.y += (dy/dist)*step; }
+                p.life -= p.decay * s;
             } else if (p.type === 'text') {
-                p.x += p.vx; p.y += p.vy; p.vy += 0.015; p.life -= p.decay;
-                p.scale = p.scale !== undefined ? Math.max(1, p.scale - 0.06) : 1;
+                p.x += p.vx * s; p.y += p.vy * s; p.vy += 0.015 * s; p.life -= p.decay * s;
+                p.scale = p.scale !== undefined ? Math.max(1, p.scale - 0.06 * s) : 1;
             } else if (p.type === 'swipe') {
-                p.life -= p.decay;
+                p.life -= p.decay * s;
             } else {
-                p.x += p.vx || 0; p.y += p.vy || 0;
+                p.x += (p.vx || 0) * s; p.y += (p.vy || 0) * s;
                 if (p.gravity) {
-                    p.vz = (p.vz || 0) - p.gravity;
-                    p.z = (p.z || 0) + p.vz;
+                    p.vz = (p.vz || 0) - p.gravity * s;
+                    p.z = (p.z || 0) + p.vz * s;
                     if (p.z < 0) { p.z = 0; p.vz *= -(p.bounce || 0); if (Math.abs(p.vz) < 0.3) p.vz = 0; }
                 }
-                if (p.friction) { p.vx *= p.friction; p.vy *= p.friction; }
-                else if (p.type === 'dust') { p.vy += 0.08; }
-                if (p.rot !== undefined) p.rot += p.rotSpeed || 0;
-                p.life -= p.decay;
+                if (p.friction) { const f = Math.pow(p.friction, s); p.vx *= f; p.vy *= f; }
+                else if (p.type === 'dust') { p.vy += 0.08 * s; }
+                if (p.rot !== undefined) p.rot += (p.rotSpeed || 0) * s;
+                p.life -= p.decay * s;
             }
             if (p.life <= 0) this.particles.splice(i, 1);
         }

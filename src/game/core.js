@@ -148,17 +148,19 @@ export class DungeonEngine {
         }
 
         if (this.paused || !this.player) {
-            this.render();
+            this.render(0);
             next();
             return;
         }
 
         if (this.hitStopTimer > 0) {
             this.hitStopTimer -= dt;
-            this.render();
+            this.render(0);
             next();
             return;
         }
+
+        const step60 = dt / (1000 / 60);
 
         if (this.player.path.length > 0 && !this.transition && !this.ui.isBlocking()) {
             if (!this.lastPathStepTime) this.lastPathStepTime = 0;
@@ -178,27 +180,30 @@ export class DungeonEngine {
             }
         }
 
-        this.player.visualX += (this.player.x - this.player.visualX) * 0.22;
-        this.player.visualY += (this.player.y - this.player.visualY) * 0.22;
-        this.updateEntityAnim(this.player);
+        const pLerp = 1 - Math.pow(1 - 0.22, step60);
+        const eLerp = 1 - Math.pow(1 - 0.18, step60);
+        this.player.visualX += (this.player.x - this.player.visualX) * pLerp;
+        this.player.visualY += (this.player.y - this.player.visualY) * pLerp;
+        this.updateEntityAnim(this.player, dt);
 
+        const burnChance = 1 - Math.pow(1 - 0.12, step60);
         for (let i = this.enemies.length - 1; i >= 0; i--) {
             const e = this.enemies[i];
             if (e.dying) {
                 e.deathTimer -= dt / 350;
                 if (e.deathTimer <= 0) { this.enemies.splice(i, 1); continue; }
             } else {
-                e.visualX += (e.x - e.visualX) * 0.18; e.visualY += (e.y - e.visualY) * 0.18;
-                this.updateEntityAnim(e);
-                if (this.hasStatus(e, 'burn') && Math.random() < 0.12) {
+                e.visualX += (e.x - e.visualX) * eLerp; e.visualY += (e.y - e.visualY) * eLerp;
+                this.updateEntityAnim(e, dt);
+                if (this.hasStatus(e, 'burn') && Math.random() < burnChance) {
                     this.particles.push({ x: e.visualX * this.tileSize + 16 + (Math.random() - 0.5) * 8, y: e.visualY * this.tileSize + 10, vx: (Math.random() - 0.5) * 0.4, vy: -0.6 - Math.random() * 0.4, life: 0.8, decay: 0.05, color: '#f97316', size: 2, type: 'dust' });
                 }
             }
         }
 
         this.allies.forEach(a => {
-            a.visualX += (a.x - a.visualX) * 0.18; a.visualY += (a.y - a.visualY) * 0.18;
-            this.updateEntityAnim(a);
+            a.visualX += (a.x - a.visualX) * eLerp; a.visualY += (a.y - a.visualY) * eLerp;
+            this.updateEntityAnim(a, dt);
         });
 
         // Endless Mode: once a wave's dying enemies finish animating, breathe, then spawn the next
@@ -226,18 +231,19 @@ export class DungeonEngine {
             }
         }
 
+        const sparkleChance = 1 - Math.pow(1 - 0.025, step60);
         this.itemsOnGround.forEach(it => {
             if (it.popVz !== undefined && (it.popZ > 0 || it.popVz !== 0)) {
-                it.popVz -= 0.35; it.popZ += it.popVz;
+                it.popVz -= 0.35 * step60; it.popZ += it.popVz * step60;
                 if (it.popZ <= 0) { it.popZ = 0; it.popVz = 0; }
             }
-            if (!it.isGold && (it.rarity === 'epic' || it.rarity === 'legendary') && Math.random() < 0.025) {
+            if (!it.isGold && (it.rarity === 'epic' || it.rarity === 'legendary') && Math.random() < sparkleChance) {
                 this.particles.push({ x: (it.x + 0.5) * this.tileSize + (Math.random() - 0.5) * 10, y: (it.y + 0.5) * this.tileSize - (it.popZ || 0), vx: 0, vy: -0.3, life: 1, decay: 0.05, color: it.rarity === 'legendary' ? '#facc15' : '#c084fc', size: 2, type: 'sparkle' });
             }
         });
 
         this.ambientMotes.forEach(m => {
-            m.x += m.vx; m.y += m.vy;
+            m.x += m.vx * step60; m.y += m.vy * step60;
             const mw = this.mapWidth * this.tileSize, mh = this.mapHeight * this.tileSize;
             if (m.x < 0) m.x = mw; if (m.x > mw) m.x = 0;
             if (m.y < 0) m.y = mh; if (m.y > mh) m.y = 0;
@@ -245,7 +251,7 @@ export class DungeonEngine {
 
         if (this.transition) {
             const t = this.transition;
-            t.progress += 0.06;
+            t.progress += 0.06 * step60;
             if (t.phase === 'out' && t.progress >= 1) {
                 t.progress = 1;
                 if (t.onMidpoint) { const cb = t.onMidpoint; t.onMidpoint = null; cb(); }
@@ -262,8 +268,8 @@ export class DungeonEngine {
             else if (a.phase === 'shatter' && a.timer > 500) { this.levelUpAnim = null; }
         }
 
-        this.updateParticles();
-        this.render();
+        this.updateParticles(dt);
+        this.render(dt);
         next();
     }
 
