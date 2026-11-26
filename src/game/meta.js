@@ -257,7 +257,7 @@ export const metaMethods = {
         if (first && storyRun) {
             const act = BOSS_ACT_LORE[codexKey];
             if (codexKey === 'void_archon_prime') {
-                setTimeout(() => this.openEpilogue(), 1200);
+                setTimeout(() => this.openEpilogue(), 2400); // after the boss bomb death plays out
             } else if (act && act.post) {
                 this.showLoreToast(act.post);
             }

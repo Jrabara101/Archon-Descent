@@ -21,6 +21,7 @@ export const runMethods = {
     // mode flags before calling launchRun().
     initNewPlayer(playerClass) {
         this.gameOverHandled = false;
+        this.playerDeathAnim = null; this.levelUpDeferred = false;
         this.paused = false;
         // A stairs/chasm transition from the previous run must not fire into this one
         this.transition = null; this.chasmFalling = false;
@@ -287,7 +288,10 @@ export const runMethods = {
         music.stop();
         this.paused = false;
         music.duck(false);
-        sfx.playDefeat();
+        sfx.playPlayerDeath();
+        this.hitStopTimer = 140;
+        this.triggerCameraShake(16, 350);
+        if (this.player) { this.player.path = []; this.triggerHitFlash(this.player); }
 
         const isEndless = this.endlessMode;
         const scoreDepth = isEndless ? this.endlessWave : this.level;
@@ -340,10 +344,14 @@ export const runMethods = {
         else if (this.trialMode) headline = 'The trial claims you';
         else headline = `You reached depth B${this.level.toString().padStart(2, '0')}`;
 
-        this.ui.openModal('death', {
-            headline, souls: soulsEarned, timeMs: runMs, kills, killer, timesKilled,
-            daily, bestDiff, classType: this.player.classType, lvl: this.player.lvl,
-        });
+        // The death screen opens once the dissolve animation finishes (game loop)
+        this.playerDeathAnim = {
+            timer: 0, dissolved: false, done: false,
+            payload: {
+                headline, souls: soulsEarned, timeMs: runMs, kills, killer, timesKilled,
+                daily, bestDiff, classType: this.player.classType, lvl: this.player.lvl,
+            },
+        };
     },
 
     abandonRun() {
@@ -451,6 +459,7 @@ export const runMethods = {
         if (!data || !data.player || !data.map) { this.clearAutosave(); return false; }
 
         this.gameOverHandled = false;
+        this.playerDeathAnim = null; this.levelUpDeferred = false;
         this.paused = false;
         this.transition = null; this.chasmFalling = false;
         this.ui.clearLog();

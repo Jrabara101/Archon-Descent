@@ -303,9 +303,7 @@ export const combatMethods = {
                         this.logMessage('The champion was hoarding a relic!', 'log-loot');
                     }
                 }
-                this.spawnDeathBurst(enemy);
-                sfx.playHit();
-                this.triggerCameraShake(6, 150);
+                // Burst, sound, and shake fire on the pop frame (see popEnemy in the game loop)
                 this.checkLevelUp();
             }
         }
@@ -1054,6 +1052,16 @@ export const combatMethods = {
             this.recruitRescuedAlly(targetX, targetY);
             this.postTurnSystems();
             return true;
+        }
+
+        // Diagonal steps can't squeeze through a gap pinched shut by two solid tiles
+        // (walls, crates, locked doors, chests, shrines). Attacks and interactions above
+        // still reach across, matching enemy melee.
+        if (stepDx !== 0 && stepDy !== 0) {
+            const solid = (x, y) => this.blocksLine(x, y) ||
+                this.chests.some(c => !c.opened && c.x === x && c.y === y) ||
+                this.shrines.some(s => s.x === x && s.y === y);
+            if (solid(targetX, this.player.y) && solid(this.player.x, targetY)) return false;
         }
 
         this.pickupAllAt(targetX, targetY);

@@ -5,15 +5,23 @@
 // ============================================================================
 import { AStar } from './astar.js';
 
+// Keyed by KeyboardEvent.code (physical key), so Shift/CapsLock/NumLock don't matter.
+// Cardinal keys can be chorded (W+D = north-east); numpad corners are instant diagonals.
+const MOVES = {
+    ArrowUp: [0, -1], KeyW: [0, -1], Numpad8: [0, -1],
+    ArrowDown: [0, 1], KeyS: [0, 1], Numpad2: [0, 1],
+    ArrowLeft: [-1, 0], KeyA: [-1, 0], Numpad4: [-1, 0],
+    ArrowRight: [1, 0], KeyD: [1, 0], Numpad6: [1, 0],
+    Numpad7: [-1, -1], Numpad9: [1, -1], Numpad1: [-1, 1], Numpad3: [1, 1],
+};
+
+// How long a single cardinal press waits for a second key to form a diagonal.
+// Short enough to feel instant, long enough to catch two keys pressed "together".
+const CHORD_WINDOW_MS = 70;
 // Minimum interval between steps while a movement key is held down.
 const HOLD_REPEAT_MS = 130;
 
-const MOVES = {
-    ArrowUp: [0, -1], w: [0, -1], W: [0, -1],
-    ArrowDown: [0, 1], s: [0, 1], S: [0, 1],
-    ArrowLeft: [-1, 0], a: [-1, 0], A: [-1, 0],
-    ArrowRight: [1, 0], d: [1, 0], D: [1, 0],
-};
+const clampDir = v => Math.max(-1, Math.min(1, v));
 
 export const inputMethods = {
     canAct() {
@@ -21,6 +29,64 @@ export const inputMethods = {
     },
 
     bindInput() {
+        // Direction keys currently held, and a cardinal press waiting out the chord window.
+        const held = new Map();
+        let pending = null; // { dx, dy, timer }
+        this._clearPendingChord = () => {
+            if (pending) {
+                clearTimeout(pending.timer);
+                pending = null;
+            }
+            if (this._chordTimer) {
+                clearTimeout(this._chordTimer);
+                this._chordTimer = null;
+            }
+            held.clear();
+        };
+        const heldDir = () => {
+            let dx = 0, dy = 0;
+            held.forEach(([x, y]) => { dx += x; dy += y; });
+            return [clampDir(dx), clampDir(dy)];
+        };
+        const fire = (dx, dy) => {
+            if ((dx || dy) && this.canAct()) {
+                this._lastMoveKeyTime = performance.now();
+                this.executeTurn(dx, dy);
+            }
+        };
+        const flushPending = () => {
+            if (!pending) return;
+            clearTimeout(pending.timer);
+            this._chordTimer = null;
+            const { dx, dy } = pending;
+            pending = null;
+            fire(dx, dy);
+        };
+        const onMoveKey = (e, mv) => {
+            e.preventDefault();
+            if (e.repeat) {
+                if (!pending && performance.now() - (this._lastMoveKeyTime || 0) >= HOLD_REPEAT_MS) {
+                    fire(...heldDir());
+                }
+                return;
+            } // holding keys keeps walking at a fixed pace
+            held.set(e.code, mv);
+            const [dx, dy] = heldDir();
+            if (pending) {
+                // Second key inside the window: merge into a diagonal and act now
+                pending.dx = clampDir(pending.dx + mv[0]); pending.dy = clampDir(pending.dy + mv[1]);
+                flushPending();
+            } else if (dx !== 0 && dy !== 0) {
+                fire(dx, dy); // numpad diagonal, or a key added to one already held
+            } else {
+                const timer = setTimeout(flushPending, CHORD_WINDOW_MS);
+                this._chordTimer = timer;
+                pending = { dx, dy, timer };
+            }
+        };
+        this._onKeyUp = e => { held.delete(e.code); };
+        this._onBlur = () => { this._clearPendingChord(); };
+
         this._onKeyDown = e => {
             // Let form fields and React-owned controls keep their keys
             const tag = e.target && e.target.tagName;
@@ -28,15 +94,8 @@ export const inputMethods = {
             if (e.key === 'Escape') { if (this.handleEscape()) e.preventDefault(); return; }
             if (e.key === 'p' || e.key === 'P') { if (this.ui.getRoute && this.ui.getRoute() === 'play') this.togglePause(); return; }
             if (!this.canAct()) return;
-            const mv = MOVES[e.key];
-            if (mv) {
-                e.preventDefault();
-                const now = performance.now();
-                if (e.repeat && now - (this._lastMoveKeyTime || 0) < HOLD_REPEAT_MS) return;
-                this._lastMoveKeyTime = now;
-                this.executeTurn(mv[0], mv[1]);
-                return;
-            }
+            const mv = MOVES[e.code];
+            if (mv) { onMoveKey(e, mv); return; }
             if (e.key === '1') { e.preventDefault(); this.useSkill(); }
             else if (e.key === '2' || e.key === 'q' || e.key === 'Q') { e.preventDefault(); this.usePotion('hp'); }
             else if (e.key === '3' || e.key === 'e' || e.key === 'E') { e.preventDefault(); this.usePotion('mp'); }
@@ -45,6 +104,8 @@ export const inputMethods = {
             else if (e.key === ' ' || e.key === '.') { e.preventDefault(); this.waitTurn(); }
         };
         document.addEventListener('keydown', this._onKeyDown);
+        document.addEventListener('keyup', this._onKeyUp);
+        window.addEventListener('blur', this._onBlur);
 
         // Tap / click a visible tile to walk there along an A* path
         const handleTapMove = (clientX, clientY) => {
@@ -60,7 +121,7 @@ export const inputMethods = {
             if (this.map[targetY][targetX] === 0 || this.fog[targetY][targetX] === 0) return;
             // Tapping an adjacent tile acts on it directly (attack, open, talk) instead of pathing
             const dx = targetX - this.player.x, dy = targetY - this.player.y;
-            if (Math.abs(dx) + Math.abs(dy) === 1) { this.executeTurn(dx, dy); return; }
+            if (Math.max(Math.abs(dx), Math.abs(dy)) === 1) { this.executeTurn(dx, dy); return; }
             const path = AStar.findPath(this.map, this.mapWidth, this.mapHeight, this.player, { x: targetX, y: targetY }, [], (x, y) => this.blocksWalkThrough(x, y));
             if (path.length > 0) this.player.path = path;
         };
@@ -86,7 +147,10 @@ export const inputMethods = {
     },
 
     unbindInput() {
+        if (this._clearPendingChord) this._clearPendingChord();
         document.removeEventListener('keydown', this._onKeyDown);
+        document.removeEventListener('keyup', this._onKeyUp);
+        window.removeEventListener('blur', this._onBlur);
         this.canvas.removeEventListener('click', this._onClick);
         this.canvas.removeEventListener('touchend', this._onTouchEnd);
     },
@@ -137,7 +201,7 @@ export const inputMethods = {
             else if (gp.axes[0] < -0.5) dx = -1; else if (gp.axes[0] > 0.5) dx = 1;
             if (pressed(12)) dy = -1; else if (pressed(13)) dy = 1;
             else if (gp.axes[1] < -0.5) dy = -1; else if (gp.axes[1] > 0.5) dy = 1;
-            if (dx !== 0 && dy !== 0) dy = 0; // movement is 4-directional
+            // Diagonals are allowed; a 160 ms cooldown plus the stick deadzone keeps them deliberate.
 
             if (!this._gpLastMove) this._gpLastMove = 0;
             if ((dx !== 0 || dy !== 0) && now - this._gpLastMove > 160) {

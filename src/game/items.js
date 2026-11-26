@@ -4,6 +4,8 @@ import { sfx } from './audio.js';
 export const itemMethods = {
     // [old] 
     checkLevelUp() {
+        // Don't cover a boss's bomb death with the talent picker; resumes when it's removed
+        if (this.enemies.some(e => e.isBoss && e.dying)) { this.levelUpDeferred = true; return; }
         let gained = 0;
         while (this.player.xp >= this.player.xpNeeded && gained < 50) {
             this.player.xp -= this.player.xpNeeded;

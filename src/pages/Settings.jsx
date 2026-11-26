@@ -24,6 +24,7 @@ function Toggle({ id, label, hint, checked, onChange }) {
 
 const CONTROLS = [
     ['Move', 'WASD / arrow keys, tap a tile, D-pad'],
+    ['Diagonal', 'Press two together (W+D), or numpad 7 9 1 3'],
     ['Wait a turn', 'Space'],
     ['Class abilities', '1, 4 and 5 (ultimate)'],
     ['Health / mana potion', '2 or Q / 3 or E'],
