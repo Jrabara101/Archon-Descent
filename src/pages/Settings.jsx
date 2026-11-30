@@ -66,6 +66,7 @@ export function SettingsBody({ inRun = false }) {
                     <h2 className="panel__title">Gameplay</h2>
                     <Toggle id="set-story" label="Story mode" hint="Lore beats as you descend, and an ending." checked={settings.storyMode} onChange={v => set({ storyMode: v })} />
                     <Toggle id="set-tips" label="First-time tips" checked={settings.showTutorialTips} onChange={v => set({ showTutorialTips: v })} />
+                    <Toggle id="set-guide" label="Pre-run guide" hint="Show the How to Play briefing before each new descent." checked={settings.showHowToPlay !== false} onChange={v => set({ showHowToPlay: v })} />
                     <div className="setting">
                         <label htmlFor="set-touch" className="setting__label">Touch controls</label>
                         <select id="set-touch" value={settings.touchControls || 'auto'} onChange={e => set({ touchControls: e.target.value })}>

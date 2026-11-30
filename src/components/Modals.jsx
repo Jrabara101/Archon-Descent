@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Camera, Home, RotateCcw, Flame, Play as PlayIcon, Settings as SettingsIcon, Star, LogOut, Skull } from 'lucide-react';
+import { Camera, Home, RotateCcw, Flame, Play as PlayIcon, Settings as SettingsIcon, Star, LogOut, Skull, HelpCircle } from 'lucide-react';
 import { useStore, ui } from '../bridge/store.js';
 import { getEngine } from '../bridge/engine.js';
 import { Modal, ItemGlyph, itemStatLine, formatTime, depthCode } from './ui.jsx';
+import HowToPlayModal from './HowToPlayModal.jsx';
 import { SettingsBody } from '../pages/Settings.jsx';
 import { CLASS_INFO, LORE_DB } from '../game/data.js';
 
@@ -155,6 +156,7 @@ function PauseMenu({ depth, classType, lvl, timeMs, canSave }) {
             <p className="modal__lede">{depth} · {CLASS_INFO[classType].name} level {lvl} · {formatTime(timeMs)}</p>
             <div className="stack">
                 <button className="btn btn--primary" data-autofocus onClick={() => engine.togglePause()}><PlayIcon size={16} aria-hidden="true" /> Resume</button>
+                <button className="btn" onClick={() => ui.openModal('howToPlay', { preRun: false, classType })}><HelpCircle size={16} aria-hidden="true" /> How to play</button>
                 <button className="btn" onClick={() => setView('settings')}><SettingsIcon size={16} aria-hidden="true" /> Settings</button>
                 <button className="btn" onClick={() => engine.saveLoadoutPreset()} title="Future talent drafts for this class will favor this run's talents"><Star size={16} aria-hidden="true" /> Save build preset</button>
                 <button className="btn" onClick={() => engine.returnToTitle()}><LogOut size={16} aria-hidden="true" /> {canSave ? 'Save and quit to title' : 'Quit to title'}</button>
@@ -250,9 +252,13 @@ function Epilogue() {
     );
 }
 
+function HowToPlayHost({ preRun = false, classType = 'warrior' }) {
+    return <HowToPlayModal preRun={preRun} classType={classType} onClose={() => ui.closeModal('howToPlay')} />;
+}
+
 const MODALS = {
     talent: TalentDraft, shop: Shop, anvil: Anvil, forge: Forge, route: Route,
-    pause: PauseMenu, death: Death, bossRushVictory: BossRushVictory, trialVictory: TrialVictory, epilogue: Epilogue,
+    pause: PauseMenu, howToPlay: HowToPlayHost, death: Death, bossRushVictory: BossRushVictory, trialVictory: TrialVictory, epilogue: Epilogue,
 };
 
 export default function ModalHost() {

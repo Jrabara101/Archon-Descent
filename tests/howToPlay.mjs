@@ -11,6 +11,16 @@ const browser = await chromium.launch({
 const checks = [];
 const errors = [];
 
+const record = (name, pass, detail = '') => checks.push({ name, pass: !!pass, detail });
+
+async function dismissWhatsNew(page) {
+    const gotIt = page.getByRole('button', { name: 'Got it' });
+    if (await gotIt.isVisible().catch(() => false)) {
+        await gotIt.click();
+        await page.waitForTimeout(150);
+    }
+}
+
 async function runEngineChecks() {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await context.newPage();
@@ -28,19 +38,17 @@ async function runEngineChecks() {
     const check = async (name, fn) => {
         try {
             const res = await page.evaluate(fn);
-            checks.push({ name, pass: !!res.pass, detail: res.detail });
+            record(name, res.pass, res.detail);
         } catch (e) {
-            checks.push({ name, pass: false, detail: e.message.split('\n')[0] });
+            record(name, false, e.message.split('\n')[0]);
         }
     };
 
-    // 1. Fresh profile default
     await check('engine: default showHowToPlay is true', () => {
         const val = window.game.settings.showHowToPlay;
         return { pass: val === true, detail: { showHowToPlay: val } };
     });
 
-    // 2. Legacy settings without showHowToPlay default to true
     await page.evaluate(() => {
         localStorage.setItem('archonDescent_settings', JSON.stringify({ sfx: 0.5, music: 0.2, touchControls: 'auto' }));
     });
@@ -51,7 +59,6 @@ async function runEngineChecks() {
         return { pass: val === true, detail: { showHowToPlay: val } };
     });
 
-    // 3. New runs across modes open howToPlay with preRun:true and matching classType
     await check('engine: startGame, Daily, Endless, and Trial open pre-run howToPlay', () => {
         const g = window.game;
         g.updateSettings({ showHowToPlay: true });
@@ -73,7 +80,6 @@ async function runEngineChecks() {
         return { pass: ok, detail: modes };
     });
 
-    // 4. Blocking input & freezing run timer while pre-run guide is open
     await page.evaluate(() => {
         const g = window.game;
         g.updateSettings({ showHowToPlay: true });
@@ -93,7 +99,6 @@ async function runEngineChecks() {
         return { pass: blocked && samePos && timerZero, detail: { blocked, samePos, activeMs: g.runStats.activeMs } };
     });
 
-    // 5. Escape closes howToPlay; when stacked over pause, leaves pause intact
     await check('engine: Escape closes howToPlay and preserves pause stack beneath it', () => {
         const g = window.game;
         const closedPreRun = g.handleEscape() && g.ui.topModal() === null;
@@ -110,7 +115,6 @@ async function runEngineChecks() {
         };
     });
 
-    // 6. Disabling showHowToPlay skips auto-open on new runs
     await check('engine: showHowToPlay=false skips auto-open on startGame', () => {
         const g = window.game;
         g.updateSettings({ showHowToPlay: false });
@@ -119,7 +123,6 @@ async function runEngineChecks() {
         return { pass: top === null, detail: { top } };
     });
 
-    // 7. resumeRun never auto-opens howToPlay even when showHowToPlay=true
     await check('engine: resumeRun does not auto-open howToPlay', () => {
         const g = window.game;
         g.updateSettings({ showHowToPlay: true });
@@ -134,7 +137,181 @@ async function runEngineChecks() {
     await context.close();
 }
 
+async function runDesktopUIChecks() {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await context.newPage();
+    page.on('pageerror', e => errors.push('desktop pageerror: ' + e.message));
+    page.on('console', m => { if (m.type() === 'error') errors.push('desktop console: ' + m.text()); });
+
+    await page.goto(url);
+    await page.waitForSelector('main.page', { timeout: 15000 });
+    await dismissWhatsNew(page);
+
+    try {
+        // 1. Pre-run UI flow (Desktop): Title -> Class Select (pick Mage) -> Begin descent
+        await page.getByRole('button', { name: /Begin the descent/i }).click();
+        await page.getByRole('radio', { name: /Mage/i }).click();
+        await page.getByRole('button', { name: /Begin descent/i }).click();
+
+        const dialog = page.locator('.guide-modal');
+        await dialog.waitFor({ state: 'visible', timeout: 5000 });
+
+        const pcPressed = await dialog.getByRole('button', { name: /PC \/ Web/i }).getAttribute('aria-pressed');
+        const hasFireball = await dialog.getByText('Fireball').isVisible();
+        const checkbox = dialog.getByRole('checkbox', { name: /Never show this again/i });
+        const unchecked = !(await checkbox.isChecked());
+        const beginBtn = dialog.getByRole('button', { name: /Begin descent/i });
+        const beginVisible = await beginBtn.isVisible();
+        record(
+            'ui-desktop: pre-run modal opens, defaults PC/Web, spotlights Mage skills, checkbox unchecked',
+            pcPressed === 'true' && hasFireball && unchecked && beginVisible,
+            { pcPressed, hasFireball, unchecked, beginVisible },
+        );
+
+        // 2. Switch PC <-> Android, switch class pills, inspect all 4 tabs
+        await dialog.getByRole('button', { name: /Android \/ Touch/i }).click();
+        const hasDpad = await dialog.getByText(/8-Way Pad/i).isVisible();
+        await dialog.getByRole('button', { name: 'Ranger' }).click();
+        const hasPiercing = await dialog.getByText('Piercing Shot').isVisible();
+        const hasRain = await dialog.getByText('Rain of Arrows').isVisible();
+
+        await dialog.getByRole('tab', { name: 'Enemies' }).click();
+        const hasSneak = await dialog.getByText(/Sneak Attacks/i).isVisible();
+        await dialog.getByRole('tab', { name: 'Inventory' }).click();
+        const hasCleave = await dialog.getByText(/Cleave/i).isVisible();
+        await dialog.getByRole('tab', { name: 'How to Win' }).click();
+        const hasPrime = await dialog.getByText(/Void Archon Prime/i).first().isVisible();
+        record(
+            'ui-desktop: Android switcher, class skill switcher, and all 4 tabs render expected content',
+            hasDpad && hasPiercing && hasRain && hasSneak && hasCleave && hasPrime,
+            { hasDpad, hasPiercing, hasRain, hasSneak, hasCleave, hasPrime },
+        );
+
+        // 3. Review Focus #1: Tick "Never show this again" and dismiss via Escape -> persists across reload
+        await checkbox.check();
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(200);
+        const closedAfterEsc = !(await dialog.isVisible().catch(() => false));
+        const savedAfterEsc = await page.evaluate(() => JSON.parse(localStorage.getItem('archonDescent_settings') || '{}').showHowToPlay);
+
+        await page.reload();
+        await page.waitForSelector('main.page', { timeout: 15000 });
+        await dismissWhatsNew(page);
+        await page.getByRole('button', { name: /New descent|Begin the descent/i }).click();
+        await page.getByRole('button', { name: /Begin descent/i }).click();
+        await page.waitForTimeout(300);
+        const skippedOnNewRun = !(await dialog.isVisible().catch(() => false));
+        record(
+            'ui-desktop: checkbox + Escape persists showHowToPlay=false and skips guide on next run',
+            closedAfterEsc && savedAfterEsc === false && skippedOnNewRun,
+            { closedAfterEsc, savedAfterEsc, skippedOnNewRun },
+        );
+
+        // 4. Review Focus #2: Pause -> How to play -> Escape returns to Pause (still paused)
+        await page.keyboard.press('Escape');
+        await page.getByRole('heading', { name: 'Paused' }).waitFor({ state: 'visible', timeout: 4000 });
+        await page.getByRole('button', { name: /How to play/i }).click();
+        await dialog.waitFor({ state: 'visible', timeout: 4000 });
+        const closeLabelInPause = await dialog.getByRole('button', { name: 'Close' }).isVisible();
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(200);
+        const guideGone = !(await dialog.isVisible().catch(() => false));
+        const pauseStillOpen = await page.getByRole('heading', { name: 'Paused' }).isVisible();
+        record(
+            'ui-desktop: Pause -> How to play -> Escape pops back to Paused menu',
+            closeLabelInPause && guideGone && pauseStillOpen,
+            { closeLabelInPause, guideGone, pauseStillOpen },
+        );
+
+        // Return to title, verify Title footer How to play + Settings toggle re-enables pre-run
+        await page.getByRole('button', { name: /Save and quit to title|Quit to title/i }).click();
+        await page.waitForSelector('.title-page', { timeout: 5000 });
+        await page.getByRole('button', { name: /How to play/i }).click();
+        await dialog.waitFor({ state: 'visible', timeout: 4000 });
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(200);
+        const titleGuideClosed = !(await dialog.isVisible().catch(() => false));
+        record('ui-desktop: Title footer How to play opens and closes on Escape', titleGuideClosed, { titleGuideClosed });
+
+        await page.getByRole('button', { name: /Settings/i }).click();
+        const guideSwitch = page.locator('#set-guide');
+        await guideSwitch.waitFor({ state: 'visible', timeout: 4000 });
+        const wasOff = !(await guideSwitch.isChecked());
+        await guideSwitch.click();
+        const isNowOn = await guideSwitch.isChecked();
+        await page.getByRole('button', { name: /Back/i }).click();
+        await page.getByRole('button', { name: /New descent|Begin the descent/i }).click();
+        await page.getByRole('button', { name: /Begin descent/i }).click();
+        await dialog.waitFor({ state: 'visible', timeout: 4000 });
+        const reEnabledOpens = await dialog.isVisible();
+        record(
+            'ui-desktop: Settings Pre-run guide switch reflects false and re-enables pre-run modal',
+            wasOff && isNowOn && reEnabledOpens,
+            { wasOff, isNowOn, reEnabledOpens },
+        );
+    } catch (e) {
+        record('ui-desktop: suite aborted early', false, e.message.split('\n')[0]);
+    } finally {
+        await context.close();
+    }
+}
+
+async function runMobileViewportChecks(label, viewport) {
+    const context = await browser.newContext({ viewport, hasTouch: true, isMobile: true });
+    const page = await context.newPage();
+    page.on('pageerror', e => errors.push(`${label} pageerror: ` + e.message));
+    page.on('console', m => { if (m.type() === 'error') errors.push(`${label} console: ` + m.text()); });
+
+    await page.goto(url);
+    await page.waitForSelector('main.page', { timeout: 15000 });
+    await dismissWhatsNew(page);
+
+    try {
+        await page.getByRole('button', { name: /Begin the descent/i }).click();
+        await page.getByRole('button', { name: /Begin descent/i }).click();
+        const dialog = page.locator('.guide-modal');
+        await dialog.waitFor({ state: 'visible', timeout: 5000 });
+        await page.waitForTimeout(280); // let 220ms modal-in transform animation settle
+
+        const androidPressed = await dialog.getByRole('button', { name: /Android \/ Touch/i }).getAttribute('aria-pressed');
+        const layout = await page.evaluate(() => {
+            const modal = document.querySelector('.guide-modal');
+            const body = modal?.querySelector('.modal__body');
+            const checkLabel = modal?.querySelector('.guide__check');
+            const primaryBtn = modal?.querySelector('.modal__actions .btn--primary');
+            const tab = modal?.querySelector('.tab');
+            const mRect = modal?.getBoundingClientRect();
+            const cRect = checkLabel?.getBoundingClientRect();
+            const bRect = primaryBtn?.getBoundingClientRect();
+            const tRect = tab?.getBoundingClientRect();
+            return {
+                vw: window.innerWidth,
+                vh: window.innerHeight,
+                noHorizOverflow: modal ? modal.scrollWidth <= modal.clientWidth + 2 : false,
+                modalFitsH: mRect ? mRect.bottom <= window.innerHeight + 1 && mRect.top >= -1 : false,
+                checkVisible: cRect ? cRect.bottom <= window.innerHeight + 1 && cRect.height >= 44 : false,
+                btnVisible: bRect ? bRect.bottom <= window.innerHeight + 1 && bRect.height >= 44 : false,
+                tabTouchTarget: tRect ? tRect.height >= 44 : false,
+                heights: { check: cRect?.height, btn: bRect?.height, tab: tRect?.height },
+                bodyHasScrollContainer: body ? getComputedStyle(body).overflowY === 'auto' : false,
+            };
+        });
+        record(
+            `ui-${label}: auto-selects Android/Touch, fits viewport with pinned footer & touch targets`,
+            androidPressed === 'true' && layout.noHorizOverflow && layout.modalFitsH && layout.checkVisible && layout.btnVisible && layout.tabTouchTarget && layout.bodyHasScrollContainer,
+            { androidPressed, layout },
+        );
+    } catch (e) {
+        record(`ui-${label}: mobile check failed`, false, e.message.split('\n')[0]);
+    } finally {
+        await context.close();
+    }
+}
+
 await runEngineChecks();
+await runDesktopUIChecks();
+await runMobileViewportChecks('android-portrait', { width: 390, height: 844 });
+await runMobileViewportChecks('android-landscape', { width: 667, height: 375 });
 await browser.close();
 
 let failed = 0;

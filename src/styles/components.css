@@ -237,3 +237,180 @@ select {
 .taglist__desc { grid-column: 2; font-weight: 400; color: var(--muted); font-size: var(--fs-xs); }
 
 .empty { display: grid; gap: var(--space-3); justify-items: start; padding: var(--space-6) 0; color: var(--muted); }
+
+/* ---------- How to Play guide modal ---------- */
+.guide-modal {
+    width: min(100%, 52rem);
+    max-height: calc(100dvh - 2rem - var(--safe-top) - var(--safe-bottom));
+    display: flex; flex-direction: column;
+    overflow: hidden;
+}
+.guide-modal .modal__title { flex-shrink: 0; margin-bottom: var(--space-2); }
+.guide-modal .modal__body {
+    display: flex; flex-direction: column; gap: var(--space-3);
+    flex: 1 1 auto; min-height: 0; overflow-y: auto;
+    padding-right: 2px;
+}
+.guide-modal .modal__actions {
+    flex-shrink: 0; justify-content: space-between; align-items: center;
+    gap: var(--space-3); margin-top: var(--space-3); padding-top: var(--space-3);
+    border-top: 1px solid var(--line);
+}
+
+.guide__top { flex-shrink: 0; }
+@media (min-height: 520px) {
+    .guide__top {
+        position: sticky; top: 0; z-index: 2;
+        background: var(--surface);
+        padding-bottom: var(--space-2);
+    }
+}
+.guide__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.guide__tabs { margin-bottom: 0; flex: 1 1 auto; min-width: 0; }
+.guide__tabs .tab { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.55rem 0.9rem; font-size: var(--fs-sm); }
+
+.guide__platform {
+    display: inline-flex; gap: 2px; padding: 3px;
+    background: var(--bg-deep); border: 1px solid var(--line-strong); border-radius: var(--r-control);
+    flex-shrink: 0;
+}
+.guide__plat-btn {
+    display: inline-flex; align-items: center; gap: 0.35rem;
+    min-height: 36px; padding: 0.35rem 0.7rem;
+    background: transparent; border: 0; border-radius: 2px;
+    color: var(--muted); font-size: var(--fs-xs); font-weight: 600; cursor: pointer;
+    transition: background var(--dur), color var(--dur);
+}
+.guide__plat-btn:hover { color: var(--text); }
+.guide__plat-btn--on { background: var(--cyan-deep); color: var(--text-strong); box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.55); }
+
+.guide__panel { display: grid; gap: var(--space-4); }
+.guide__section { display: grid; gap: var(--space-4); }
+.guide__block { display: grid; gap: var(--space-2); }
+.guide__heading { font-size: var(--fs-md); font-weight: 700; color: var(--text-strong); }
+
+.guide__controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.guide__control-row {
+    display: grid; grid-template-columns: auto 1fr; align-items: start; gap: var(--space-2);
+    padding: 0.55rem 0.7rem;
+    background: rgba(5, 7, 14, 0.52); border: 1px solid var(--line); border-radius: var(--r-control);
+}
+.guide__keys { display: flex; flex-wrap: wrap; gap: 4px; }
+.guide__control-text { display: grid; gap: 2px; font-size: var(--fs-sm); min-width: 0; }
+.guide__control-text strong { color: var(--text-strong); font-weight: 600; }
+.guide__note { color: var(--muted); font-size: var(--fs-xs); line-height: 1.35; }
+
+.kbd {
+    display: inline-flex; align-items: center; justify-content: center;
+    padding: 0.14rem 0.45rem; min-width: 1.55rem;
+    background: var(--surface-2); border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 4px;
+    color: var(--cyan); font-family: var(--font-ui); font-size: var(--fs-xs); font-weight: 700; line-height: 1.2;
+    white-space: nowrap;
+}
+.kbd--sm { font-size: 0.74rem; padding: 0.1rem 0.35rem; }
+.kbd--key { color: var(--gold-soft); border-color: rgba(234, 179, 8, 0.45); }
+
+.guide__gamepad {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem 0.9rem;
+    padding: 0.5rem 0.75rem;
+    background: rgba(5, 7, 14, 0.4); border: 1px dashed var(--line-strong); border-radius: var(--r-control);
+    font-size: var(--fs-xs); color: var(--muted);
+}
+.guide__gamepad-label { display: inline-flex; align-items: center; gap: 0.3rem; font-weight: 700; color: var(--text); }
+.guide__gamepad-item { display: inline-flex; align-items: center; gap: 0.35rem; }
+
+.guide__skills-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.guide__classes { display: flex; flex-wrap: wrap; gap: 4px; }
+.guide__cls-btn {
+    min-height: 32px; padding: 0.25rem 0.6rem;
+    background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px;
+    color: var(--muted); font-size: var(--fs-xs); font-weight: 600; cursor: pointer;
+    transition: border-color var(--dur), color var(--dur), background var(--dur);
+}
+.guide__cls-btn:hover { color: var(--text); border-color: var(--line-strong); }
+.guide__cls-btn--on {
+    color: var(--text-strong);
+    border-color: var(--cls, var(--cyan));
+    background: color-mix(in srgb, var(--cls, var(--cyan)) 22%, var(--surface-2));
+}
+
+.guide__skills, .guide__potions { display: grid; gap: var(--space-2); }
+.guide__potions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.guide__skill, .guide__potion {
+    display: grid; grid-template-columns: 2.6rem 1fr; align-items: start; gap: var(--space-3);
+    padding: 0.6rem 0.75rem;
+    background: rgba(5, 7, 14, 0.55); border: 1px solid var(--line); border-radius: var(--r-control);
+}
+.guide__skill-icon, .guide__potion-icon {
+    display: grid; place-items: center;
+    width: 2.6rem; height: 2.6rem; padding: 0.35rem;
+    background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-control);
+    font-size: 1.35rem;
+}
+.guide__skill-icon .skill-svg { filter: drop-shadow(0 0 4px var(--skill-accent)); }
+.guide__skill-info { display: grid; gap: 3px; min-width: 0; }
+.guide__skill-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; font-size: var(--fs-sm); color: var(--text-strong); }
+.guide__skill-meta { margin-left: auto; font-size: var(--fs-xs); color: var(--muted); font-weight: 600; }
+.guide__skill-desc { color: var(--muted); font-size: var(--fs-xs); line-height: 1.45; }
+
+.guide__cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.guide__card {
+    display: grid; gap: var(--space-2); align-content: start;
+    padding: var(--space-3) var(--space-4);
+    background: rgba(5, 7, 14, 0.52); border: 1px solid var(--line); border-radius: var(--r-panel);
+}
+.guide__card-title { display: flex; align-items: center; gap: 0.45rem; font-size: var(--fs-sm); font-weight: 700; color: var(--text-strong); }
+.guide__points { display: grid; gap: 0.4rem; color: var(--muted); font-size: var(--fs-xs); line-height: 1.45; }
+.guide__points li { padding-left: 0.85rem; position: relative; }
+.guide__points li::before { content: ''; position: absolute; left: 0; top: 0.55em; width: 5px; height: 5px; border-radius: 50%; background: var(--cyan); }
+
+.guide__rarities {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem;
+    padding: 0.55rem 0.8rem;
+    background: rgba(5, 7, 14, 0.48); border: 1px solid var(--line); border-radius: var(--r-control);
+    font-size: var(--fs-xs); font-weight: 700;
+}
+.guide__rarities-label { color: var(--muted); font-weight: 600; }
+
+.guide__summary { color: var(--text); font-size: var(--fs-sm); line-height: 1.5; }
+.guide__biomes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
+.guide__biome {
+    display: grid; grid-template-columns: auto 1fr; gap: var(--space-2); align-items: start;
+    padding: 0.65rem 0.7rem;
+    background: rgba(5, 7, 14, 0.58); border: 1px solid var(--line); border-top: 2px solid var(--cyan); border-radius: var(--r-control);
+}
+.guide__biome--catacombs { border-top-color: var(--biome-catacombs); }
+.guide__biome--forges { border-top-color: var(--biome-forges); }
+.guide__biome--drowned { border-top-color: #14b8a6; }
+.guide__biome--void { border-top-color: var(--biome-void); }
+.guide__biome-step {
+    display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 999px;
+    background: var(--surface-2); color: var(--text-strong); font-size: var(--fs-xs); font-weight: 700;
+}
+.guide__biome-name { display: block; font-size: var(--fs-sm); color: var(--text-strong); }
+.guide__biome-depths { display: block; font-size: var(--fs-xs); color: var(--cyan); font-weight: 600; }
+.guide__biome-boss { margin-top: 2px; font-size: var(--fs-xs); color: var(--muted); }
+
+.guide__check {
+    display: inline-flex; align-items: center; gap: 0.55rem; min-height: 44px;
+    color: var(--text); font-size: var(--fs-sm); font-weight: 600; cursor: pointer; user-select: none;
+}
+.guide__check input[type="checkbox"] {
+    width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--cyan); cursor: pointer;
+}
+
+@media (max-width: 720px) {
+    .guide-modal { padding: var(--space-4); }
+    .guide__controls, .guide__cards, .guide__potions { grid-template-columns: 1fr; }
+    .guide__biomes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .guide__plat-btn { min-height: 44px; }
+    .guide__skill-meta { margin-left: 0; }
+    .guide-modal .modal__actions { gap: var(--space-2); }
+}
+
+@media (max-height: 500px) {
+    .modal-backdrop { padding: calc(var(--space-2) + var(--safe-top)) calc(var(--space-3) + var(--safe-right)) calc(var(--space-2) + var(--safe-bottom)) calc(var(--space-3) + var(--safe-left)); }
+    .guide-modal { padding: var(--space-3) var(--space-4); max-height: calc(100dvh - 1rem - var(--safe-top) - var(--safe-bottom)); }
+    .guide-modal .modal__title { margin-bottom: var(--space-1); font-size: 0.85rem; }
+    .guide-modal .modal__actions { margin-top: var(--space-2); padding-top: var(--space-2); }
+}
