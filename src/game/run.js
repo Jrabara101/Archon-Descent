@@ -109,6 +109,9 @@ export const runMethods = {
         sfx.playVictory();
         music.start();
         music.setTarget(0);
+        if (this.settings && this.settings.showHowToPlay !== false && this.player) {
+            this.ui.openModal('howToPlay', { preRun: true, classType: this.player.classType });
+        }
     },
 
     startGame(playerClass, daily = false) {

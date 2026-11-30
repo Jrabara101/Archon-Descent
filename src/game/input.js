@@ -169,6 +169,7 @@ export const inputMethods = {
         const top = this.ui.topModal();
         if (top) {
             if (top.type === 'pause') { this.togglePause(); return true; }
+            if (top.type === 'howToPlay') { this.ui.closeModal('howToPlay'); return true; }
             if (top.props && top.props.dismissible) { this.ui.closeModal(); return true; }
             if (top.type === 'shop' || top.type === 'anvil') { this.ui.closeModal(); return true; }
             if (top.type === 'forge') { this.declineForgeSwap(); return true; }

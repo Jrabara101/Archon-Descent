@@ -102,7 +102,7 @@ export const metaMethods = {
     },
 
     loadSettings() {
-        const defaults = { sfx: 1, music: 0.4, shake: 1, colorblind: false, uiScale: 1, storyMode: true, showTutorialTips: true, touchControls: 'auto', reduceMotion: false };
+        const defaults = { sfx: 1, music: 0.4, shake: 1, colorblind: false, uiScale: 1, storyMode: true, showTutorialTips: true, showHowToPlay: true, touchControls: 'auto', reduceMotion: false };
         try {
             const raw = localStorage.getItem(SETTINGS_KEY);
             if (raw) return Object.assign(defaults, JSON.parse(raw));
