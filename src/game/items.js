@@ -4,26 +4,34 @@ import { sfx } from './audio.js';
 export const itemMethods = {
     // [old] 
     checkLevelUp() {
-        if (this.player.xp >= this.player.xpNeeded) {
+        // Don't cover a boss's bomb death with the talent picker; resumes when it's removed
+        if (this.enemies.some(e => e.isBoss && e.dying)) { this.levelUpDeferred = true; return; }
+        let gained = 0;
+        while (this.player.xp >= this.player.xpNeeded && gained < 50) {
             this.player.xp -= this.player.xpNeeded;
             this.player.lvl++;
             this.player.xpNeeded = Math.floor(this.player.xpNeeded * 1.5);
             this.player.maxHp += 10; this.player.hp = this.player.maxHp;
             this.player.maxMp += 10; this.player.mp = this.player.maxMp;
             this.player.baseAtk += 2; this.player.baseDef += 1;
-            
+            this.logMessage(`LEVEL UP! You reached Level ${this.player.lvl}!`, 'log-level');
+            // Owed talent picks live on the player so they are autosaved and survive a closed tab
+            this.player.pendingTalents = (this.player.pendingTalents || 0) + 1;
+            gained++;
+        }
+        if (gained > 0) {
             sfx.playLevelUp();
             this.spawnLevelUpParticles();
-            this.logMessage(`LEVEL UP! You reached Level ${this.player.lvl}!`, 'log-level');
-
             this.levelUpAnim = { timer: 0, phase: 'zoom' };
             this.emitHud();
-            setTimeout(() => this.openTalentDraft(), 900);
+            const owner = this.player;
+            setTimeout(() => { if (this.player === owner) this.openTalentDraft(); }, 900);
         }
     },
 
     openTalentDraft() {
         if (!this.player || this.player.hp <= 0 || this.gameOverHandled) return;
+        if (!(this.player.pendingTalents > 0) || this.ui.hasModal('talent')) return;
         const pool = BASE_TALENTS.slice();
         const classTalent = CLASS_TALENTS[this.player.classType];
         if (classTalent) pool.push(classTalent);
@@ -36,13 +44,17 @@ export const itemMethods = {
             const weight = presetIds.includes(t.id) ? 3 : 1;
             for (let i = 0; i < weight; i++) weighted.push(t);
         });
-        const shuffled = weighted.sort(() => 0.5 - Math.random());
+        for (let i = weighted.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [weighted[i], weighted[j]] = [weighted[j], weighted[i]];
+        }
+        const shuffled = weighted;
         const choices = [];
         for (const t of shuffled) {
             if (choices.length >= 3) break;
             if (!choices.includes(t)) choices.push(t);
         }
-        if (choices.length === 0) return; // every talent already owned
+        if (choices.length === 0) { this.player.pendingTalents = 0; return; } // every talent already owned
 
         this.ui.openModal('talent', {
             lvl: this.player.lvl,
@@ -63,7 +75,13 @@ export const itemMethods = {
         const t = TALENT_DEFS[id];
         if (!t || this.talents.includes(id)) return;
         this.ui.closeModal('talent');
+        this.player.pendingTalents = Math.max(0, (this.player.pendingTalents || 0) - 1);
         this.applyTalent(t);
+        this.saveAutosave();
+        if (this.player.pendingTalents > 0) {
+            const owner = this.player;
+            setTimeout(() => { if (this.player === owner) this.openTalentDraft(); }, 350);
+        }
     },
 
     // [old] 
@@ -110,6 +128,7 @@ export const itemMethods = {
         sfx.playLoot();
         this.logMessage(`Bought ${it.name}.`, 'log-system');
         this.emitHud();
+        this.saveAutosave();
         return { ok: true, message: `Bought ${it.name}.` };
     },
 
@@ -145,6 +164,7 @@ export const itemMethods = {
             sfx.playLevelUp();
             this.logMessage(`Forged a ${toTier.toUpperCase()} ${item.name}!`, 'log-loot');
             this.updateInventoryUI();
+            this.saveAutosave();
             this.openAnvil();
         }
     },
@@ -158,6 +178,7 @@ export const itemMethods = {
             sfx.playMagic();
             this.logMessage(`Enchanted ${this.equipped.weapon.name} with ${type}!`, 'log-loot');
             this.updateStatsUI(); this.updateInventoryUI();
+            this.saveAutosave();
             this.openAnvil();
         } else {
             this.logMessage('Not enough gold!', 'log-combat-enemy');
@@ -165,13 +186,17 @@ export const itemMethods = {
     },
 
     offerForgeSwap(shrineIndex, x, y) {
-        const bonus = 6 + Math.floor(this.level * 0.8);
-        const trait = WEAPON_TRAITS[Math.floor(Math.random() * WEAPON_TRAITS.length)];
-        const offer = {
-            id: `it_${Math.random().toString(36).substr(2, 9)}`,
-            name: `Forge-Wrought Blade ${trait.suffixName}`,
-            type: 'weapon', rarity: 'epic', statBonus: bonus, icon: '🗡️', weaponTrait: trait.id
-        };
+        const shrine = this.shrines[shrineIndex];
+        if (shrine && !shrine.forgeOffer) {
+            const pick = WEAPON_TRAITS[Math.floor(Math.random() * WEAPON_TRAITS.length)];
+            shrine.forgeOffer = {
+                id: `it_${Math.random().toString(36).substr(2, 9)}`,
+                name: `Forge-Wrought Blade ${pick.suffixName}`,
+                type: 'weapon', rarity: 'epic', statBonus: 6 + Math.floor(this.level * 0.8), icon: '🗡️', weaponTrait: pick.id
+            };
+        }
+        const offer = { ...shrine.forgeOffer };
+        const trait = WEAPON_TRAITS.find(t => t.id === offer.weaponTrait) || WEAPON_TRAITS[0];
         this.pendingForgeOffer = { offer, shrineIndex, x, y };
         this.ui.openModal('forge', {
             offer: { ...offer, traitDesc: trait.desc },
@@ -197,6 +222,7 @@ export const itemMethods = {
         this.pendingForgeOffer = null;
         this.ui.closeModal('forge');
         this.updateInventoryUI(); this.updateStatsUI();
+        this.saveAutosave();
     },
 
     // [new] 
@@ -206,6 +232,7 @@ export const itemMethods = {
         this.pendingForgeOffer = null;
         this.ui.closeModal('forge');
         this.logMessage('You walk away from the forge unchanged.', 'log-system');
+        this.saveAutosave();
     },
 
     // [old] 
@@ -348,7 +375,20 @@ export const itemMethods = {
                     this.showLoreToast(`${item.icon} ${item.name} — "${item.lore}"`);
                 }
             }
+            return added;
         }
+        return true;
+    },
+
+    // Collect everything lying on a tile in one step (gear only while the bag has room).
+    pickupAllAt(x, y) {
+        const pile = this.itemsOnGround.filter(i => i.x === x && i.y === y);
+        let left = 0;
+        for (const item of pile) {
+            const idx = this.itemsOnGround.indexOf(item);
+            if (idx !== -1 && !this.pickupItem(idx)) left++;
+        }
+        if (left > 0) this.logMessage(`Your bag is full — ${left} item${left > 1 ? 's' : ''} left on the ground.`, 'log-system');
     },
 
     // [old] 

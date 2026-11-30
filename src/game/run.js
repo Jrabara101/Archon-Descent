@@ -21,7 +21,10 @@ export const runMethods = {
     // mode flags before calling launchRun().
     initNewPlayer(playerClass) {
         this.gameOverHandled = false;
+        this.playerDeathAnim = null; this.levelUpDeferred = false;
         this.paused = false;
+        // A stairs/chasm transition from the previous run must not fire into this one
+        this.transition = null; this.chasmFalling = false;
         this.ui.clearLog();
 
         this.inventory = Array(12).fill(null);
@@ -153,7 +156,7 @@ export const runMethods = {
         this.level = 10;
         this.initNewPlayer(playerClass);
         this.launchRun();
-        this.logMessage('BOSS RUSH: face all three floor guardians in sequence. No exploring, no loot runs — just steel and nerve.', 'log-level');
+        this.logMessage(`BOSS RUSH: face all ${this.bossRushOrder.length} floor guardians in sequence. No exploring, no loot runs — just steel and nerve.`, 'log-level');
     },
 
     startEndless(playerClass) {
@@ -267,12 +270,12 @@ export const runMethods = {
         this.generateLevel();
     },
 
-    recordRunHistory(mode, depth) {
+    recordRunHistory(mode, depth, killer = null) {
         if (!this.meta.runHistory) this.meta.runHistory = [];
         this.meta.runHistory.unshift({
             d: Date.now(), cls: this.player.classType, depth, lvl: this.player.lvl,
             kills: this.runStats ? this.runStats.kills : 0, ms: this.runStats ? this.runStats.activeMs : 0,
-            daily: !!this.dailyMode, mode, killer: this.lastAttacker || null,
+            daily: !!this.dailyMode, mode, killer: killer || this.lastAttacker || null,
             relics: this.relics.length, gold: this.player.gold
         });
         if (this.meta.runHistory.length > 30) this.meta.runHistory.length = 30;
@@ -285,7 +288,10 @@ export const runMethods = {
         music.stop();
         this.paused = false;
         music.duck(false);
-        sfx.playDefeat();
+        sfx.playPlayerDeath();
+        this.hitStopTimer = 140;
+        this.triggerCameraShake(16, 350);
+        if (this.player) { this.player.path = []; this.triggerHitFlash(this.player); }
 
         const isEndless = this.endlessMode;
         const scoreDepth = isEndless ? this.endlessWave : this.level;
@@ -300,7 +306,11 @@ export const runMethods = {
         const runMs = this.runStats ? this.runStats.activeMs : 0;
         const kills = this.runStats ? this.runStats.kills : 0;
         const mode = this.trialMode ? 'trial' : (isEndless ? 'endless' : (this.bossRushMode ? 'bossrush' : (this.dailyMode ? 'daily' : 'normal')));
-        this.recordRunHistory(mode, scoreDepth);
+
+        // Death as a story beat: the Descent remembers who keeps killing you
+        const killerAliases = { burn: 'burning flames', poison: 'poison' };
+        const killer = (this.lastAttacker && killerAliases[this.lastAttacker]) || this.lastAttacker || 'the Descent itself';
+        this.recordRunHistory(mode, scoreDepth, killer);
 
         // Daily challenge personal best
         let daily = null;
@@ -321,8 +331,6 @@ export const runMethods = {
             if (this.level > prevBest) this.meta.bestDepthByClass[cls] = this.level;
         }
 
-        // Death as a story beat: the Descent remembers who keeps killing you
-        const killer = this.lastAttacker || 'the Descent itself';
         if (!this.meta.deathsBy) this.meta.deathsBy = {};
         const timesKilled = (this.meta.deathsBy[killer] || 0) + 1;
         this.meta.deathsBy[killer] = timesKilled;
@@ -336,10 +344,14 @@ export const runMethods = {
         else if (this.trialMode) headline = 'The trial claims you';
         else headline = `You reached depth B${this.level.toString().padStart(2, '0')}`;
 
-        this.ui.openModal('death', {
-            headline, souls: soulsEarned, timeMs: runMs, kills, killer, timesKilled,
-            daily, bestDiff, classType: this.player.classType, lvl: this.player.lvl,
-        });
+        // The death screen opens once the dissolve animation finishes (game loop)
+        this.playerDeathAnim = {
+            timer: 0, dissolved: false, done: false,
+            payload: {
+                headline, souls: soulsEarned, timeMs: runMs, kills, killer, timesKilled,
+                daily, bestDiff, classType: this.player.classType, lvl: this.player.lvl,
+            },
+        };
     },
 
     abandonRun() {
@@ -357,6 +369,7 @@ export const runMethods = {
         music.duck(false);
         music.stop();
         if (this.player && this.player.hp > 0 && !this.gameOverHandled) this.saveAutosave();
+        this.transition = null; this.chasmFalling = false;
         this.player = null;
         this.emitHud();
         this.ui.navigate('title');
@@ -364,6 +377,7 @@ export const runMethods = {
 
     togglePause() {
         if (!this.player || this.player.hp <= 0 || this.gameOverHandled) return;
+        if (this.transition) return; // finish the stairs fade before the pause menu can quit the run
         const open = this.ui.hasModal('pause');
         if (!open && this.ui.isBlocking()) return; // a draft, shop or other modal owns input
         this.paused = !open;
@@ -408,7 +422,7 @@ export const runMethods = {
             unstableFloor: this.unstableFloor, unstableTimer: this.unstableTimer, routeModifier: this.routeModifier,
             dailyMode: this.dailyMode, dailyKey: this.dailyKey, dailySeed: this.dailySeed,
             activeMutators: this.activeMutators, activeBounty: this.activeBounty,
-            phoenixUsed: this.phoenixUsed, seenRelicSynergies: this.seenRelicSynergies,
+            phoenixUsed: this.phoenixUsed, luckyCounter: this.luckyCounter || 0, momentumReady: !!this.momentumReady, seenRelicSynergies: this.seenRelicSynergies,
             runStats: this.runStats, biome: this.textures.currentBiome, depthLabel: this.depthLabel, savedAt: Date.now()
         };
     },
@@ -445,7 +459,9 @@ export const runMethods = {
         if (!data || !data.player || !data.map) { this.clearAutosave(); return false; }
 
         this.gameOverHandled = false;
+        this.playerDeathAnim = null; this.levelUpDeferred = false;
         this.paused = false;
+        this.transition = null; this.chasmFalling = false;
         this.ui.clearLog();
 
         this.level = data.level; this.player = data.player; this.inventory = data.inventory; this.equipped = data.equipped;
@@ -474,7 +490,7 @@ export const runMethods = {
         this.bossRushMode = false; this.endlessMode = false; this.trialMode = false; this.ascensionTier = 0; this.endlessWave = 0;
         this.runStats = data.runStats || { activeMs: 0, kills: 0 };
         this.lastTimerSecs = -1;
-        this.phoenixUsed = !!data.phoenixUsed; this.luckyCounter = 0; this.momentumReady = false;
+        this.phoenixUsed = !!data.phoenixUsed; this.luckyCounter = data.luckyCounter || 0; this.momentumReady = !!data.momentumReady;
         this.seenRelicSynergies = data.seenRelicSynergies || [];
 
         this.textures.setBiome(data.biome || 'catacombs');
@@ -499,6 +515,16 @@ export const runMethods = {
         sfx.playVictory();
         music.start(); music.setBiome(this.textures.currentBiome); music.setTarget(0);
         this.logMessage('Resumed your expedition.', 'log-system');
+
+        // A level-up choice left unanswered when the game closed is offered again.
+        // Saves from before this counter existed: infer it from levels vs talents owned.
+        if (typeof this.player.pendingTalents !== 'number') {
+            this.player.pendingTalents = Math.max(0, (this.player.lvl || 1) - 1 - this.talents.length);
+        }
+        if (this.player.pendingTalents > 0) {
+            const owner = this.player;
+            setTimeout(() => { if (this.player === owner) this.openTalentDraft(); }, 600);
+        }
         return true;
     },
 };

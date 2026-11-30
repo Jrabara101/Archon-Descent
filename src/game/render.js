@@ -2,20 +2,22 @@
 
 export const renderMethods = {
     // [old] 
-    render() {
+    render(dt = 1000 / 60) {
         if (!this.player) return;
+        const step60 = dt / (1000 / 60);
         this.ctx.save(); this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
         let shakeX = 0, shakeY = 0;
         if (this.cameraShake.duration > 0) {
             shakeX = (Math.random()-0.5)*this.cameraShake.intensity;
             shakeY = (Math.random()-0.5)*this.cameraShake.intensity;
             this.ctx.translate(shakeX, shakeY);
-            this.cameraShake.duration -= 16;
+            this.cameraShake.duration -= dt;
         }
         const targetCamX = Math.max(0, Math.min(this.player.visualX - this.viewWidth / 2, this.mapWidth - this.viewWidth));
         const targetCamY = Math.max(0, Math.min(this.player.visualY - this.viewHeight / 2, this.mapHeight - this.viewHeight));
-        this.camX = this.camX === null ? targetCamX : this.camX + (targetCamX - this.camX) * 0.15;
-        this.camY = this.camY === null ? targetCamY : this.camY + (targetCamY - this.camY) * 0.15;
+        const camLerp = 1 - Math.pow(1 - 0.15, step60);
+        this.camX = this.camX === null ? targetCamX : this.camX + (targetCamX - this.camX) * camLerp;
+        this.camY = this.camY === null ? targetCamY : this.camY + (targetCamY - this.camY) * camLerp;
         const camX = this.camX, camY = this.camY;
         const ox = -camX * this.tileSize; const oy = -camY * this.tileSize;
         this.syncSkillFXCamera(ox + shakeX, oy + shakeY);
@@ -200,16 +202,38 @@ export const renderMethods = {
                 const distMoving = Math.hypot(enemy.x-enemy.visualX, enemy.y-enemy.visualY);
                 const bob = distMoving > 0.02 ? -Math.sin(Math.PI*(1-Math.min(1,distMoving)))*4 : 0;
                 const breathe = distMoving <= 0.02 ? 1 + Math.sin(Date.now()*0.0018 + enemy.x*3+enemy.y*5)*0.05 : 1;
-                const deathScale = enemy.dying ? Math.max(0, enemy.deathTimer) : 1;
+                // Death: swell and flash white (anticipation), then collapse as it pops
+                let deathScaleX = 1, deathScaleY = 1, deathAlpha = 1, deathWhite = 0;
+                if (enemy.dying && enemy.isBoss) {
+                    if (enemy.detonated) return; // blown apart: only the explosion remains
+                    // Lit fuse: swell, shudder, and strobe white/red faster and faster
+                    const f = Math.min(1, (1 - enemy.deathTimer) / 0.62);
+                    const strobe = Math.sin(Date.now() * (0.012 + f * 0.06)) > 0;
+                    deathScaleX = deathScaleY = 1 + f * 0.45 + (strobe ? 0.04 : 0);
+                    deathWhite = strobe ? 0.5 + f * 0.45 : 0;
+                } else if (enemy.dying) {
+                    const t = 1 - Math.max(0, enemy.deathTimer);
+                    if (t < 0.35) { const k = t / 0.35; deathScaleX = 1 + 0.35 * k; deathScaleY = 1 + 0.2 * k; deathWhite = k; }
+                    else { const k = 1 - (t - 0.35) / 0.65; deathScaleX = 1.35 * k * k; deathScaleY = 1.2 * k; deathAlpha = k; deathWhite = 1; }
+                }
 
                 this.ctx.save();
-                this.ctx.globalAlpha = deathScale;
-                this.ctx.translate(ex+16, ey+16+bob);
-                this.ctx.scale(deathScale, deathScale*breathe);
+                this.ctx.globalAlpha = deathAlpha;
+                const fuseJitter = enemy.dying && enemy.isBoss ? (1 - enemy.deathTimer) * 6 : 0;
+                this.ctx.translate(ex+16 + (Math.random()-0.5)*fuseJitter, ey+16+bob + (Math.random()-0.5)*fuseJitter);
+                if (enemy.dying && enemy.isBoss) {
+                    // Hot red core glow that grows as the fuse burns down
+                    const g = this.ctx.createRadialGradient(0, 0, 4, 0, 0, 40);
+                    g.addColorStop(0, `rgba(254,240,138,${0.2 + (1 - enemy.deathTimer) * 0.6})`);
+                    g.addColorStop(0.5, `rgba(239,68,68,${(1 - enemy.deathTimer) * 0.45})`);
+                    g.addColorStop(1, 'rgba(239,68,68,0)');
+                    this.ctx.fillStyle = g; this.ctx.beginPath(); this.ctx.arc(0, 0, 40, 0, Math.PI * 2); this.ctx.fill();
+                }
+                this.ctx.scale(deathScaleX, deathScaleY*breathe);
                 if (enemy.isBoss) { this.ctx.shadowBlur = 14; this.ctx.shadowColor = enemy.color; }
                 this.ctx.fillStyle = enemy.color; this.ctx.beginPath(); this.ctx.arc(0, 0, radius, 0, Math.PI*2); this.ctx.fill();
-                if (enemy.hitFlash > 0) {
-                    this.ctx.fillStyle = `rgba(255,255,255,${enemy.hitFlash})`;
+                if (enemy.hitFlash > 0 || deathWhite > 0) {
+                    this.ctx.fillStyle = `rgba(255,255,255,${Math.max(enemy.hitFlash || 0, deathWhite * 0.85)})`;
                     this.ctx.beginPath(); this.ctx.arc(0, 0, radius, 0, Math.PI*2); this.ctx.fill();
                 }
                 this.ctx.shadowBlur = 0;
@@ -306,6 +330,7 @@ export const renderMethods = {
                 this.ctx.restore();
             }
         }
+        if (!(this.playerDeathAnim && this.playerDeathAnim.dissolved)) {
         const sheet = this.playerSprites.getSheet(playerColor);
         const walking = distMovingP > 0.02;
         const frameIdx = walking ? Math.floor(Date.now() / 140) % 2 : Math.floor(Date.now() / 450) % 2;
@@ -313,8 +338,10 @@ export const renderMethods = {
         this.ctx.save();
         this.ctx.translate(px+16, py+16+bobP);
         this.ctx.scale(1, breatheP);
-        this.ctx.drawImage(this.player.hitFlash > 0.3 ? this.playerSprites.getFlashFrame(frame) : frame, -16, -16);
+        const dyingFlash = !!this.playerDeathAnim;
+        this.ctx.drawImage(dyingFlash || this.player.hitFlash > 0.3 ? this.playerSprites.getFlashFrame(frame) : frame, -16, -16);
         this.ctx.restore();
+        }
 
         if (this.player.statuses && this.player.statuses.length > 0) {
             let iconOffset = 0;
@@ -325,12 +352,39 @@ export const renderMethods = {
         }
         if (this.player.hasteTurns > 0) { this.ctx.font = '10px serif'; this.ctx.fillText('⚡', px+16, py-18); }
 
-        this.renderLightingOverlay(ox, oy, startX, endX, startY, endY);
+        this.renderLightingOverlay(ox, oy, startX, endX, startY, endY, step60);
 
         this.particles.forEach(p => {
             const rx = p.screenSpace ? p.x : p.x + ox;
             const ry = p.screenSpace ? p.y : (p.y - (p.z||0)) + oy;
-            if (p.type === 'dust' || p.type === 'trail' || p.type === 'sparkle') {
+            if (p.type === 'screenflash') {
+                this.ctx.fillStyle = p.color; this.ctx.globalAlpha = p.life * 0.75;
+                this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+            } else if (p.type === 'fireball') {
+                const g = this.ctx.createRadialGradient(rx, ry, 0, rx, ry, p.r);
+                g.addColorStop(0, 'rgba(255,251,235,1)');
+                g.addColorStop(0.3, 'rgba(253,224,71,0.95)');
+                g.addColorStop(0.65, 'rgba(249,115,22,0.8)');
+                g.addColorStop(1, 'rgba(127,29,29,0)');
+                this.ctx.fillStyle = g; this.ctx.globalAlpha = Math.min(1, p.life * 1.3);
+                this.ctx.beginPath(); this.ctx.arc(rx, ry, p.r, 0, Math.PI * 2); this.ctx.fill();
+            } else if (p.type === 'fragment' || p.type === 'droplet') {
+                this.ctx.fillStyle = p.color; this.ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 1.4));
+                this.ctx.fillRect(rx, ry, p.size, p.size);
+            } else if (p.type === 'puff') {
+                this.ctx.fillStyle = p.color; this.ctx.globalAlpha = p.life * 0.6;
+                this.ctx.beginPath(); this.ctx.arc(rx, ry, p.size, 0, Math.PI * 2); this.ctx.fill();
+            } else if (p.type === 'splat') {
+                this.ctx.fillStyle = p.color; this.ctx.globalAlpha = Math.min(0.55, p.life * 0.7);
+                this.ctx.beginPath(); this.ctx.ellipse(rx, ry, p.r, p.r * p.squash, 0, 0, Math.PI * 2); this.ctx.fill();
+            } else if (p.type === 'ring') {
+                this.ctx.strokeStyle = p.color; this.ctx.globalAlpha = p.life * 0.8; this.ctx.lineWidth = 3 * p.life + 0.5;
+                this.ctx.beginPath(); this.ctx.arc(rx, ry, p.r, 0, Math.PI * 2); this.ctx.stroke();
+                this.ctx.lineWidth = 1;
+            } else if (p.type === 'flash') {
+                this.ctx.fillStyle = p.color; this.ctx.globalAlpha = p.life * 0.7;
+                this.ctx.beginPath(); this.ctx.arc(rx, ry, p.r * (1.2 - p.life * 0.2), 0, Math.PI * 2); this.ctx.fill();
+            } else if (p.type === 'dust' || p.type === 'trail' || p.type === 'sparkle') {
                 this.ctx.fillStyle = p.color; this.ctx.globalAlpha = p.life;
                 if (p.rot !== undefined) {
                     this.ctx.save(); this.ctx.translate(rx, ry); this.ctx.rotate(p.rot);
@@ -413,7 +467,7 @@ export const renderMethods = {
     },
 
     // [old] 
-    renderLightingOverlay(ox, oy, startX, endX, startY, endY) {
+    renderLightingOverlay(ox, oy, startX, endX, startY, endY, step60 = 1) {
         const lctx = this.lightCanvas.getContext('2d');
         lctx.fillStyle = 'rgba(7, 10, 18, 0.90)'; lctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
         lctx.globalCompositeOperation = 'destination-out';
@@ -426,10 +480,11 @@ export const renderMethods = {
         radGrad.addColorStop(0, 'rgba(0, 0, 0, 1.0)'); radGrad.addColorStop(0.3, 'rgba(0, 0, 0, 0.8)'); radGrad.addColorStop(1, 'rgba(0, 0, 0, 0.0)');
         lctx.fillStyle = radGrad; lctx.beginPath(); lctx.arc(pVisualX, pVisualY, playerLightRadius, 0, Math.PI * 2); lctx.fill();
 
+        const emberChance = 1 - Math.pow(1 - 0.1, step60);
         this.torches.forEach(t => {
             if (t.x >= startX && t.x < endX && t.y >= startY && t.y < endY && this.fog[t.y][t.x] === 2) {
                 const tx = t.x * this.tileSize + 16 + ox; const ty = t.y * this.tileSize + 16 + oy;
-                if (Math.random() < 0.1) this.particles.push({x:t.x*this.tileSize+16+(Math.random()-0.5)*8,y:t.y*this.tileSize+16,vx:(Math.random()-0.5)*1.5,vy:-Math.random()*2-0.5,life:1,decay:0.05,color:'#fb923c',size:Math.random()*3+1,type:'dust'});
+                if (Math.random() < emberChance) this.particles.push({x:t.x*this.tileSize+16+(Math.random()-0.5)*8,y:t.y*this.tileSize+16,vx:(Math.random()-0.5)*1.5,vy:-Math.random()*2-0.5,life:1,decay:0.05,color:'#fb923c',size:Math.random()*3+1,type:'dust'});
                 const torchGrad = lctx.createRadialGradient(tx, ty, 5, tx, ty, 90 * (1.0 + Math.sin(Date.now() * 0.012 + t.flickerPhase) * 0.05));
                 torchGrad.addColorStop(0, 'rgba(0, 0, 0, 1.0)'); torchGrad.addColorStop(0.4, 'rgba(0, 0, 0, 0.7)'); torchGrad.addColorStop(1, 'rgba(0, 0, 0, 0.0)');
                 lctx.fillStyle = torchGrad; lctx.beginPath(); lctx.arc(tx, ty, 100, 0, Math.PI * 2); lctx.fill();
@@ -497,14 +552,16 @@ export const renderMethods = {
     resetGhostDelay(entity) { entity.ghostDelay = 300; },
 
     // [old] 
-    updateEntityAnim(e) {
+    updateEntityAnim(e, dt = 1000 / 60) {
+        const s = dt / (1000 / 60);
         if (e.ghostHp === undefined) e.ghostHp = e.hp;
-        e.hitFlash = Math.max(0, (e.hitFlash || 0) - 0.08);
-        e.knockX = (e.knockX || 0) * 0.8; if (Math.abs(e.knockX) < 0.05) e.knockX = 0;
-        e.knockY = (e.knockY || 0) * 0.8; if (Math.abs(e.knockY) < 0.05) e.knockY = 0;
+        e.hitFlash = Math.max(0, (e.hitFlash || 0) - 0.08 * s);
+        const damp = Math.pow(0.8, s);
+        e.knockX = (e.knockX || 0) * damp; if (Math.abs(e.knockX) < 0.05) e.knockX = 0;
+        e.knockY = (e.knockY || 0) * damp; if (Math.abs(e.knockY) < 0.05) e.knockY = 0;
         if (e.ghostHp > e.hp) {
-            e.ghostDelay = (e.ghostDelay || 0) - 16;
-            if (e.ghostDelay <= 0) e.ghostHp = Math.max(e.hp, e.ghostHp - e.maxHp * 0.025);
+            e.ghostDelay = (e.ghostDelay || 0) - dt;
+            if (e.ghostDelay <= 0) e.ghostHp = Math.max(e.hp, e.ghostHp - e.maxHp * 0.025 * s);
         } else {
             e.ghostHp = e.hp;
         }
@@ -581,46 +638,205 @@ export const renderMethods = {
         }
     },
 
+    // Boss bomb detonation. Everything is impulse-driven: each piece gets one initial velocity
+    // kick outward, then gravity/drag/wall-bounces take over (no scripted paths).
+    spawnBossExplosion(enemy) {
+        const ts = this.tileSize;
+        const cx = (enemy.visualX + 0.5) * ts, cy = (enemy.visualY + 0.5) * ts;
+        const color = enemy.color || '#f97316';
+
+        // Radial impulse on what's already flying (like an Area applying impulses to bodies in range)
+        const R = ts * 5;
+        this.particles.forEach(p => {
+            if (p.screenSpace || p.vx === undefined) return;
+            const dx = p.x - cx, dy = p.y - cy, d = Math.hypot(dx, dy);
+            if (d > 0 && d < R) { const k = (1 - d / R) * 6; p.vx += (dx / d) * k; p.vy += (dy / d) * k; }
+        });
+
+        this.particles.push({ x: 0, y: 0, life: 1, decay: 0.07, color: '#fffbeb', type: 'screenflash', screenSpace: true });
+        this.particles.push({ x: cx, y: cy, life: 1, decay: 0.03, type: 'fireball', r: 10, vr: 7 });
+        this.particles.push({ x: cx, y: cy, life: 1, decay: 0.028, color: '#fde68a', type: 'ring', r: 12, vr: 7 });
+        this.particles.push({ x: cx, y: cy, life: 1, decay: 0.02, color, type: 'ring', r: 6, vr: 4.5 });
+        this.particles.push({ x: cx, y: cy + 4, life: 1, decay: 0.0025, color: '#0b0b0f', type: 'splat', r: ts * 1.3, squash: 0.6 });
+
+        // Heavy debris chunks: tumble, bounce on the floor (z) and off walls (x/y)
+        for (let i = 0; i < 34; i++) {
+            const a = Math.random() * Math.PI * 2, spd = 3 + Math.random() * 6;
+            this.particles.push({ x: cx, y: cy, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, z: 10, vz: 3 + Math.random() * 5,
+                gravity: 0.35, bounce: 0.45, friction: 0.95, collide: true, restitution: 0.55,
+                life: 1.4, decay: 0.012 + Math.random() * 0.01, color: i % 4 === 0 ? '#1f2937' : color, size: Math.random() * 4 + 3,
+                rot: Math.random() * Math.PI, rotSpeed: (Math.random() - 0.5) * 0.5, type: 'dust' });
+        }
+        // Embers: light and fast, they rise then drift down
+        for (let i = 0; i < 40; i++) {
+            const a = Math.random() * Math.PI * 2, spd = 2 + Math.random() * 7;
+            this.particles.push({ x: cx, y: cy, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, z: 6, vz: 4 + Math.random() * 6,
+                gravity: 0.18, bounce: 0.2, friction: 0.9, collide: true, restitution: 0.4,
+                life: 1.2, decay: 0.015 + Math.random() * 0.02, color: ['#fef08a', '#fdba74', '#f97316', '#ef4444'][i % 4], size: Math.random() * 2 + 1, type: 'dust' });
+        }
+        // Smoke: billows outward, slows, grows, and fades
+        for (let i = 0; i < 16; i++) {
+            const a = Math.random() * Math.PI * 2, spd = 0.6 + Math.random() * 1.6;
+            this.particles.push({ x: cx + Math.cos(a) * 8, y: cy + Math.sin(a) * 8, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd - 0.3,
+                friction: 0.95, life: 1.3, decay: 0.012 + Math.random() * 0.008, color: 'rgba(55,48,63,0.6)', size: 6 + Math.random() * 6, type: 'puff' });
+        }
+    },
+
+    // Which enemies burst wet (flesh, slime, water, magma) vs. pop dry (bone, iron, spirit)
+    deathStyleFor(enemy) {
+        const wet = ['goblin_scout', 'savage_orc', 'lava_orc', 'fire_elemental', 'drowned_husk', 'mimic', 'void_spawn', 'molten_behemoth'];
+        return wet.includes(enemy.codexKey) ? 'splash' : 'pop';
+    },
+
+    // Enemy death "pop" moment: impulse-driven debris that collides with walls, a shock ring,
+    // and (for wet deaths) droplets that leave splats where they land.
+    spawnEnemyDeathFx(enemy) {
+        const ts = this.tileSize;
+        const cx = (enemy.visualX + 0.5) * ts, cy = (enemy.visualY + 0.5) * ts;
+        const big = !!(enemy.isBoss || enemy.isChampion);
+        const style = this.deathStyleFor(enemy);
+        const color = enemy.color || '#e2e8f0';
+        const mult = big ? 2 : (enemy.elite ? 1.4 : 1);
+
+        this.particles.push({ x: cx, y: cy, life: 1, decay: big ? 0.035 : 0.07, color, type: 'ring', r: 6, vr: big ? 3.2 : 2.2 });
+        this.particles.push({ x: cx, y: cy, life: 1, decay: 0.12, color: '#ffffff', type: 'flash', r: big ? 26 : 16 });
+
+        if (style === 'splash') {
+            const n = Math.round(18 * mult);
+            for (let i = 0; i < n; i++) {
+                const a = Math.random() * Math.PI * 2, spd = 1.2 + Math.random() * 3.2 * (big ? 1.4 : 1);
+                this.particles.push({ x: cx, y: cy, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, z: 4, vz: 2 + Math.random() * 3.5,
+                    gravity: 0.32, bounce: 0, friction: 0.93, collide: true, restitution: 0.25, splat: true,
+                    life: 1, decay: 0.012, color, size: Math.random() * 3 + 2, type: 'droplet' });
+            }
+        } else {
+            const n = Math.round(14 * mult);
+            for (let i = 0; i < n; i++) {
+                const a = Math.random() * Math.PI * 2, spd = 2 + Math.random() * 4 * (big ? 1.3 : 1);
+                this.particles.push({ x: cx, y: cy, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, z: 6, vz: 1 + Math.random() * 3,
+                    gravity: 0.28, bounce: 0.45, friction: 0.92, collide: true, restitution: 0.6,
+                    life: 1, decay: 0.02 + Math.random() * 0.02, color: i % 3 === 0 ? '#f8fafc' : color, size: Math.random() * 3 + 2,
+                    rot: Math.random() * Math.PI, rotSpeed: (Math.random() - 0.5) * 0.4, type: 'dust' });
+            }
+            for (let i = 0; i < 6 * mult; i++) {
+                const a = Math.random() * Math.PI * 2, spd = 0.3 + Math.random() * 0.6;
+                this.particles.push({ x: cx + (Math.random() - 0.5) * 10, y: cy + (Math.random() - 0.5) * 10, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd - 0.4,
+                    life: 0.9, decay: 0.03, color: 'rgba(226,232,240,0.55)', size: Math.random() * 4 + 3, type: 'puff' });
+            }
+        }
+    },
+
+    // Player death: the sprite breaks into its own pixels, which drift upward and fade,
+    // dissolving top-down. Each block is a particle with a start delay and a buoyant impulse.
+    spawnPlayerDissolve() {
+        const ts = this.tileSize;
+        const sheet = this.playerSprites.getSheet(this.getPlayerRenderColor());
+        const frame = sheet[this.player.facing || 'down'][0];
+        const left = this.player.visualX * ts + (this.player.knockX || 0);
+        const top = this.player.visualY * ts + (this.player.knockY || 0);
+        let data = null;
+        try { data = frame.getContext('2d').getImageData(0, 0, frame.width, frame.height).data; } catch (e) { data = null; }
+        const block = 3, sx = ts / frame.width, sy = ts / frame.height;
+        const cx = left + ts / 2, cy = top + ts / 2;
+        for (let by = 0; by < frame.height; by += block) {
+            for (let bx = 0; bx < frame.width; bx += block) {
+                let color = this.getPlayerRenderColor();
+                if (data) {
+                    const i = ((Math.min(frame.height - 1, by + 1)) * frame.width + Math.min(frame.width - 1, bx + 1)) * 4;
+                    if (data[i + 3] < 60) continue;
+                    color = `rgb(${data[i]},${data[i + 1]},${data[i + 2]})`;
+                }
+                const px = left + bx * sx, py = top + by * sy;
+                const out = Math.atan2(py - cy, px - cx);
+                this.particles.push({ x: px, y: py, vx: Math.cos(out) * 0.4 + (Math.random() - 0.5) * 0.3, vy: -0.2 - Math.random() * 0.3,
+                    lift: 0.035 + Math.random() * 0.03, sway: Math.random() * Math.PI * 2,
+                    delay: Math.floor((by / frame.height) * 45 + Math.random() * 10),
+                    life: 1, decay: 0.011 + Math.random() * 0.008, color, size: block * sx, type: 'fragment' });
+            }
+        }
+        this.particles.push({ x: cx, y: cy, life: 1, decay: 0.025, color: '#fb7185', type: 'ring', r: 8, vr: 2.6 });
+        this.particles.push({ x: cx, y: cy, life: 1, decay: 0.06, color: '#ffffff', type: 'flash', r: 30 });
+    },
+
+    // Axis-separated tile collision for debris: moving into a wall tile reflects and damps
+    // that velocity component (restitution), so bursts bounce off walls instead of passing through.
+    collideParticleWithWalls(p, s = 1) {
+        const ts = this.tileSize;
+        const solid = (wx, wy) => {
+            const row = this.map[Math.floor(wy / ts)];
+            const tile = row ? row[Math.floor(wx / ts)] : undefined;
+            return tile === undefined || tile === 0;
+        };
+        const r = p.restitution !== undefined ? p.restitution : 0.5;
+        const nx = p.x + (p.vx || 0) * s;
+        if (solid(nx, p.y)) p.vx = -(p.vx || 0) * r; else p.x = nx;
+        const ny = p.y + (p.vy || 0) * s;
+        if (solid(p.x, ny)) p.vy = -(p.vy || 0) * r; else p.y = ny;
+    },
+
     // [old] 
     startLevelTransition(onMidpoint) {
         this.transition = { phase: 'out', progress: 0, cx: this.canvas.width/2, cy: this.canvas.height/2, onMidpoint };
     },
 
     // [old] 
-    updateParticles() {
+    updateParticles(dt = 1000 / 60) {
+        const s = dt / (1000 / 60);
         for (let i = this.particles.length - 1; i >= 0; i--) {
             const p = this.particles[i];
             if (p.type === 'projectile') {
                 const dx = p.tx - p.x; const dy = p.ty - p.y;
                 const dist = Math.hypot(dx, dy);
-                p.trailTimer = (p.trailTimer || 0) - 1;
+                p.trailTimer = (p.trailTimer || 0) - s;
                 if (p.trailTimer <= 0) {
                     this.particles.push({ x: p.x, y: p.y, vx: 0, vy: 0, life: 0.6, decay: 0.07, color: p.color, size: 3, type: 'trail' });
                     p.trailTimer = 2;
                 }
-                if (dist < 5) { p.life = 0; if(p.cb) p.cb(); }
-                else { p.x += (dx/dist)*8; p.y += (dy/dist)*8; }
+                const step = 8 * s;
+                if (dist < Math.max(5, step)) { p.life = 0; if(p.cb) p.cb(); }
+                else { p.x += (dx/dist)*step; p.y += (dy/dist)*step; }
             } else if (p.type === 'converge') {
                 const dx = p.tx - p.x, dy = p.ty - p.y;
                 const dist = Math.hypot(dx, dy);
-                if (dist > 2) { p.x += (dx/dist)*p.speed; p.y += (dy/dist)*p.speed; }
-                p.life -= p.decay;
+                if (dist > 2) { const step = Math.min(dist, p.speed * s); p.x += (dx/dist)*step; p.y += (dy/dist)*step; }
+                p.life -= p.decay * s;
             } else if (p.type === 'text') {
-                p.x += p.vx; p.y += p.vy; p.vy += 0.015; p.life -= p.decay;
-                p.scale = p.scale !== undefined ? Math.max(1, p.scale - 0.06) : 1;
-            } else if (p.type === 'swipe') {
-                p.life -= p.decay;
+                p.x += p.vx * s; p.y += p.vy * s; p.vy += 0.015 * s; p.life -= p.decay * s;
+                p.scale = p.scale !== undefined ? Math.max(1, p.scale - 0.06 * s) : 1;
+            } else if (p.type === 'fireball') {
+                p.r += p.vr * s; p.vr *= Math.pow(0.86, s); p.life -= p.decay * s;
+            } else if (p.type === 'swipe' || p.type === 'flash' || p.type === 'splat' || p.type === 'screenflash') {
+                p.life -= p.decay * s;
+            } else if (p.type === 'ring') {
+                p.r += p.vr * s; p.vr *= Math.pow(0.94, s); p.life -= p.decay * s;
+            } else if (p.type === 'fragment') {
+                if (p.delay > 0) { p.delay -= s; continue; }
+                p.sway += 0.12 * s;
+                p.vy -= p.lift * s;                   // buoyant: the soul rises
+                p.vx = p.vx * Math.pow(0.97, s) + Math.sin(p.sway) * 0.05 * s;
+                p.x += p.vx * s; p.y += p.vy * s;
+                p.size = Math.max(0.5, p.size * Math.pow(0.992, s));
+                p.life -= p.decay * s;
             } else {
-                p.x += p.vx || 0; p.y += p.vy || 0;
+                if (p.collide) this.collideParticleWithWalls(p, s);
+                else { p.x += (p.vx || 0) * s; p.y += (p.vy || 0) * s; }
                 if (p.gravity) {
-                    p.vz = (p.vz || 0) - p.gravity;
-                    p.z = (p.z || 0) + p.vz;
-                    if (p.z < 0) { p.z = 0; p.vz *= -(p.bounce || 0); if (Math.abs(p.vz) < 0.3) p.vz = 0; }
+                    p.vz = (p.vz || 0) - p.gravity * s;
+                    p.z = (p.z || 0) + p.vz * s;
+                    if (p.z < 0) {
+                        if (p.splat) {
+                            // Droplet hits the floor: leave a splat decal in its place
+                            this.particles.push({ x: p.x, y: p.y, life: 1, decay: 0.006, color: p.color, type: 'splat', r: p.size * (0.9 + Math.random() * 0.8), squash: 0.5 + Math.random() * 0.2 });
+                            p.life = 0;
+                        }
+                        p.z = 0; p.vz *= -(p.bounce || 0); if (Math.abs(p.vz) < 0.3) p.vz = 0;
+                    }
                 }
-                if (p.friction) { p.vx *= p.friction; p.vy *= p.friction; }
-                else if (p.type === 'dust') { p.vy += 0.08; }
-                if (p.rot !== undefined) p.rot += p.rotSpeed || 0;
-                p.life -= p.decay;
+                if (p.type === 'puff') p.size += 0.15 * s;
+                if (p.friction) { const f = Math.pow(p.friction, s); p.vx *= f; p.vy *= f; }
+                else if (p.type === 'dust') { p.vy += 0.08 * s; }
+                if (p.rot !== undefined) p.rot += (p.rotSpeed || 0) * s;
+                p.life -= p.decay * s;
             }
             if (p.life <= 0) this.particles.splice(i, 1);
         }

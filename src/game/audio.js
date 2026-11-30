@@ -14,7 +14,79 @@ export class SoundEngine {
         if (!this.ctx) {
             const AudioCtx = window.AudioContext || window.webkitAudioContext;
             if (AudioCtx) this.ctx = new AudioCtx();
+            if (this.ctx) {
+                // SFX bus: every effect feeds one gain -> compressor chain, so a multi-kill
+                // (many overlapping voices) gets squeezed instead of clipping the output.
+                this.limiter = this.ctx.createDynamicsCompressor();
+                this.limiter.threshold.value = -14;
+                this.limiter.knee.value = 8;
+                this.limiter.ratio.value = 6;
+                this.limiter.attack.value = 0.003;
+                this.limiter.release.value = 0.15;
+                this.limiter.connect(this.ctx.destination);
+                this.bus = this.ctx.createGain();
+                this.bus.connect(this.limiter);
+            }
         }
+    }
+
+    // Output node for SFX voices (falls back to the destination before init)
+    out() { return this.bus || this.ctx.destination; }
+
+    ready() {
+        if (this.muted || this.volume <= 0) return false;
+        this.init();
+        if (!this.ctx) return false;
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+        return true;
+    }
+
+    // Small random pitch spread so repeated kills don't sound machine-gunned
+    vary(spread = 0.06) { return 1 + (Math.random() * 2 - 1) * spread; }
+
+    // Scheduled tone voice: `when` is seconds from now (sample-accurate, unlike setTimeout)
+    voiceTone({ freq, to = null, type = 'sine', duration, volume, when = 0, attack = 0.004 }) {
+        const t0 = this.ctx.currentTime + when;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, t0);
+        if (to !== null) osc.frequency.exponentialRampToValueAtTime(Math.max(1, to), t0 + duration);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(Math.max(0.0002, volume * this.volume), t0 + attack);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+        osc.connect(g); g.connect(this.out());
+        osc.start(t0); osc.stop(t0 + duration + 0.02);
+    }
+
+    // Scheduled filtered-noise voice with a cutoff sweep
+    voiceNoise({ duration, volume, filter = 'lowpass', from = 1200, to = null, q = 1, when = 0 }) {
+        const t0 = this.ctx.currentTime + when;
+        const len = Math.max(1, Math.floor(this.ctx.sampleRate * duration));
+        const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+        const src = this.ctx.createBufferSource(); src.buffer = buf;
+        const f = this.ctx.createBiquadFilter();
+        f.type = filter; f.Q.value = q;
+        f.frequency.setValueAtTime(from, t0);
+        if (to !== null) f.frequency.exponentialRampToValueAtTime(Math.max(20, to), t0 + duration);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(volume * this.volume, t0);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+        src.connect(f); f.connect(g); g.connect(this.out());
+        src.start(t0); src.stop(t0 + duration + 0.02);
+    }
+
+    // Voice limiting for death sounds: an AoE that kills 8 enemies in one frame plays at most
+    // 4 staggered, progressively quieter voices instead of 8 stacked ones.
+    claimDeathVoice() {
+        const now = this.ctx.currentTime;
+        this._deathVoices = (this._deathVoices || []).filter(t => now - t < 0.18);
+        const n = this._deathVoices.length;
+        if (n >= 4) return null;
+        this._deathVoices.push(now);
+        return { when: n * 0.045, gain: 1 / (1 + n * 0.45) };
     }
 
     playTone(freq, type, duration, volume, sweepFreq = null) {
@@ -33,7 +105,7 @@ export class SoundEngine {
         gainNode.gain.setValueAtTime(volume * this.volume, this.ctx.currentTime);
         gainNode.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
         osc.connect(gainNode);
-        gainNode.connect(this.ctx.destination);
+        gainNode.connect(this.out());
         osc.start();
         osc.stop(this.ctx.currentTime + duration);
     }
@@ -64,7 +136,7 @@ export class SoundEngine {
         gainNode.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
         noiseNode.connect(filter);
         filter.connect(gainNode);
-        gainNode.connect(this.ctx.destination);
+        gainNode.connect(this.out());
         noiseNode.start();
         noiseNode.stop(this.ctx.currentTime + duration);
     }
@@ -89,6 +161,78 @@ export class SoundEngine {
         });
     }
     playMagic() { this.playTone(600, 'sine', 0.3, 0.1, 1200); }
+
+    // Enemy death: a bubble "pop" (bone, metal, spirit, magic)
+    playPop(big = false) {
+        if (!this.ready()) return;
+        const v = this.claimDeathVoice(); if (!v) return;
+        const p = this.vary() * (big ? 0.6 : 1);
+        const { when, gain } = v;
+        this.voiceTone({ freq: 380 * p, to: 1500 * p, type: 'sine', duration: 0.07, volume: 0.22 * gain, when });
+        this.voiceNoise({ duration: 0.06, volume: 0.12 * gain, filter: 'bandpass', from: 3200 * p, q: 2.5, when });
+        this.voiceTone({ freq: 1900 * p, type: 'square', duration: 0.025, volume: 0.05 * gain, when: when + 0.01 });
+        if (big) {
+            this.voiceTone({ freq: 120, to: 45, type: 'sine', duration: 0.35, volume: 0.3 * gain, when });
+            this.voiceNoise({ duration: 0.4, volume: 0.15 * gain, from: 2400, to: 200, when: when + 0.02 });
+        }
+    }
+
+    // Enemy death: a wet "splash" (flesh, slime, water, magma) with droplets landing after
+    playSplash(big = false) {
+        if (!this.ready()) return;
+        const v = this.claimDeathVoice(); if (!v) return;
+        const p = this.vary() * (big ? 0.7 : 1);
+        const { when, gain } = v;
+        this.voiceTone({ freq: 260 * p, to: 90 * p, type: 'triangle', duration: 0.12, volume: 0.2 * gain, when });
+        this.voiceNoise({ duration: big ? 0.55 : 0.32, volume: 0.22 * gain, from: 2600 * p, to: 180, q: 0.8, when });
+        const drops = big ? 6 : 3;
+        for (let i = 0; i < drops; i++) {
+            const f = (900 + Math.random() * 900) * p;
+            this.voiceTone({ freq: f, to: f * 1.6, type: 'sine', duration: 0.04, volume: 0.06 * gain, when: when + 0.09 + i * (0.05 + Math.random() * 0.06) });
+        }
+        if (big) this.voiceTone({ freq: 90, to: 35, type: 'sine', duration: 0.5, volume: 0.32 * gain, when });
+    }
+
+    // Boss fuse: ticks that speed up over `secs` plus a rising whine, ending at detonation
+    playFuse(secs) {
+        if (!this.ready()) return;
+        let t = 0, gap = 0.16;
+        while (t < secs - 0.03) {
+            const k = t / secs;
+            this.voiceTone({ freq: 1400 + k * 900, type: 'square', duration: 0.03, volume: 0.05 + k * 0.05, when: t });
+            t += gap; gap = Math.max(0.035, gap * 0.84);
+        }
+        this.voiceTone({ freq: 220, to: 1100, type: 'sawtooth', duration: secs, volume: 0.06, when: 0, attack: secs * 0.8 });
+        this.voiceNoise({ duration: secs, volume: 0.05, filter: 'bandpass', from: 400, to: 3000, q: 1.5 });
+    }
+
+    // Boss detonation: sharp crack, deep boom with a long tail, then debris rattling down
+    playExplosion() {
+        if (!this.ready()) return;
+        this.voiceNoise({ duration: 0.08, volume: 0.45, filter: 'highpass', from: 2500 });
+        this.voiceTone({ freq: 95, to: 28, type: 'sine', duration: 1.1, volume: 0.6 });
+        this.voiceTone({ freq: 60, to: 22, type: 'triangle', duration: 1.4, volume: 0.35, when: 0.02 });
+        this.voiceNoise({ duration: 1.5, volume: 0.4, from: 3200, to: 90, q: 0.7 });
+        let t = 0.25;
+        for (let i = 0; i < 9; i++) {
+            const f = 500 + Math.random() * 1400;
+            this.voiceNoise({ duration: 0.04, volume: 0.06 * (1 - i / 10), filter: 'bandpass', from: f, q: 4, when: t });
+            t += 0.06 + Math.random() * 0.12;
+        }
+    }
+
+    // Player death: heavy impact, a falling shimmer as the body dissolves, then the dirge
+    playPlayerDeath() {
+        if (!this.ready()) return;
+        this.voiceTone({ freq: 120, to: 32, type: 'sine', duration: 0.6, volume: 0.4 });
+        this.voiceNoise({ duration: 0.3, volume: 0.25, from: 1800, to: 120 });
+        this.voiceTone({ freq: 880, to: 110, type: 'sawtooth', duration: 1.3, volume: 0.05, when: 0.12, attack: 0.2 });
+        this.voiceTone({ freq: 1320, to: 165, type: 'sine', duration: 1.3, volume: 0.06, when: 0.12, attack: 0.2 });
+        this.voiceNoise({ duration: 1.2, volume: 0.08, filter: 'highpass', from: 6000, to: 800, when: 0.2 });
+        [293.66, 277.18, 261.63, 220.00].forEach((f, i) => {
+            this.voiceTone({ freq: f, type: 'sawtooth', duration: 0.35, volume: 0.16, when: 1.05 + i * 0.18, attack: 0.01 });
+        });
+    }
 }
 
 export const sfx = new SoundEngine();

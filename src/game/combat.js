@@ -58,9 +58,11 @@ export const combatMethods = {
     applyStatus(entity, type, turns, opts = {}) {
         if (entity === this.player && type === 'chill' && this.relics && this.relics.includes('frost_walker')) return;
         if (!entity.statuses) entity.statuses = [];
+        const cleanOpts = { ...opts };
+        if (cleanOpts.source === undefined) delete cleanOpts.source;
         const existing = entity.statuses.find(s => s.type === type);
-        if (existing) { existing.turns = Math.max(existing.turns, turns); Object.assign(existing, opts); }
-        else entity.statuses.push({ type, turns, ...opts });
+        if (existing) { existing.turns = Math.max(existing.turns, turns); Object.assign(existing, cleanOpts); }
+        else entity.statuses.push({ type, turns, ...cleanOpts });
     },
 
     // [old] 
@@ -78,10 +80,25 @@ export const combatMethods = {
                 skipTurn = true;
             } else if (s.type === 'burn' || s.type === 'poison') {
                 const dmg = s.type === 'burn' ? (3 + Math.ceil((entity.maxHp || 100) * 0.015)) : Math.ceil((entity.maxHp || 20) * 0.05);
-                entity.hp -= dmg;
-                this.spawnDamageNumber(entity.x, entity.y, `-${dmg}`, s.type === 'burn' ? '#f97316' : '#84cc16');
-                this.resetGhostDelay(entity);
-                if (s.type === 'burn' && Math.random() < 0.25) this.spreadBurn(entity);
+                if (entity === this.player) {
+                    this.lastAttacker = s.source
+                        ? `${s.source} (${s.type})`
+                        : (s.type === 'burn' ? 'burning flames' : 'poison');
+                    const actual = this.damagePlayer(dmg);
+                    this.spawnDamageNumber(entity.x, entity.y, `-${actual}`, s.type === 'burn' ? '#f97316' : '#84cc16');
+                    this.resetGhostDelay(entity);
+                    if (this.player.hp <= 0) {
+                        s.turns--;
+                        if (s.turns <= 0) entity.statuses.splice(i, 1);
+                        break;
+                    }
+                } else {
+                    entity.hp -= dmg;
+                    this.spawnDamageNumber(entity.x, entity.y, `-${dmg}`, s.type === 'burn' ? '#f97316' : '#84cc16');
+                    this.resetGhostDelay(entity);
+                    if (entity.hp <= 0) entity.killedBy = s.source || s.type;
+                }
+                if (s.type === 'burn' && entity.hp > 0 && Math.random() < 0.25) this.spreadBurn(entity);
             }
             s.turns--;
             if (s.turns <= 0) entity.statuses.splice(i, 1);
@@ -96,7 +113,9 @@ export const combatMethods = {
         this.enemies.forEach(e => { if (e !== source && !e.dying && Math.abs(e.x - source.x) + Math.abs(e.y - source.y) === 1 && !this.hasStatus(e, 'burn')) candidates.push(e); });
         if (candidates.length > 0) {
             const target = candidates[Math.floor(Math.random() * candidates.length)];
-            this.applyStatus(target, 'burn', 3);
+            const burn = source.statuses && source.statuses.find(s => s.type === 'burn');
+            const origin = (burn && burn.source) || (source !== this.player && source.name) || 'spreading flames';
+            this.applyStatus(target, 'burn', 3, { source: origin });
             this.logMessage('The flames spread!', 'log-combat-enemy');
         }
     },
@@ -137,11 +156,11 @@ export const combatMethods = {
         if (this.equipped.weapon && this.equipped.weapon.uniqueEffect === 'lifesteal') heal(Math.floor(dmg * 0.15), '#a855f7');
         if (isCrit && this.talents.includes('executioner')) heal(Math.floor(dmg * 0.25), '#34d399');
         // Cinderheart: every strike sets the target alight
-        if (this.equipped.weapon && this.equipped.weapon.uniqueEffect === 'burn_on_hit' && enemy.hp > 0) this.applyStatus(enemy, 'burn', 3);
+        if (this.equipped.weapon && this.equipped.weapon.uniqueEffect === 'burn_on_hit' && enemy.hp > 0) this.applyStatus(enemy, 'burn', 3, { source: this.equipped.weapon.name });
         // Tidebreaker: every strike chills
         if (this.equipped.weapon && this.equipped.weapon.uniqueEffect === 'chill_on_hit' && enemy.hp > 0) this.applyStatus(enemy, 'chill', 2);
         // Arcane Overload (mage talent): critical hits ignite
-        if (isCrit && this.talents.includes('arcane_overload')) this.applyStatus(enemy, 'burn', 3);
+        if (isCrit && this.talents.includes('arcane_overload')) this.applyStatus(enemy, 'burn', 3, { source: 'Arcane Overload' });
 
         enemy.hp -= dmg;
         enemy.aware = true;
@@ -154,7 +173,7 @@ export const combatMethods = {
         // Enchanted weapons have a chance to inflict their elemental status
         if (this.equipped.weapon && this.equipped.weapon.enchant && Math.random() < 0.3) {
             const map = { fire: 'burn', frost: 'chill', poison: 'poison' };
-            this.applyStatus(enemy, map[this.equipped.weapon.enchant], 3);
+            this.applyStatus(enemy, map[this.equipped.weapon.enchant], 3, { source: this.equipped.weapon.name });
         }
 
         if (dmg > 0) {
@@ -267,6 +286,12 @@ export const combatMethods = {
                     this.dropGoldAt(enemy.x, enemy.y, 100 + this.level * 10);
                     this.dropRelicAt(enemy.x, enemy.y);
                     this.recordBossKill(enemy.codexKey);
+                    // Its bound helpers fade with it (no XP or loot: they were part of the guardian)
+                    let freed = 0;
+                    this.enemies.forEach(m => {
+                        if (m.boundToBoss && !m.dying) { m.hp = 0; m.dying = true; m.deathTimer = 1.0; freed++; }
+                    });
+                    if (freed > 0) this.logMessage('With their master fallen, the bound servants crumble to dust.', 'log-system');
                 } else if (enemy.codexKey === 'mimic') {
                     this.dropLootAt(enemy.x, enemy.y);
                     this.dropGoldAt(enemy.x, enemy.y, 40 + this.level * 6);
@@ -278,9 +303,7 @@ export const combatMethods = {
                         this.logMessage('The champion was hoarding a relic!', 'log-loot');
                     }
                 }
-                this.spawnDeathBurst(enemy);
-                sfx.playHit();
-                this.triggerCameraShake(6, 150);
+                // Burst, sound, and shake fire on the pop frame (see popEnemy in the game loop)
                 this.checkLevelUp();
             }
         }
@@ -294,6 +317,7 @@ export const combatMethods = {
         this.spawnDeathBurst({ x, y, color: '#f97316' });
 
         if (Math.abs(this.player.x - x) <= 1 && Math.abs(this.player.y - y) <= 1) {
+            this.lastAttacker = 'an exploding barrel';
             const dmg = this.damagePlayer(18 + this.level * 1.5);
             this.triggerHitFlash(this.player); this.resetGhostDelay(this.player);
             this.spawnDamageNumber(this.player.x, this.player.y, `-${dmg}`, '#fb7185');
@@ -331,28 +355,32 @@ export const combatMethods = {
         if (this.player.hp <= 0) this.handleGameOver();
     },
 
-    processEnemyAI() {
+    processEnemyAI(tickStatuses = true) {
         this.enemies.forEach(enemy => {
             if (enemy.dying) return;
-            const stunned = this.processStatuses(enemy);
-            if (enemy.hp <= 0) return;
-            if (stunned) { this.logMessage(`${enemy.name} is stunned!`, 'log-system'); return; }
+            if (tickStatuses) {
+                const stunned = this.processStatuses(enemy);
+                if (enemy.hp <= 0) return;
+                if (stunned) { this.logMessage(`${enemy.name} is stunned!`, 'log-system'); return; }
 
-            // Warded affix recharges its shield a few turns after it breaks
-            if (enemy.affixes && enemy.affixes.includes('warded') && !enemy.wardCharge) {
-                enemy.wardCooldown = (enemy.wardCooldown || 0) - 1;
-                if (enemy.wardCooldown <= 0) enemy.wardCharge = 1;
+                // Warded affix recharges its shield a few turns after it breaks
+                if (enemy.affixes && enemy.affixes.includes('warded') && !enemy.wardCharge) {
+                    enemy.wardCooldown = (enemy.wardCooldown || 0) - 1;
+                    if (enemy.wardCooldown <= 0) enemy.wardCharge = 1;
+                }
+            } else {
+                if (enemy.hp <= 0 || this.hasStatus(enemy, 'stun')) return;
             }
 
             this.updateEnemyAwareness(enemy);
             if (!enemy.aware) return;
 
-            enemy.combatTurns = (enemy.combatTurns || 0) + 1;
+            if (tickStatuses) enemy.combatTurns = (enemy.combatTurns || 0) + 1;
             this.runEnemyAction(enemy);
             const swift = enemy.affixes && enemy.affixes.includes('swift');
             // Frenzied affix: once a fight drags on, it starts acting twice
             const frenzied = enemy.affixes && enemy.affixes.includes('frenzied') && enemy.combatTurns >= 6;
-            if (frenzied && enemy.combatTurns === 6) this.logMessage(`${enemy.name} works itself into a frenzy!`, 'log-combat-enemy');
+            if (tickStatuses && frenzied && enemy.combatTurns === 6) this.logMessage(`${enemy.name} works itself into a frenzy!`, 'log-combat-enemy');
             if ((swift || frenzied) && !enemy.dying && enemy.hp > 0 && this.player.hp > 0) {
                 this.runEnemyAction(enemy);
             }
@@ -374,7 +402,13 @@ export const combatMethods = {
     // [old] 
     runEnemyAction(enemy) {
         const dist = Math.hypot(this.player.x - enemy.x, this.player.y - enemy.y);
-        if (!(dist <= 8 && this.fog[enemy.y] && this.fog[enemy.y][enemy.x] === 2)) return; // Out of aggro range or hidden
+        const inView = !!(this.fog[enemy.y] && this.fog[enemy.y][enemy.x] === 2);
+        const arenaActive = this.isBossArena || this.isEndlessArena;
+        if (!arenaActive && !(enemy.aware ? (inView || dist <= 16) : (dist <= 8 && inView))) return; // Out of aggro range or hidden
+        if (enemy.diagDebt >= 10) {
+            enemy.diagDebt -= 10;
+            return; // diagonal steps cost ~1.4x turns; recover before acting again
+        }
 
         if (enemy.isBoss && enemy.phase === 1 && enemy.hp <= enemy.maxHp * 0.5) {
             enemy.phase = 2;
@@ -387,8 +421,8 @@ export const combatMethods = {
             for (let i = 0; i < (tide ? 3 : 2); i++) {
                 const sx = enemy.x + (Math.random() < 0.5 ? 2 : -2) + (i === 2 ? 1 : 0);
                 const sy = enemy.y + (Math.random() < 0.5 ? 2 : -2);
-                if (sx >= 0 && sx < this.mapWidth && sy >= 0 && sy < this.mapHeight && this.map[sy][sx] === 1 && !this.enemies.some(e => e.x === sx && e.y === sy)) {
-                    this.enemies.push({ x: sx, y: sy, visualX: sx, visualY: sy, name: minion.name, hp: minion.hp, maxHp: minion.hp, atk: minion.atk, def: 1, xpReward: 25, icon: minion.icon, color: minion.color, codexKey: minion.codexKey, ai: 'melee', statuses: [], aware: true, elite: false, affixes: [], hitFlash: 0, knockX: 0, knockY: 0, ghostHp: minion.hp, ghostDelay: 0, dying: false, deathTimer: 0 });
+                if (this.isFreeSpawnTile(sx, sy)) {
+                    this.enemies.push({ x: sx, y: sy, visualX: sx, visualY: sy, name: minion.name, hp: minion.hp, maxHp: minion.hp, atk: minion.atk, def: 1, xpReward: 25, icon: minion.icon, color: minion.color, codexKey: minion.codexKey, ai: 'melee', statuses: [], aware: true, elite: false, affixes: [], hitFlash: 0, knockX: 0, knockY: 0, ghostHp: minion.hp, ghostDelay: 0, dying: false, deathTimer: 0, boundToBoss: true });
                 }
             }
             if (tide) {
@@ -409,7 +443,7 @@ export const combatMethods = {
             this.triggerCameraShake(16, 320);
         }
 
-        if (enemy.ai === 'telegraph') {
+        if (enemy.ai === 'telegraph' && (inView || enemy.isBoss)) {
             if (enemy.isBoss && enemy.phase === 3 && dist <= 7 && Math.random() < 0.4) {
                 for (let dy = -2; dy <= 2; dy++) {
                     for (let dx = -2; dx <= 2; dx++) {
@@ -441,7 +475,7 @@ export const combatMethods = {
             }
         }
 
-        if (enemy.ai === 'ranged') {
+        if (enemy.ai === 'ranged' && inView) {
             if (dist < 2.5) {
                 // Kite: the player closed the distance, so back off instead of standing and shooting point-blank
                 let best = null, bestDist = dist;
@@ -451,12 +485,19 @@ export const combatMethods = {
                         const nx = enemy.x + dx, ny = enemy.y + dy;
                         if (nx < 0 || nx >= this.mapWidth || ny < 0 || ny >= this.mapHeight) continue;
                         if (this.map[ny][nx] !== 1) continue;
+                        if (dx !== 0 && dy !== 0 && this.isDiagonalCornerSolid(nx, enemy.y) && this.isDiagonalCornerSolid(enemy.x, ny)) continue;
                         if (this.enemies.some(e => e !== enemy && !e.dying && e.x === nx && e.y === ny)) continue;
+                        if (this.allies.some(a => a.x === nx && a.y === ny)) continue;
                         const nd = Math.hypot(this.player.x - nx, this.player.y - ny);
                         if (nd > bestDist) { bestDist = nd; best = { x: nx, y: ny }; }
                     }
                 }
-                if (best) { this.spawnFootstepDust(enemy.x, enemy.y); enemy.x = best.x; enemy.y = best.y; }
+                if (best) {
+                    const isDiag = best.x !== enemy.x && best.y !== enemy.y;
+                    this.spawnFootstepDust(enemy.x, enemy.y);
+                    enemy.x = best.x; enemy.y = best.y;
+                    if (isDiag) enemy.diagDebt = (enemy.diagDebt || 0) + 4;
+                }
                 return;
             }
             if (dist === Math.floor(dist) || dist < 4) { // Roughly line of sight
@@ -482,18 +523,18 @@ export const combatMethods = {
             }
         }
 
-        if (enemy.ai === 'summoner' && Math.random() < 0.2) {
+        if (enemy.ai === 'summoner' && (inView || arenaActive) && Math.random() < 0.2) {
             // Summon minion
             let sx = enemy.x + (Math.random() < 0.5 ? 1 : -1);
             let sy = enemy.y + (Math.random() < 0.5 ? 1 : -1);
-            if (this.map[sy] && this.map[sy][sx] === 1 && !this.enemies.some(e=>e.x===sx && e.y===sy)) {
+            if (this.isFreeSpawnTile(sx, sy)) {
                 this.enemies.push({ x: sx, y: sy, visualX: sx, visualY: sy, name: 'Void Spawn', hp: 10, maxHp: 10, atk: 5, def: 0, xpReward: 5, icon: '👾', color: '#a855f7', codexKey: 'void_spawn', ai: 'melee', statuses: [], aware: true, elite: false, affixes: [], hitFlash: 0, knockX: 0, knockY: 0, ghostHp: 10, ghostDelay: 0, dying: false, deathTimer: 0 });
                 this.logMessage(`${enemy.name} summons a minion!`, 'log-system');
                 return;
             }
         }
 
-        if (enemy.ai === 'trapper' && dist > 2 && dist <= 6 && Math.random() < 0.35) {
+        if (enemy.ai === 'trapper' && inView && dist > 2 && dist <= 6 && Math.random() < 0.35) {
             // Weave a hex trap near the player instead of closing in
             const tx = this.player.x + Math.floor(Math.random() * 3) - 1;
             const ty = this.player.y + Math.floor(Math.random() * 3) - 1;
@@ -504,7 +545,7 @@ export const combatMethods = {
             }
         }
 
-        if (dist <= 1.5) {
+        if (dist <= 1.5 && this.hasClearLine(enemy.x, enemy.y, this.player.x, this.player.y)) {
             this.lastAttacker = enemy.name;
             const dmg = this.damagePlayer(Math.max(1, enemy.atk - this.getPlayerDefense()));
             if (this.talents.includes('thorns') || (this.equipped.shield && this.equipped.shield.uniqueEffect === 'thorns')) {
@@ -537,12 +578,19 @@ export const combatMethods = {
             }
         } else {
             if (this.hasStatus(enemy, 'chill') && Math.random() < 0.4) return; // Chilled: sometimes fails to close the distance
-            const path = AStar.findPath(this.map, this.mapWidth, this.mapHeight, enemy, this.player, this.enemies.filter(e => !e.dying));
+            const blockers = this.enemies.filter(e => !e.dying).concat(this.allies);
+            const path = AStar.findPath(
+                this.map, this.mapWidth, this.mapHeight, enemy, this.player, blockers,
+                (x, y) => this.map[y][x] === 6, undefined,
+                { allowDiagonal: true, isCornerSolid: (x, y) => this.isDiagonalCornerSolid(x, y) }
+            );
             if (path.length > 0) {
                 const next = path[0];
-                if (this.player.x !== next.x || this.player.y !== next.y) {
+                if ((this.player.x !== next.x || this.player.y !== next.y) && !this.allies.some(a => a.x === next.x && a.y === next.y)) {
+                    const isDiag = next.x !== enemy.x && next.y !== enemy.y;
                     this.spawnFootstepDust(enemy.x, enemy.y);
                     enemy.x = next.x; enemy.y = next.y;
+                    if (isDiag) enemy.diagDebt = (enemy.diagDebt || 0) + 4;
                     this.checkPlayerTrapTrigger(enemy);
                 }
             }
@@ -569,7 +617,11 @@ export const combatMethods = {
     // [old] 
     recruitPet() {
         if (this.allies.some(a => a.type === 'pet')) return;
-        const x = this.player.x, y = this.player.y;
+        let x = this.player.x, y = this.player.y;
+        const adj = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];
+        for (const [dx, dy] of adj) {
+            if (this.isFreeSpawnTile(x + dx, y + dy)) { x += dx; y += dy; break; }
+        }
         this.allies.push({ x, y, visualX: x, visualY: y, icon: '🐺', color: '#38bdf8', name: 'Spirit Wolf', type: 'pet', atk: 4 + Math.floor(this.player.lvl * 0.5), hitFlash: 0, knockX: 0, knockY: 0 });
         sfx.playLevelUp();
         this.logMessage('A Spirit Wolf now fights at your side!', 'log-loot');
@@ -630,8 +682,12 @@ export const combatMethods = {
             const dist = Math.hypot(this.player.x - a.x, this.player.y - a.y);
             if (dist > 1.5) {
                 const blockers = this.enemies.filter(e => !e.dying).concat(this.allies.filter(x => x !== a));
-                const path = AStar.findPath(this.map, this.mapWidth, this.mapHeight, a, this.player, blockers);
-                if (path.length > 0) { a.x = path[0].x; a.y = path[0].y; }
+                const path = AStar.findPath(
+                    this.map, this.mapWidth, this.mapHeight, a, this.player, blockers,
+                    (x, y) => this.map[y][x] === 6, undefined,
+                    { allowDiagonal: true, isCornerSolid: (x, y) => this.isDiagonalCornerSolid(x, y) }
+                );
+                if (path.length > 0 && !(path[0].x === this.player.x && path[0].y === this.player.y)) { a.x = path[0].x; a.y = path[0].y; }
             }
         }
         this.checkEnemyDeaths();
@@ -648,6 +704,65 @@ export const combatMethods = {
         }
         const elite = this.enemies.find(e => e.elite && !e.dying && this.fog[e.y] && this.fog[e.y][e.x] === 2);
         if (elite) this.showTutorialTip('elite', 'Elites (named enemies) hit much harder and carry a special affix — worth extra caution or a quick retreat.');
+    },
+
+    // Tiles that stop arrows, teleports and sight lines: walls, crates, locked doors, secret and class walls.
+    blocksLine(x, y) {
+        const t = this.map[y] && this.map[y][x];
+        return t === undefined || t === 0 || t === 4 || t === 6 || t === 9 || t === 10;
+    },
+
+    // Solid tiles/objects that pinch a diagonal step shut when both orthogonal sides are occupied.
+    isDiagonalCornerSolid(x, y) {
+        return this.blocksLine(x, y) ||
+            this.chests.some(c => !c.opened && c.x === x && c.y === y) ||
+            this.shrines.some(s => s.x === x && s.y === y);
+    },
+
+    // Grid cells from (x0,y0) toward (x1,y1), start excluded (Bresenham). With maxLen the
+    // line keeps going past the end point in the same direction until it has maxLen cells.
+    traceLine(x0, y0, x1, y1, maxLen = 0) {
+        let dx = x1 - x0, dy = y1 - y0;
+        if (dx === 0 && dy === 0) return [];
+        if (maxLen > 0) {
+            const k = Math.ceil(maxLen / Math.max(Math.abs(dx), Math.abs(dy)));
+            dx *= k; dy *= k;
+        }
+        const ex = x0 + dx, ey = y0 + dy;
+        const sx = Math.sign(dx), sy = Math.sign(dy);
+        const adx = Math.abs(dx), ady = -Math.abs(dy);
+        let err = adx + ady, x = x0, y = y0;
+        const cells = [];
+        while (x !== ex || y !== ey) {
+            const e2 = 2 * err;
+            if (e2 >= ady) { err += ady; x += sx; }
+            if (e2 <= adx) { err += adx; y += sy; }
+            cells.push({ x, y });
+            if (maxLen > 0 && cells.length >= maxLen) break;
+        }
+        return cells;
+    },
+
+    // True when nothing solid sits between the two tiles (the end tile itself is not checked),
+    // including diagonal steps pinched shut by two solid tiles.
+    hasClearLine(x0, y0, x1, y1) {
+        const cells = this.traceLine(x0, y0, x1, y1);
+        let px = x0, py = y0;
+        for (let i = 0; i < cells.length; i++) {
+            const c = cells[i];
+            if (c.x !== px && c.y !== py && this.blocksLine(c.x, py) && this.blocksLine(px, c.y)) return false;
+            if (i < cells.length - 1 && this.blocksLine(c.x, c.y)) return false;
+            px = c.x; py = c.y;
+        }
+        return true;
+    },
+
+    // An open floor tile nobody stands on: no living enemy, not the player, no ally.
+    isFreeSpawnTile(x, y) {
+        if (!this.map[y] || this.map[y][x] !== 1) return false;
+        if (this.player && this.player.x === x && this.player.y === y) return false;
+        if (this.enemies.some(e => !e.dying && e.x === x && e.y === y)) return false;
+        return !this.allies.some(a => a.x === x && a.y === y);
     },
 
     // [new] 
@@ -695,6 +810,7 @@ export const combatMethods = {
             const t = this.map[ny] && this.map[ny][nx];
             const blocked = t === undefined || t === 0 || t === 4 || t === 6 || t === 9 || t === 10 || t === 3 ||
                 this.enemies.some(e => !e.dying && e.x === nx && e.y === ny) ||
+                this.allies.some(a => a.x === nx && a.y === ny) ||
                 this.shrines.some(sh => sh.x === nx && sh.y === ny) || this.chests.some(c => !c.opened && c.x === nx && c.y === ny);
             if (blocked) break;
             this.player.x = nx; this.player.y = ny;
@@ -706,13 +822,14 @@ export const combatMethods = {
             this.player.path = [];
             this.spawnFootstepDust(this.player.x, this.player.y);
             this.logMessage(moved > 1 ? 'The current drags you along!' : 'The current shoves you aside.', 'log-system');
-            const loot = this.itemsOnGround.findIndex(i => i.x === this.player.x && i.y === this.player.y);
-            if (loot !== -1) this.pickupItem(loot);
+            this.pickupAllAt(this.player.x, this.player.y);
         }
     },
 
     processAction(targetX, targetY) {
         if (targetX < 0 || targetX >= this.mapWidth || targetY < 0 || targetY >= this.mapHeight) return false;
+        // One tile per action, ever
+        if (Math.max(Math.abs(targetX - this.player.x), Math.abs(targetY - this.player.y)) > 1) return false;
 
         const stepDx = targetX - this.player.x, stepDy = targetY - this.player.y;
         if (stepDx !== 0 || stepDy !== 0) {
@@ -904,6 +1021,8 @@ export const combatMethods = {
             } else if (shrine.type === 'forge') {
                 this.offerForgeSwap(shrineIndex, targetX, targetY);
             }
+            // Lock in the shrine's outcome so quitting can't undo or re-roll it
+            this.saveAutosave();
             return false;
         }
 
@@ -920,23 +1039,40 @@ export const combatMethods = {
             const captive = this.captives[captiveIndex];
             captive.rescued = true;
             this.dropGoldAt(targetX, targetY, 30 + this.level * 8);
-            this.addItemToInventory(this.generateProceduralItem('rare_plus'));
+            const reward = this.generateProceduralItem('rare_plus');
+            const stored = this.addItemToInventory(reward);
+            if (!stored) {
+                // Bag full: leave it at the captive's feet instead of losing it
+                reward.x = targetX; reward.y = targetY; reward.popZ = 0; reward.popVz = 4.5;
+                this.itemsOnGround.push(reward);
+            }
             sfx.playLevelUp();
             this.spawnGoldSparkles(targetX, targetY);
-            this.logMessage('Rescued a captive! They reward you with gold and a relic.', 'log-loot');
+            this.logMessage(`Rescued a captive! They reward you with gold and ${reward.name} (${reward.rarity.toUpperCase()})${stored ? '' : ' — your bag is full, so it lies on the ground'}.`, 'log-loot');
             this.recruitRescuedAlly(targetX, targetY);
             this.postTurnSystems();
             return true;
         }
 
-        let lootIndex = this.itemsOnGround.findIndex(i => i.x === targetX && i.y === targetY);
-        if (lootIndex !== -1) {
-            this.pickupItem(lootIndex);
+        // Diagonal steps can't squeeze through a gap pinched shut by two solid tiles
+        // (walls, crates, locked doors, chests, shrines). Attacks and interactions above
+        // still reach across, matching enemy melee.
+        if (stepDx !== 0 && stepDy !== 0) {
+            const solid = (x, y) => this.blocksLine(x, y) ||
+                this.chests.some(c => !c.opened && c.x === x && c.y === y) ||
+                this.shrines.some(s => s.x === x && s.y === y);
+            if (solid(targetX, this.player.y) && solid(this.player.x, targetY)) return false;
         }
 
+        this.pickupAllAt(targetX, targetY);
+
         if (targetX === this.stairs.x && targetY === this.stairs.y) {
-            if (this.isBossArena && this.enemies.length > 0) {
-                this.logMessage('The way is sealed while the guardian still lives!', 'log-system');
+            // Only the guardian holds the seal; stray enemies never trap you in the arena.
+            const guardian = this.isBossArena && this.enemies.find(e => e.isBoss);
+            if (guardian) {
+                this.logMessage(guardian.dying
+                    ? 'The seal is breaking... wait for the guardian to fall.'
+                    : `The way is sealed while ${guardian.name} still lives!`, 'log-system');
                 return false;
             }
             sfx.playVictory();
@@ -966,9 +1102,16 @@ export const combatMethods = {
             return true;
         }
 
-        this.spawnFootstepDust(this.player.x, this.player.y);
+        const prevX = this.player.x, prevY = this.player.y;
+        const swapAlly = this.allies.find(a => a.x === targetX && a.y === targetY);
+        this.spawnFootstepDust(prevX, prevY);
         this.player.x = targetX;
         this.player.y = targetY;
+        if (swapAlly) {
+            swapAlly.x = prevX;
+            swapAlly.y = prevY;
+            this.logMessage(`You swap places with ${swapAlly.name}.`, 'log-system');
+        }
         sfx.playStep();
 
         const steppedTile = this.map[targetY][targetX];
@@ -1030,7 +1173,22 @@ export const combatMethods = {
         const horde = this.hordeTriggers.find(t => !t.spawned && t.x === targetX && t.y === targetY);
         if (horde) this.startHorde(horde);
 
+        const isDiagStep = stepDx !== 0 && stepDy !== 0;
+        if (isDiagStep) this.player.diagDebt = (this.player.diagDebt || 0) + 4;
+
         this.postTurnSystems();
+
+        // Diagonal steps cover ~1.4x Euclidean distance: once +4/10 debt reaches 10, enemies take a catch-up turn.
+        if (isDiagStep && this.player && this.player.hp > 0 && !this.gameOverHandled && !this.transition && this.player.diagDebt >= 10) {
+            this.player.diagDebt -= 10;
+            const hasteSkipped = this.player.hasteTurns > 0 && Math.random() < 0.5;
+            if (!hasteSkipped) this.processEnemyAI(false);
+            this.updateFOV();
+            this.updateStatsUI();
+            this.drawMinimap();
+            if (this.player.hp <= 0) this.handleGameOver();
+            this.saveAutosave();
+        }
         return true;
     },
 

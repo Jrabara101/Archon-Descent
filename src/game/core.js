@@ -4,7 +4,7 @@
 // React only through the `ui` bridge (see src/bridge/store.js).
 // ============================================================================
 import { TextureCache, PlayerSpriteCache } from './sprites.js';
-import { music } from './audio.js';
+import { music, sfx } from './audio.js';
 import {
     PLAYER_COLORS, MASTERY_COLORS, MASTERY_KILL_THRESHOLD, RELIC_POOL, BOUNTY_POOL,
     TALENT_DEFS, MUTATOR_POOL, TRIALS_DB
@@ -17,6 +17,10 @@ import { skillMethods } from './skills.js';
 import { itemMethods } from './items.js';
 import { renderMethods } from './render.js';
 import { inputMethods } from './input.js';
+
+// Boss bomb death timeline (fraction of deathTimer remaining when it detonates)
+const BOSS_DEATH_MS = 1650;
+const BOSS_DETONATE_AT = 0.38;
 
 export class DungeonEngine {
     constructor({ canvas, minimap, fxLayer, ui }) {
@@ -148,51 +152,78 @@ export class DungeonEngine {
         }
 
         if (this.paused || !this.player) {
-            this.render();
+            this.render(0);
             next();
             return;
         }
 
         if (this.hitStopTimer > 0) {
             this.hitStopTimer -= dt;
-            this.render();
+            this.render(0);
             next();
             return;
         }
+
+        const step60 = dt / (1000 / 60);
 
         if (this.player.path.length > 0 && !this.transition && !this.ui.isBlocking()) {
             if (!this.lastPathStepTime) this.lastPathStepTime = 0;
             const t = Date.now();
             if (t - this.lastPathStepTime > 130) {
                 const nextStep = this.player.path.shift();
-                const collidesEnemy = this.enemies.some(e => e.x === nextStep.x && e.y === nextStep.y && !e.dying);
-                if (collidesEnemy) this.player.path = [];
-                this.processAction(nextStep.x, nextStep.y);
+                if (Math.abs(nextStep.x - this.player.x) + Math.abs(nextStep.y - this.player.y) !== 1) {
+                    this.player.path = []; // the route no longer starts next to us; never jump
+                } else {
+                    const collidesEnemy = this.enemies.some(e => e.x === nextStep.x && e.y === nextStep.y && !e.dying);
+                    if (collidesEnemy) this.player.path = [];
+                    this.processAction(nextStep.x, nextStep.y);
+                    // A step that didn't land on its tile (locked door, chest, shrine, attack) ends the walk
+                    if (this.player.x !== nextStep.x || this.player.y !== nextStep.y) this.player.path = [];
+                }
                 this.lastPathStepTime = t;
             }
         }
 
-        this.player.visualX += (this.player.x - this.player.visualX) * 0.22;
-        this.player.visualY += (this.player.y - this.player.visualY) * 0.22;
-        this.updateEntityAnim(this.player);
+        const pLerp = 1 - Math.pow(1 - 0.22, step60);
+        const eLerp = 1 - Math.pow(1 - 0.18, step60);
+        this.player.visualX += (this.player.x - this.player.visualX) * pLerp;
+        this.player.visualY += (this.player.y - this.player.visualY) * pLerp;
+        this.updateEntityAnim(this.player, dt);
 
+        const burnChance = 1 - Math.pow(1 - 0.12, step60);
         for (let i = this.enemies.length - 1; i >= 0; i--) {
             const e = this.enemies[i];
             if (e.dying) {
-                e.deathTimer -= dt / 350;
-                if (e.deathTimer <= 0) { this.enemies.splice(i, 1); continue; }
+                if (e.isBoss) {
+                    // Boss "bomb" death: ~1s lit fuse, detonation, then ~0.6s of aftermath.
+                    // The corpse stays in the list until the end, so the arena stairs only
+                    // unseal once the smoke clears.
+                    if (!e.fuseLit) { e.fuseLit = true; this.lightBossFuse(e); }
+                    e.deathTimer -= dt / BOSS_DEATH_MS;
+                    if (!e.detonated) this.tickBossFuse(e, 1 - (e.deathTimer - BOSS_DETONATE_AT) / (1 - BOSS_DETONATE_AT));
+                    if (!e.detonated && e.deathTimer <= BOSS_DETONATE_AT) { e.detonated = true; this.detonateBoss(e); }
+                } else {
+                    // Champions die slower so the swell reads as a big moment
+                    e.deathTimer -= dt / (e.isChampion ? 650 : 380);
+                    if (!e.popped && e.deathTimer <= 0.65) { e.popped = true; this.popEnemy(e); }
+                }
+                if (e.deathTimer <= 0) {
+                    this.enemies.splice(i, 1);
+                    if (e.isBoss && this.levelUpDeferred && this.player.hp > 0) { this.levelUpDeferred = false; this.checkLevelUp(); }
+                    continue;
+                }
             } else {
-                e.visualX += (e.x - e.visualX) * 0.18; e.visualY += (e.y - e.visualY) * 0.18;
-                this.updateEntityAnim(e);
-                if (this.hasStatus(e, 'burn') && Math.random() < 0.12) {
+                e.visualX += (e.x - e.visualX) * eLerp; e.visualY += (e.y - e.visualY) * eLerp;
+                this.updateEntityAnim(e, dt);
+                if (this.hasStatus(e, 'burn') && Math.random() < burnChance) {
                     this.particles.push({ x: e.visualX * this.tileSize + 16 + (Math.random() - 0.5) * 8, y: e.visualY * this.tileSize + 10, vx: (Math.random() - 0.5) * 0.4, vy: -0.6 - Math.random() * 0.4, life: 0.8, decay: 0.05, color: '#f97316', size: 2, type: 'dust' });
                 }
             }
         }
 
         this.allies.forEach(a => {
-            a.visualX += (a.x - a.visualX) * 0.18; a.visualY += (a.y - a.visualY) * 0.18;
-            this.updateEntityAnim(a);
+            a.visualX += (a.x - a.visualX) * eLerp; a.visualY += (a.y - a.visualY) * eLerp;
+            this.updateEntityAnim(a, dt);
         });
 
         // Endless Mode: once a wave's dying enemies finish animating, breathe, then spawn the next
@@ -220,18 +251,19 @@ export class DungeonEngine {
             }
         }
 
+        const sparkleChance = 1 - Math.pow(1 - 0.025, step60);
         this.itemsOnGround.forEach(it => {
             if (it.popVz !== undefined && (it.popZ > 0 || it.popVz !== 0)) {
-                it.popVz -= 0.35; it.popZ += it.popVz;
+                it.popVz -= 0.35 * step60; it.popZ += it.popVz * step60;
                 if (it.popZ <= 0) { it.popZ = 0; it.popVz = 0; }
             }
-            if (!it.isGold && (it.rarity === 'epic' || it.rarity === 'legendary') && Math.random() < 0.025) {
+            if (!it.isGold && (it.rarity === 'epic' || it.rarity === 'legendary') && Math.random() < sparkleChance) {
                 this.particles.push({ x: (it.x + 0.5) * this.tileSize + (Math.random() - 0.5) * 10, y: (it.y + 0.5) * this.tileSize - (it.popZ || 0), vx: 0, vy: -0.3, life: 1, decay: 0.05, color: it.rarity === 'legendary' ? '#facc15' : '#c084fc', size: 2, type: 'sparkle' });
             }
         });
 
         this.ambientMotes.forEach(m => {
-            m.x += m.vx; m.y += m.vy;
+            m.x += m.vx * step60; m.y += m.vy * step60;
             const mw = this.mapWidth * this.tileSize, mh = this.mapHeight * this.tileSize;
             if (m.x < 0) m.x = mw; if (m.x > mw) m.x = 0;
             if (m.y < 0) m.y = mh; if (m.y > mh) m.y = 0;
@@ -239,7 +271,7 @@ export class DungeonEngine {
 
         if (this.transition) {
             const t = this.transition;
-            t.progress += 0.06;
+            t.progress += 0.06 * step60;
             if (t.phase === 'out' && t.progress >= 1) {
                 t.progress = 1;
                 if (t.onMidpoint) { const cb = t.onMidpoint; t.onMidpoint = null; cb(); }
@@ -256,9 +288,59 @@ export class DungeonEngine {
             else if (a.phase === 'shatter' && a.timer > 500) { this.levelUpAnim = null; }
         }
 
-        this.updateParticles();
-        this.render();
+        // Player death: white flash -> dissolve into rising pixels -> death screen
+        const pd = this.playerDeathAnim;
+        if (pd && !pd.done) {
+            pd.timer += dt;
+            if (!pd.dissolved && pd.timer > 220) { pd.dissolved = true; this.spawnPlayerDissolve(); }
+            if (pd.timer > 1900) { pd.done = true; this.ui.openModal('death', pd.payload); }
+        }
+
+        this.updateParticles(dt);
+        this.render(dt);
         next();
+    }
+
+    // --- Boss bomb death ------------------------------------------------------
+    lightBossFuse(e) {
+        sfx.playFuse(BOSS_DEATH_MS * (1 - BOSS_DETONATE_AT) / 1000);
+        this.logMessage(`${e.name} begins to rupture!`, 'log-combat-enemy');
+    }
+
+    // f: 0 -> 1 across the fuse. Sparks spit off faster and the rumble builds.
+    tickBossFuse(e, f) {
+        const ts = this.tileSize;
+        const cx = (e.visualX + 0.5) * ts, cy = (e.visualY + 0.5) * ts;
+        if (Math.random() < 0.25 + f * 0.6) {
+            const a = Math.random() * Math.PI * 2, spd = 1.5 + Math.random() * 2.5 * (0.5 + f);
+            this.particles.push({ x: cx + Math.cos(a) * 10, y: cy + Math.sin(a) * 10, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+                z: 8, vz: 1 + Math.random() * 2, gravity: 0.25, bounce: 0.4, friction: 0.93, collide: true, restitution: 0.5,
+                life: 0.7, decay: 0.05, color: Math.random() < 0.5 ? '#fde047' : '#fb923c', size: Math.random() * 2 + 1, type: 'dust' });
+        }
+        if (Math.random() < 0.15) this.triggerCameraShake(2 + f * 6, 80);
+    }
+
+    // Detonation: fireball, double shockwave, wall-bouncing debris, embers, smoke, scorch,
+    // a screen flash, and a radial impulse that shoves nearby particles and the player.
+    detonateBoss(e) {
+        this.spawnBossExplosion(e);
+        sfx.playExplosion();
+        this.hitStopTimer = 110;
+        this.triggerCameraShake(26, 550);
+        const d = Math.hypot(this.player.x - e.x, this.player.y - e.y);
+        if (d <= 4 && this.player.hp > 0) {
+            this.triggerKnockback(this.player, e.x, e.y);
+            this.player.knockX *= 2.2; this.player.knockY *= 2.2;
+        }
+    }
+
+    // Enemy death pop: debris burst, splash/pop sound by body type, and a kick of shake
+    popEnemy(e) {
+        const big = !!(e.isBoss || e.isChampion);
+        const visible = this.fog[e.y] && this.fog[e.y][e.x] === 2;
+        if (visible) this.spawnEnemyDeathFx(e);
+        if (this.deathStyleFor(e) === 'splash') sfx.playSplash(big); else sfx.playPop(big);
+        this.triggerCameraShake(big ? 14 : 6, big ? 300 : 150);
     }
 
     // --- UI bridge -----------------------------------------------------------

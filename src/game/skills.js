@@ -45,9 +45,10 @@ export const skillMethods = {
                     this.fxCastCircle(this.player.x, this.player.y, '#f97316', 620);
                     this.pulseSkillIcon('ability-1');
                     this.particles.push({ x: this.player.visualX * this.tileSize, y: this.player.visualY * this.tileSize, tx: target.x * this.tileSize, ty: target.y * this.tileSize, life: 1, decay: 0.1, type: 'projectile', color: '#f97316', trailTimer: 0, cb: () => {
+                        if (!this.player || !target || target.hp <= 0 || target.dying) return;
                         const fireballDmg = this.applyDamageToEnemy(target, this.player.baseAtk * 2);
                         target.hp -= fireballDmg;
-                        this.applyStatus(target, 'burn', 3);
+                        this.applyStatus(target, 'burn', 3, { source: 'Fireball' });
                         this.triggerHitFlash(target); this.triggerKnockback(target, this.player.x, this.player.y); this.resetGhostDelay(target);
                         this.spawnBloodParticles(target.x, target.y, '#f97316');
                         this.spawnSparks(target.x, target.y);
@@ -65,9 +66,14 @@ export const skillMethods = {
             let options = [];
             for (let y = this.player.y - 3; y <= this.player.y + 3; y++) {
                 for (let x = this.player.x - 3; x <= this.player.x + 3; x++) {
-                    if (this.map[y] && this.map[y][x] === 1 && !this.enemies.some(e => e.x === x && e.y === y)) options.push({x, y});
+                    if (x === this.player.x && y === this.player.y) continue;
+                    if (!this.isFreeSpawnTile(x, y) || !this.fog[y] || this.fog[y][x] !== 2) continue;
+                    if (this.chests.some(c => !c.opened && c.x === x && c.y === y) || this.shrines.some(s => s.x === x && s.y === y) ||
+                        this.captives.some(c => !c.rescued && c.x === x && c.y === y)) continue;
+                    if (this.hasClearLine(this.player.x, this.player.y, x, y)) options.push({x, y});
                 }
             }
+            if (options.length === 0) this.logMessage('No shadow to step into.', 'log-system');
             if (options.length > 0) {
                 const choice = options[Math.floor(Math.random() * options.length)];
                 const fromX = this.player.x, fromY = this.player.y;
@@ -79,6 +85,7 @@ export const skillMethods = {
                 this.pulseSkillIcon('ability-1');
                 this.player.skillCooldown = this.player.maxSkillCooldown;
                 this.logMessage(`Shadowstep!`, 'log-combat-player');
+                this.pickupAllAt(choice.x, choice.y);
                 this.postTurnSystems();
             }
         } else if (this.player.classType === 'paladin') {
@@ -117,13 +124,13 @@ export const skillMethods = {
                 for (let tries = 0; tries < 12; tries++) {
                     const dx = Math.floor(Math.random() * 3) - 1, dy = Math.floor(Math.random() * 3) - 1;
                     const sx = this.player.x + dx, sy = this.player.y + dy;
-                    if (this.map[sy] && this.map[sy][sx] === 1 && !this.enemies.some(e => e.x === sx && e.y === sy)) { spot = { x: sx, y: sy }; break; }
+                    if (this.isFreeSpawnTile(sx, sy)) { spot = { x: sx, y: sy }; break; }
                 }
                 if (spot) {
                     this.player.mp -= 25;
                     this.player.skillCooldown = this.player.maxSkillCooldown;
-                    this.allies = this.allies.filter(a => a.type !== 'summon');
-                    this.allies.push({ x: spot.x, y: spot.y, visualX: spot.x, visualY: spot.y, icon: '💀', color: '#a78bfa', name: 'Raised Skeleton', type: 'summon', turnsLeft: 60, atk: 6 + this.player.lvl, hitFlash: 0, knockX: 0, knockY: 0 });
+                    this.allies = this.allies.filter(a => !(a.type === 'summon' && a.raisedSingle));
+                    this.allies.push({ x: spot.x, y: spot.y, visualX: spot.x, visualY: spot.y, icon: '💀', color: '#a78bfa', name: 'Raised Skeleton', type: 'summon', raisedSingle: true, turnsLeft: 60, atk: 6 + this.player.lvl, hitFlash: 0, knockX: 0, knockY: 0 });
                     sfx.playMagic();
                     this.spawnLevelUpParticles();
                     this.fxCastCircle(this.player.x, this.player.y, '#a78bfa', 700);
@@ -140,16 +147,17 @@ export const skillMethods = {
             this.enemies.forEach(e => {
                 if (e.dying) return;
                 const dist = Math.hypot(e.x - this.player.x, e.y - this.player.y);
-                if (dist < range && this.fog[e.y][e.x] === 2 && dist < minDist) { target = e; minDist = dist; }
+                if (dist < range && this.fog[e.y][e.x] === 2 && dist < minDist &&
+                    this.hasClearLine(this.player.x, this.player.y, e.x, e.y)) { target = e; minDist = dist; }
             });
+            if (!target) this.logMessage('No clear shot.', 'log-system');
             if (target) {
                 this.player.skillCooldown = this.player.maxSkillCooldown;
                 sfx.playHit();
-                const dx = Math.sign(target.x - this.player.x), dy = Math.sign(target.y - this.player.y);
                 let tx = this.player.x, ty = this.player.y, hitAny = false;
-                for (let step = 0; step < range; step++) {
-                    tx += dx; ty += dy;
-                    if (tx < 0 || tx >= this.mapWidth || ty < 0 || ty >= this.mapHeight || this.map[ty][tx] === 0 || this.map[ty][tx] === 9 || this.map[ty][tx] === 10) break;
+                for (const cell of this.traceLine(this.player.x, this.player.y, target.x, target.y, Math.ceil(range))) {
+                    if (cell.x < 0 || cell.x >= this.mapWidth || cell.y < 0 || cell.y >= this.mapHeight || this.blocksLine(cell.x, cell.y)) break;
+                    tx = cell.x; ty = cell.y;
                     const hitEnemy = this.enemies.find(e => !e.dying && e.x === tx && e.y === ty);
                     if (hitEnemy) {
                         const dmg = this.applyDamageToEnemy(hitEnemy, this.getPlayerAttack() + 6);
@@ -219,7 +227,7 @@ export const skillMethods = {
                 if (enemy) {
                     const dmg = this.applyDamageToEnemy(enemy, this.getPlayerAttack() + 5);
                     enemy.hp -= dmg;
-                    this.applyStatus(enemy, 'poison', 5);
+                    this.applyStatus(enemy, 'poison', 5, { source: 'Poison Blade' });
                     this.triggerHitFlash(enemy); this.triggerKnockback(enemy, this.player.x, this.player.y); this.resetGhostDelay(enemy);
                     this.spawnDamageNumber(enemy.x, enemy.y, `-${dmg}`, '#84cc16');
                     this.fxSlash(this.player.x, this.player.y, enemy.x, enemy.y, '#84cc16');
@@ -267,6 +275,8 @@ export const skillMethods = {
                     this.fxCastCircle(this.player.x, this.player.y, '#7c3aed', 620);
                     this.pulseSkillIcon('ability-2');
                     this.particles.push({ x: this.player.visualX * this.tileSize, y: this.player.visualY * this.tileSize, tx: target.x * this.tileSize, ty: target.y * this.tileSize, life: 1, decay: 0.1, type: 'projectile', color: '#7c3aed', trailTimer: 0, cb: () => {
+                        if (!this.player || this.player.hp <= 0 || this.gameOverHandled) return;
+                        if (!target || target.hp <= 0 || target.dying) return;
                         const dmg = this.applyDamageToEnemy(target, this.getPlayerAttack() + 10);
                         target.hp -= dmg;
                         const heal = Math.floor(dmg * 0.4);
@@ -346,7 +356,7 @@ export const skillMethods = {
                     if (e.dying || Math.hypot(e.x - cx, e.y - cy) > 2) return;
                     const dmg = this.applyDamageToEnemy(e, Math.floor(this.getPlayerAttack() * 2.5));
                     e.hp -= dmg;
-                    this.applyStatus(e, 'burn', 4);
+                    this.applyStatus(e, 'burn', 4, { source: 'Meteor Storm' });
                     this.triggerHitFlash(e); this.resetGhostDelay(e);
                     this.spawnDamageNumber(e.x, e.y, `-${dmg}`, '#f97316');
                     hitCount++;
@@ -428,7 +438,7 @@ export const skillMethods = {
             for (let tries = 0; tries < 30 && count < 3; tries++) {
                 const dx = Math.floor(Math.random() * 5) - 2, dy = Math.floor(Math.random() * 5) - 2;
                 const sx = this.player.x + dx, sy = this.player.y + dy;
-                if (this.map[sy] && this.map[sy][sx] === 1 && !this.enemies.some(e => e.x === sx && e.y === sy) && !this.allies.some(a => a.x === sx && a.y === sy)) {
+                if (this.isFreeSpawnTile(sx, sy)) {
                     this.allies.push({ x: sx, y: sy, visualX: sx, visualY: sy, icon: '💀', color: '#a78bfa', name: 'Raised Skeleton', type: 'summon', turnsLeft: 60, atk: 6 + this.player.lvl, hitFlash: 0, knockX: 0, knockY: 0 });
                     setTimeout(() => { this.fxNova(sx, sy, '#a78bfa', 1.2, 520); this.fxUplift(sx, sy, '#a78bfa', 8, 820); }, count * 110);
                     count++;

@@ -301,6 +301,14 @@ export const generationMethods = {
                 for (let ry = y; ry < y + h && ry < this.mapHeight - 1; ry++) this.map[ry][rx] = 1;
             }
             const room = { x, y, w, h, cx: Math.floor(x + w / 2), cy: Math.floor(y + h / 2) };
+            // Punch a doorway through the 2-tile wall back to the previous room, on the
+            // shared centre line, so the chain of rooms is actually walkable to the stairs.
+            if (rooms.length > 0) {
+                for (let d = 1; d <= 2; d++) {
+                    if (horizontal) this.map[room.cy][x - d] = 1;
+                    else this.map[y - d][room.cx] = 1;
+                }
+            }
             rooms.push(room);
             cursor += (horizontal ? w : h) + 2;
         }
@@ -771,7 +779,7 @@ export const generationMethods = {
                 const r = 4 + Math.random() * (radius - 6);
                 const ex = Math.round(cx + Math.cos(angle) * r);
                 const ey = Math.round(cy + Math.sin(angle) * r);
-                if (this.map[ey] && this.map[ey][ex] === 1 && !this.enemies.some(e => e.x === ex && e.y === ey)) {
+                if (this.isFreeSpawnTile(ex, ey)) {
                     this.spawnEnemy(ex, ey);
                     const spawned = this.enemies[this.enemies.length - 1];
                     if (spawned) spawned.aware = true; // engage immediately in the arena
@@ -781,6 +789,10 @@ export const generationMethods = {
         }
         this.level = savedLevel;
 
+        if (this.endlessWave === 1) {
+            this.showLoreToast('Endless Arena — no exit, survive the waves!');
+            this.logMessage('No exit — survive as many waves as you can!', 'log-system');
+        }
         this.logMessage(`Wave ${this.endlessWave} begins! (${waveEnemyCount} enemies)`, 'log-combat-enemy');
         this.triggerCameraShake(6, 200);
         this.depthLabel = `ENDLESS · WAVE ${this.endlessWave} - ${(BIOME_INFO[this.textures.currentBiome] || { name: '' }).name.toUpperCase()}`;

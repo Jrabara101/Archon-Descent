@@ -98,6 +98,12 @@
 .pad__wait { grid-column: 2; grid-row: 2; border-radius: 50%; color: var(--muted); }
 .pad__right { grid-column: 3; grid-row: 2; }
 .pad__down { grid-column: 2; grid-row: 3; }
+/* Diagonal corners: same hit area, visually quieter than the cardinal arrows */
+.pad__diag { background: rgba(19, 26, 44, 0.5); color: var(--muted); }
+.pad__ul { grid-column: 1; grid-row: 1; }
+.pad__ur { grid-column: 3; grid-row: 1; }
+.pad__dl { grid-column: 1; grid-row: 3; }
+.pad__dr { grid-column: 3; grid-row: 3; }
 .hud--touch .logfeed { display: none; }
 .hud--touch .belt { left: auto; right: calc(var(--space-4) + var(--safe-right)); transform: none; flex-wrap: wrap; justify-content: flex-end; width: min(15rem, 46vw); }
 .hud--touch .belt__gap { display: none; }

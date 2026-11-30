@@ -2,13 +2,13 @@
 // --- ARCHON'S DESCENT - GAME DATA & CONFIGURATION ---
 // ============================================================================
 
-export const GAME_VERSION = '2.0.0';
+export const GAME_VERSION = '2.1.0';
 export const CHANGELOG_ENTRIES = [
-    'A rebuilt interface: new title screen, illustrated class select, and a single Codex for the bestiary, lore, achievements and run history.',
-    'Settings, mutators, save export/import, the Archon Hub, gamepad support and build-card sharing work again.',
-    'Relics, class talents, weapon traits and the Volatile, Warded and Frenzied affixes now do what their descriptions say.',
-    'Touch controls for phones: a movement pad, ability buttons and tap-to-path.',
-    'A fourth biome, the Drowned Depths (B11–B15), with currents, four new creatures and a new guardian. Every biome now ends in its own guardian fight.'
+    'Enemies now move in eight directions and find their way around corners instead of getting stuck on them.',
+    'Smoother animations at any frame rate, and holding a movement key no longer runs you past where you meant to stop.',
+    'Stepping onto loot picks up every item on the tile at once.',
+    'Fixed several soft-locks and lost-progress bugs, plus problems with movement, saving, level-ups and skills.',
+    'Fixes for Boss Rush, Endless waves, Drain Life, talent offers, kill credit from status effects, and swapping places with allies.'
 ];
 
 export const RARITY_COLORS = { common: '#94a3b8', rare: '#3b82f6', epic: '#a855f7', legendary: '#eab308' };

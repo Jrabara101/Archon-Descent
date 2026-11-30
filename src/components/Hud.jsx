@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pause, Backpack, X, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Hourglass, Target } from 'lucide-react';
+import { Pause, Backpack, X, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, ArrowUpLeft, ArrowUpRight, ArrowDownLeft, ArrowDownRight, Hourglass, Target } from 'lucide-react';
 import { useStore } from '../bridge/store.js';
 import { getEngine, useMeta } from '../bridge/engine.js';
 import { Meter, ItemGlyph, itemStatLine, formatTime } from './ui.jsx';
@@ -148,16 +148,20 @@ function TouchPad() {
         timer.current = setInterval(step, 190);
         if (navigator.vibrate) navigator.vibrate(8);
     };
-    const btn = (dx, dy, label, Icon, cls) => (
+    const btn = (dx, dy, label, Icon, cls, size = 26) => (
         <button className={`pad__btn ${cls}`} aria-label={label}
             onPointerDown={press(dx, dy)} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop}
             onContextMenu={e => e.preventDefault()}>
-            <Icon size={26} aria-hidden="true" />
+            <Icon size={size} aria-hidden="true" />
         </button>
     );
     return (
         <div className="pad" aria-label="Movement">
+            {btn(-1, -1, 'Move up-left', ArrowUpLeft, 'pad__diag pad__ul', 18)}
             {btn(0, -1, 'Move up', ChevronUp, 'pad__up')}
+            {btn(1, -1, 'Move up-right', ArrowUpRight, 'pad__diag pad__ur', 18)}
+            {btn(-1, 1, 'Move down-left', ArrowDownLeft, 'pad__diag pad__dl', 18)}
+            {btn(1, 1, 'Move down-right', ArrowDownRight, 'pad__diag pad__dr', 18)}
             {btn(-1, 0, 'Move left', ChevronLeft, 'pad__left')}
             <button className="pad__btn pad__wait" aria-label="Wait a turn" onClick={() => { const e = getEngine(); if (e) e.waitTurn(); }}>
                 <Hourglass size={18} aria-hidden="true" />
