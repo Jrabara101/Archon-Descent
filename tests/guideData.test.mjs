@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { ALL_CLASSES, CLASS_INFO } from '../src/game/data.js';
+import {
+    detectDefaultGuidePlatform,
+    GUIDE_TABS,
+    GUIDE_CONTROLS,
+    CLASS_SKILL_GUIDES,
+    GUIDE_POTIONS,
+    GUIDE_ENEMIES,
+    GUIDE_INVENTORY,
+    GUIDE_WIN,
+} from '../src/game/guideData.js';
+
+test('detectDefaultGuidePlatform prioritizes native Android and touch settings', () => {
+    assert.equal(detectDefaultGuidePlatform({ isNative: true, touchControls: 'off', coarsePointer: false }), 'android');
+    assert.equal(detectDefaultGuidePlatform({ isNative: false, touchControls: 'on', coarsePointer: false }), 'android');
+    assert.equal(detectDefaultGuidePlatform({ isNative: false, touchControls: 'auto', coarsePointer: true }), 'android');
+    assert.equal(detectDefaultGuidePlatform({ isNative: false, touchControls: 'off', coarsePointer: true }), 'pc');
+    assert.equal(detectDefaultGuidePlatform({ isNative: false, touchControls: 'auto', coarsePointer: false }), 'pc');
+    assert.equal(detectDefaultGuidePlatform(), 'pc');
+});
+
+test('GUIDE_TABS exposes the 4 required sections in order', () => {
+    assert.deepEqual(GUIDE_TABS.map(t => t.id), ['controls', 'enemies', 'inventory', 'win']);
+});
+
+test('CLASS_SKILL_GUIDES covers all 6 classes and matches CLASS_INFO ability names and hotkeys', () => {
+    for (const cls of ALL_CLASSES) {
+        const skills = CLASS_SKILL_GUIDES[cls];
+        assert.ok(Array.isArray(skills) && skills.length === 3, `${cls} should have 3 skills`);
+        assert.deepEqual(skills.map(s => s.slotIndex), [0, 1, 2]);
+        assert.deepEqual(skills.map(s => s.hotkey), ['1', '4', '5']);
+        assert.deepEqual(skills.map(s => s.name), CLASS_INFO[cls].abilities);
+        assert.equal(skills[2].unlockLevel, 10);
+        skills.forEach(s => {
+            assert.equal(typeof s.mpCost, 'number');
+            assert.ok(s.cooldown > 0);
+            assert.ok(s.desc.length > 10);
+        });
+    }
+});
+
+test('controls, potions, enemies, inventory, and win sections are populated', () => {
+    assert.ok(GUIDE_CONTROLS.pc.length >= 6);
+    assert.ok(GUIDE_CONTROLS.android.length >= 5);
+    assert.ok(GUIDE_CONTROLS.gamepad.length >= 4);
+    assert.equal(GUIDE_POTIONS.length, 2);
+    assert.ok(GUIDE_ENEMIES.length >= 3);
+    assert.ok(GUIDE_INVENTORY.length >= 3);
+    assert.equal(GUIDE_WIN.biomes.length, 4);
+    assert.ok(GUIDE_WIN.loops.length >= 2);
+});
