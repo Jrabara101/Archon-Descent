@@ -155,7 +155,9 @@ async function runDesktopUIChecks() {
 
         const dialog = page.locator('.guide-modal');
         await dialog.waitFor({ state: 'visible', timeout: 5000 });
+        await page.waitForTimeout(250);
 
+        const toastsWhileOpen = await page.locator('.toast').count();
         const pcPressed = await dialog.getByRole('button', { name: /PC \/ Web/i }).getAttribute('aria-pressed');
         const hasFireball = await dialog.getByText('Fireball').isVisible();
         const checkbox = dialog.getByRole('checkbox', { name: /Never show this again/i });
@@ -163,9 +165,9 @@ async function runDesktopUIChecks() {
         const beginBtn = dialog.getByRole('button', { name: /Begin descent/i });
         const beginVisible = await beginBtn.isVisible();
         record(
-            'ui-desktop: pre-run modal opens, defaults PC/Web, spotlights Mage skills, checkbox unchecked',
-            pcPressed === 'true' && hasFireball && unchecked && beginVisible,
-            { pcPressed, hasFireball, unchecked, beginVisible },
+            'ui-desktop: pre-run modal opens without overlapping story toast, defaults PC/Web, spotlights Mage skills',
+            toastsWhileOpen === 0 && pcPressed === 'true' && hasFireball && unchecked && beginVisible,
+            { toastsWhileOpen, pcPressed, hasFireball, unchecked, beginVisible },
         );
 
         // 2. Switch PC <-> Android, switch class pills, inspect all 4 tabs
@@ -192,6 +194,7 @@ async function runDesktopUIChecks() {
         await page.keyboard.press('Escape');
         await page.waitForTimeout(200);
         const closedAfterEsc = !(await dialog.isVisible().catch(() => false));
+        const storyToastAfterClose = await page.locator('.toast').count();
         const savedAfterEsc = await page.evaluate(() => JSON.parse(localStorage.getItem('archonDescent_settings') || '{}').showHowToPlay);
 
         await page.reload();
@@ -202,9 +205,9 @@ async function runDesktopUIChecks() {
         await page.waitForTimeout(300);
         const skippedOnNewRun = !(await dialog.isVisible().catch(() => false));
         record(
-            'ui-desktop: checkbox + Escape persists showHowToPlay=false and skips guide on next run',
-            closedAfterEsc && savedAfterEsc === false && skippedOnNewRun,
-            { closedAfterEsc, savedAfterEsc, skippedOnNewRun },
+            'ui-desktop: checkbox + Escape persists showHowToPlay=false, fires deferred story toast, and skips next run',
+            closedAfterEsc && storyToastAfterClose >= 1 && savedAfterEsc === false && skippedOnNewRun,
+            { closedAfterEsc, storyToastAfterClose, savedAfterEsc, skippedOnNewRun },
         );
 
         // 4. Review Focus #2: Pause -> How to play -> Escape returns to Pause (still paused)
@@ -280,10 +283,15 @@ async function runMobileViewportChecks(label, viewport) {
             const checkLabel = modal?.querySelector('.guide__check');
             const primaryBtn = modal?.querySelector('.modal__actions .btn--primary');
             const tab = modal?.querySelector('.tab');
+            const tabs = [...(modal?.querySelectorAll('.guide__tabs .tab') || [])];
             const mRect = modal?.getBoundingClientRect();
             const cRect = checkLabel?.getBoundingClientRect();
             const bRect = primaryBtn?.getBoundingClientRect();
             const tRect = tab?.getBoundingClientRect();
+            const allTabsVisible = tabs.length === 4 && mRect && tabs.every(el => {
+                const r = el.getBoundingClientRect();
+                return r.left >= mRect.left - 1 && r.right <= mRect.right + 1;
+            });
             return {
                 vw: window.innerWidth,
                 vh: window.innerHeight,
@@ -292,13 +300,14 @@ async function runMobileViewportChecks(label, viewport) {
                 checkVisible: cRect ? cRect.bottom <= window.innerHeight + 1 && cRect.height >= 44 : false,
                 btnVisible: bRect ? bRect.bottom <= window.innerHeight + 1 && bRect.height >= 44 : false,
                 tabTouchTarget: tRect ? tRect.height >= 44 : false,
+                allTabsVisible,
                 heights: { check: cRect?.height, btn: bRect?.height, tab: tRect?.height },
                 bodyHasScrollContainer: body ? getComputedStyle(body).overflowY === 'auto' : false,
             };
         });
         record(
-            `ui-${label}: auto-selects Android/Touch, fits viewport with pinned footer & touch targets`,
-            androidPressed === 'true' && layout.noHorizOverflow && layout.modalFitsH && layout.checkVisible && layout.btnVisible && layout.tabTouchTarget && layout.bodyHasScrollContainer,
+            `ui-${label}: auto-selects Android/Touch, all 4 tabs visible, pinned footer & touch targets`,
+            androidPressed === 'true' && layout.noHorizOverflow && layout.modalFitsH && layout.checkVisible && layout.btnVisible && layout.tabTouchTarget && layout.allTabsVisible && layout.bodyHasScrollContainer,
             { androidPressed, layout },
         );
     } catch (e) {

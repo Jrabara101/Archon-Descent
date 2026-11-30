@@ -327,6 +327,7 @@ export const metaMethods = {
 
     checkStoryBeat() {
         if (!this.settings.storyMode || this.dailyMode || this.bossRushMode || this.endlessMode || this.trialMode) return;
+        if (this.ui && this.ui.hasModal('howToPlay')) return;
         const beat = STORY_BEATS.find(b => b.depth === this.level);
         if (!beat) return;
         if (!this.meta.stats) this.meta.stats = {};

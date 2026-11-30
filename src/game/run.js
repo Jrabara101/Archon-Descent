@@ -105,13 +105,20 @@ export const runMethods = {
         this.ui.navigate('play');
         // Let the play screen lay out before sizing the canvas to it.
         requestAnimationFrame(() => this.resizeCanvas());
+        if (this.settings && this.settings.showHowToPlay !== false && this.player) {
+            this.ui.openModal('howToPlay', { preRun: true, classType: this.player.classType });
+        }
         this.generateLevel();
         sfx.playVictory();
         music.start();
         music.setTarget(0);
-        if (this.settings && this.settings.showHowToPlay !== false && this.player) {
-            this.ui.openModal('howToPlay', { preRun: true, classType: this.player.classType });
-        }
+    },
+
+    closeHowToPlay() {
+        const top = this.ui.topModal();
+        const wasPreRun = !!(top && top.type === 'howToPlay' && top.props && top.props.preRun);
+        this.ui.closeModal('howToPlay');
+        if (wasPreRun && this.player) this.checkStoryBeat();
     },
 
     startGame(playerClass, daily = false) {

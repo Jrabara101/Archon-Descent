@@ -253,7 +253,8 @@ function Epilogue() {
 }
 
 function HowToPlayHost({ preRun = false, classType = 'warrior' }) {
-    return <HowToPlayModal preRun={preRun} classType={classType} onClose={() => ui.closeModal('howToPlay')} />;
+    const engine = getEngine();
+    return <HowToPlayModal preRun={preRun} classType={classType} onClose={() => (engine ? engine.closeHowToPlay() : ui.closeModal('howToPlay'))} />;
 }
 
 const MODALS = {
