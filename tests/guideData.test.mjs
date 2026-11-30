@@ -51,3 +51,10 @@ test('controls, potions, enemies, inventory, and win sections are populated', ()
     assert.equal(GUIDE_WIN.biomes.length, 4);
     assert.ok(GUIDE_WIN.loops.length >= 2);
 });
+
+test('Android controls do not claim Android Back pauses or closes panels', () => {
+    const androidText = GUIDE_CONTROLS.android
+        .map(row => `${row.action} ${row.keys.join(' ')} ${row.note || ''}`)
+        .join(' ');
+    assert.doesNotMatch(androidText, /Android Back/i);
+});

@@ -99,21 +99,40 @@ async function runEngineChecks() {
         return { pass: blocked && samePos && timerZero, detail: { blocked, samePos, activeMs: g.runStats.activeMs } };
     });
 
-    await check('engine: Escape closes howToPlay and preserves pause stack beneath it', () => {
+    await check('engine: Escape closes howToPlay and preserves pause stack beneath it; P/togglePause is ignored while buried', () => {
         const g = window.game;
         const closedPreRun = g.handleEscape() && g.ui.topModal() === null;
         g.togglePause();
         const pausedBefore = g.paused && g.ui.topModal()?.type === 'pause';
         g.ui.openModal('howToPlay', { preRun: false, classType: g.player.classType });
         const topIsGuide = g.ui.topModal()?.type === 'howToPlay';
+        g.togglePause(); // P / Gamepad Start while howToPlay sits over pause must not strip pause underneath
+        const stillPausedWithGuide = g.paused && g.ui.hasModal('pause') && g.ui.topModal()?.type === 'howToPlay';
         const handledStacked = g.handleEscape();
         const backToPause = g.paused && g.ui.topModal()?.type === 'pause';
         g.togglePause();
         return {
-            pass: closedPreRun && pausedBefore && topIsGuide && handledStacked && backToPause,
-            detail: { closedPreRun, pausedBefore, topIsGuide, handledStacked, backToPause },
+            pass: closedPreRun && pausedBefore && topIsGuide && stillPausedWithGuide && handledStacked && backToPause,
+            detail: { closedPreRun, pausedBefore, topIsGuide, stillPausedWithGuide, handledStacked, backToPause },
         };
     });
+
+    // Endless Wave-1 toast must wait until pre-run howToPlay closes
+    await page.evaluate(() => {
+        const g = window.game;
+        g.updateSettings({ showHowToPlay: true });
+        g.startEndless('warrior');
+    });
+    await page.waitForTimeout(150);
+    const endlessToastsOpen = await page.locator('.toast').filter({ hasText: /Endless Arena/i }).count();
+    await page.evaluate(() => window.game.closeHowToPlay());
+    await page.waitForTimeout(150);
+    const endlessToastsAfter = await page.locator('.toast').filter({ hasText: /Endless Arena/i }).count();
+    record(
+        'engine: Endless Wave-1 toast is deferred until pre-run howToPlay closes',
+        endlessToastsOpen === 0 && endlessToastsAfter >= 1,
+        { endlessToastsOpen, endlessToastsAfter },
+    );
 
     await check('engine: showHowToPlay=false skips auto-open on startGame', () => {
         const g = window.game;
@@ -170,9 +189,34 @@ async function runDesktopUIChecks() {
             { toastsWhileOpen, pcPressed, hasFireball, unchecked, beginVisible },
         );
 
-        // 2. Switch PC <-> Android, switch class pills, inspect all 4 tabs
+        // 2. Switch PC <-> Android, switch class pills, verify Paladin/Necromancer SVG styles, inspect all 4 tabs
         await dialog.getByRole('button', { name: /Android \/ Touch/i }).click();
         const hasDpad = await dialog.getByText(/8-Way Pad/i).isVisible();
+        await dialog.getByRole('button', { name: 'Paladin' }).click();
+        const paladinSvg = await page.evaluate(() => {
+            const halo = document.querySelector('.guide-modal .fx-halo');
+            if (!halo) return null;
+            const cs = getComputedStyle(halo);
+            return { fill: cs.fill, stroke: cs.stroke };
+        });
+        await dialog.getByRole('button', { name: 'Necromancer' }).click();
+        const necroSvg = await page.evaluate(() => {
+            const eye = document.querySelector('.guide-modal .fx-eye');
+            const siphon = document.querySelector('.guide-modal .fx-siphon');
+            if (!eye || !siphon) return null;
+            const ecs = getComputedStyle(eye);
+            const scs = getComputedStyle(siphon);
+            return { eyeFill: ecs.fill, siphonFill: scs.fill, siphonStroke: scs.stroke };
+        });
+        const svgStylesOk =
+            paladinSvg && paladinSvg.fill === 'none' && paladinSvg.stroke !== 'none' &&
+            necroSvg && necroSvg.eyeFill === 'rgb(248, 113, 113)' && necroSvg.siphonFill === 'none' && necroSvg.siphonStroke === 'rgb(255, 255, 255)';
+        record(
+            'ui-desktop: Paladin halo and Necromancer eye/siphon SVG icons paint properly outside HUD belt',
+            svgStylesOk,
+            { paladinSvg, necroSvg },
+        );
+
         await dialog.getByRole('button', { name: 'Ranger' }).click();
         const hasPiercing = await dialog.getByText('Piercing Shot').isVisible();
         const hasRain = await dialog.getByText('Rain of Arrows').isVisible();
@@ -284,10 +328,14 @@ async function runMobileViewportChecks(label, viewport) {
             const primaryBtn = modal?.querySelector('.modal__actions .btn--primary');
             const tab = modal?.querySelector('.tab');
             const tabs = [...(modal?.querySelectorAll('.guide__tabs .tab') || [])];
+            const platBtn = modal?.querySelector('.guide__plat-btn');
+            const clsBtn = modal?.querySelector('.guide__cls-btn');
             const mRect = modal?.getBoundingClientRect();
             const cRect = checkLabel?.getBoundingClientRect();
             const bRect = primaryBtn?.getBoundingClientRect();
             const tRect = tab?.getBoundingClientRect();
+            const pRect = platBtn?.getBoundingClientRect();
+            const clRect = clsBtn?.getBoundingClientRect();
             const allTabsVisible = tabs.length === 4 && mRect && tabs.every(el => {
                 const r = el.getBoundingClientRect();
                 return r.left >= mRect.left - 1 && r.right <= mRect.right + 1;
@@ -300,14 +348,16 @@ async function runMobileViewportChecks(label, viewport) {
                 checkVisible: cRect ? cRect.bottom <= window.innerHeight + 1 && cRect.height >= 44 : false,
                 btnVisible: bRect ? bRect.bottom <= window.innerHeight + 1 && bRect.height >= 44 : false,
                 tabTouchTarget: tRect ? tRect.height >= 44 : false,
+                platTouchTarget: pRect ? pRect.height >= 44 : false,
+                clsTouchTarget: clRect ? clRect.height >= 44 : false,
                 allTabsVisible,
-                heights: { check: cRect?.height, btn: bRect?.height, tab: tRect?.height },
+                heights: { check: cRect?.height, btn: bRect?.height, tab: tRect?.height, plat: pRect?.height, cls: clRect?.height },
                 bodyHasScrollContainer: body ? getComputedStyle(body).overflowY === 'auto' : false,
             };
         });
         record(
-            `ui-${label}: auto-selects Android/Touch, all 4 tabs visible, pinned footer & touch targets`,
-            androidPressed === 'true' && layout.noHorizOverflow && layout.modalFitsH && layout.checkVisible && layout.btnVisible && layout.tabTouchTarget && layout.allTabsVisible && layout.bodyHasScrollContainer,
+            `ui-${label}: auto-selects Android/Touch, all 4 tabs visible, pinned footer & >=44px touch targets`,
+            androidPressed === 'true' && layout.noHorizOverflow && layout.modalFitsH && layout.checkVisible && layout.btnVisible && layout.tabTouchTarget && layout.platTouchTarget && layout.clsTouchTarget && layout.allTabsVisible && layout.bodyHasScrollContainer,
             { androidPressed, layout },
         );
     } catch (e) {
@@ -321,6 +371,7 @@ await runEngineChecks();
 await runDesktopUIChecks();
 await runMobileViewportChecks('android-portrait', { width: 390, height: 844 });
 await runMobileViewportChecks('android-landscape', { width: 667, height: 375 });
+await runMobileViewportChecks('android-wide-landscape', { width: 844, height: 390 });
 await browser.close();
 
 let failed = 0;

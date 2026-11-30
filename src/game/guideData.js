@@ -36,7 +36,7 @@ export const GUIDE_CONTROLS = {
         { action: 'Class skills', keys: ['Top Belt Row'], note: 'Bottom-right skill buttons (slots 1, 4, and Lv 10 Ultimate 5)' },
         { action: 'Health / Mana potion', keys: ['🍎 / 🧪'], note: 'Bottom-right potion buttons — free action, does not cost your turn' },
         { action: 'Inventory & gear', keys: ['Backpack'], note: 'Top-right Backpack button opens equipped gear, bag, relics & talents' },
-        { action: 'Pause & settings', keys: ['Pause'], note: 'Top-right Pause button (or Android Back) pauses or closes panels' },
+        { action: 'Pause & settings', keys: ['Pause'], note: 'Top-right Pause button pauses the run, opens settings, or returns to title' },
     ],
     gamepad: [
         { action: 'Move', keys: ['D-Pad / Left Stick'] },

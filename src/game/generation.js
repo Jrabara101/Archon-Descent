@@ -790,7 +790,9 @@ export const generationMethods = {
         this.level = savedLevel;
 
         if (this.endlessWave === 1) {
-            this.showLoreToast('Endless Arena — no exit, survive the waves!');
+            const endlessMsg = 'Endless Arena — no exit, survive the waves!';
+            if (this.ui && this.ui.hasModal('howToPlay')) this._deferredEndlessToast = endlessMsg;
+            else this.showLoreToast(endlessMsg);
             this.logMessage('No exit — survive as many waves as you can!', 'log-system');
         }
         this.logMessage(`Wave ${this.endlessWave} begins! (${waveEnemyCount} enemies)`, 'log-combat-enemy');

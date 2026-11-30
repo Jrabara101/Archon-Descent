@@ -23,6 +23,7 @@ export const runMethods = {
         this.gameOverHandled = false;
         this.playerDeathAnim = null; this.levelUpDeferred = false;
         this.paused = false;
+        this._deferredEndlessToast = null;
         // A stairs/chasm transition from the previous run must not fire into this one
         this.transition = null; this.chasmFalling = false;
         this.ui.clearLog();
@@ -118,7 +119,14 @@ export const runMethods = {
         const top = this.ui.topModal();
         const wasPreRun = !!(top && top.type === 'howToPlay' && top.props && top.props.preRun);
         this.ui.closeModal('howToPlay');
-        if (wasPreRun && this.player) this.checkStoryBeat();
+        if (wasPreRun && this.player) {
+            this.checkStoryBeat();
+            if (this._deferredEndlessToast) {
+                const msg = this._deferredEndlessToast;
+                this._deferredEndlessToast = null;
+                this.showLoreToast(msg);
+            }
+        }
     },
 
     startGame(playerClass, daily = false) {
@@ -388,8 +396,10 @@ export const runMethods = {
     togglePause() {
         if (!this.player || this.player.hp <= 0 || this.gameOverHandled) return;
         if (this.transition) return; // finish the stairs fade before the pause menu can quit the run
+        const top = this.ui.topModal();
         const open = this.ui.hasModal('pause');
         if (!open && this.ui.isBlocking()) return; // a draft, shop or other modal owns input
+        if (open && (!top || top.type !== 'pause')) return; // pause is buried under another modal (e.g. How to play)
         this.paused = !open;
         if (this.paused) {
             this.ui.openModal('pause', {
