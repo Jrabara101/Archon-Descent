@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Play, Swords, CalendarDays, Landmark, BookOpen, Settings as SettingsIcon, Sparkles, Hammer, Layers } from 'lucide-react';
+import { Play, Swords, CalendarDays, Landmark, BookOpen, Settings as SettingsIcon, Sparkles, Hammer, Layers, HelpCircle } from 'lucide-react';
 import { ui } from '../bridge/store.js';
 import { useMeta } from '../bridge/engine.js';
 import { CLASS_ART, Modal, depthCode, useAutoFocus } from '../components/ui.jsx';
+import HowToPlayModal from '../components/HowToPlayModal.jsx';
 import { CLASS_INFO, GAME_VERSION, CHANGELOG_ENTRIES } from '../game/data.js';
 
 const SEEN_KEY = 'archonDescent_lastSeenVersion';
@@ -22,12 +23,25 @@ export default function Title() {
     const { meta, engine } = useMeta();
     const ref = useRef(null);
     const [showNews, setShowNews] = useState(false);
+    const [showGuide, setShowGuide] = useState(false);
     const [seenVersion, setSeenVersion] = useState(() => { try { return localStorage.getItem(SEEN_KEY); } catch (e) { return GAME_VERSION; } });
     useAutoFocus(ref, [!!engine]);
 
     useEffect(() => {
         if (seenVersion !== GAME_VERSION && engine) setShowNews(true);
     }, [engine, seenVersion]);
+
+    useEffect(() => {
+        if (!showGuide) return;
+        const onKey = e => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                setShowGuide(false);
+            }
+        };
+        document.addEventListener('keydown', onKey);
+        return () => document.removeEventListener('keydown', onKey);
+    }, [showGuide]);
 
     if (!engine) return <main className="page title-page" />;
 
@@ -91,6 +105,9 @@ export default function Title() {
 
                 <footer className="title-page__foot">
                     <span>{totalRuns > 0 ? `${totalRuns} descents recorded · deepest ${depthCode(deepest)}` : 'No descents recorded yet'}</span>
+                    <button className="link-btn" onClick={() => setShowGuide(true)}>
+                        <HelpCircle size={14} aria-hidden="true" /> How to play
+                    </button>
                     <button className="link-btn" onClick={() => setShowNews(true)}>
                         <Sparkles size={14} aria-hidden="true" /> What's new in v{GAME_VERSION}{seenVersion !== GAME_VERSION && <span className="dot" aria-label="unread" />}
                     </button>
@@ -104,6 +121,10 @@ export default function Title() {
                 <Modal title={`What's new in v${GAME_VERSION}`} actions={<button className="btn btn--primary" data-autofocus onClick={closeNews}>Got it</button>}>
                     <ul className="news-list">{CHANGELOG_ENTRIES.map((c, i) => <li key={i}>{c}</li>)}</ul>
                 </Modal>
+            )}
+
+            {showGuide && (
+                <HowToPlayModal preRun={false} classType={featured} onClose={() => setShowGuide(false)} />
             )}
         </main>
     );

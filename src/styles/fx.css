@@ -39,6 +39,21 @@
     fill: #fff;
     opacity: 0.95;
 }
+.skill-svg .fx-halo {
+    fill: none;
+    stroke: var(--skill-accent, #38bdf8);
+    stroke-width: 1;
+}
+.skill-svg .fx-eye {
+    fill: #f87171;
+}
+.skill-svg .fx-siphon {
+    stroke: #fff;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-dasharray: 3 4;
+    fill: none;
+}
 
 .skill-art {
     transform-origin: 12px 12px;
@@ -140,14 +155,14 @@
 .belt-slot.skill-ready .skill-motion-drip .fx-drop { animation: fx-drop-fall 2s ease-in infinite; }
 @keyframes fx-drop-fall { 0% { opacity: 0; } 30% { opacity: 1; } 100% { opacity: 0; } }
 
-.belt-slot.skill-ready .skill-motion-holy .fx-halo { fill: none; stroke: var(--skill-accent); stroke-width: 1; animation: fx-halo-pulse 2.2s ease-out infinite; transform-origin: 12px 10px; transform-box: view-box; }
+.belt-slot.skill-ready .skill-motion-holy .fx-halo { animation: fx-halo-pulse 2.2s ease-out infinite; transform-origin: 12px 10px; transform-box: view-box; }
 @keyframes fx-halo-pulse { 0% { opacity: 0.7; transform: scale(0.55); } 100% { opacity: 0; transform: scale(1.15); } }
 
-.belt-slot.skill-ready .skill-motion-raise .fx-eye { fill: #f87171; animation: fx-eye-glow 1.5s ease-in-out infinite; }
+.belt-slot.skill-ready .skill-motion-raise .fx-eye { animation: fx-eye-glow 1.5s ease-in-out infinite; }
 .belt-slot.skill-ready .skill-motion-raise .fx-eye-2 { animation-delay: 0.2s; }
 @keyframes fx-eye-glow { 0%,100% { opacity: 0.45; } 50% { opacity: 1; } }
 
-.belt-slot.skill-ready .skill-motion-drain .fx-siphon { stroke: #fff; stroke-width: 1.6; stroke-linecap: round; stroke-dasharray: 3 4; fill: none; animation: fx-siphon-up 1.1s linear infinite; }
+.belt-slot.skill-ready .skill-motion-drain .fx-siphon { animation: fx-siphon-up 1.1s linear infinite; }
 @keyframes fx-siphon-up { to { stroke-dashoffset: -14; } }
 
 .belt-slot.skill-ready .skill-motion-shot .fx-shaft { stroke-dasharray: 24; animation: fx-shaft-draw 1.9s ease-in-out infinite; }

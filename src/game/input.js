@@ -88,10 +88,10 @@ export const inputMethods = {
         this._onBlur = () => { this._clearPendingChord(); };
 
         this._onKeyDown = e => {
-            // Let form fields and React-owned controls keep their keys
+            // Let form fields and React-owned controls keep their keys, except Escape closing modals
             const tag = e.target && e.target.tagName;
+            if (e.key === 'Escape' && tag !== 'SELECT') { if (this.handleEscape()) { e.preventDefault(); } return; }
             if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-            if (e.key === 'Escape') { if (this.handleEscape()) e.preventDefault(); return; }
             if (e.key === 'p' || e.key === 'P') { if (this.ui.getRoute && this.ui.getRoute() === 'play') this.togglePause(); return; }
             if (!this.canAct()) return;
             const mv = MOVES[e.code];
@@ -169,6 +169,7 @@ export const inputMethods = {
         const top = this.ui.topModal();
         if (top) {
             if (top.type === 'pause') { this.togglePause(); return true; }
+            if (top.type === 'howToPlay') { this.closeHowToPlay(); return true; }
             if (top.props && top.props.dismissible) { this.ui.closeModal(); return true; }
             if (top.type === 'shop' || top.type === 'anvil') { this.ui.closeModal(); return true; }
             if (top.type === 'forge') { this.declineForgeSwap(); return true; }
