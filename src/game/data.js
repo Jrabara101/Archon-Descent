@@ -2,13 +2,12 @@
 // --- ARCHON'S DESCENT - GAME DATA & CONFIGURATION ---
 // ============================================================================
 
-export const GAME_VERSION = '2.1.0';
+export const GAME_VERSION = '2.2.0';
 export const CHANGELOG_ENTRIES = [
-    'Enemies now move in eight directions and find their way around corners instead of getting stuck on them.',
-    'Smoother animations at any frame rate, and holding a movement key no longer runs you past where you meant to stop.',
-    'Stepping onto loot picks up every item on the tile at once.',
-    'Fixed several soft-locks and lost-progress bugs, plus problems with movement, saving, level-ups and skills.',
-    'Fixes for Boss Rush, Endless waves, Drain Life, talent offers, kill credit from status effects, and swapping places with allies.'
+    'New tabbed How to Play guide before your first run, covering PC and Android controls, every class skill, enemies, inventory, and how to win.',
+    'Check "Never show this again" to skip the pre-run guide, or re-open it anytime from the Title screen, Pause menu, or Settings.',
+    'Story Mode and Endless Mode intro toasts now wait until you dismiss the pre-run guide.',
+    'The Android APK now launches in Landscape orientation for a wider view of the dungeon and touch controls.'
 ];
 
 export const RARITY_COLORS = { common: '#94a3b8', rare: '#3b82f6', epic: '#a855f7', legendary: '#eab308' };
