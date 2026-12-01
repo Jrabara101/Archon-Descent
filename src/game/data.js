@@ -2,12 +2,12 @@
 // --- ARCHON'S DESCENT - GAME DATA & CONFIGURATION ---
 // ============================================================================
 
-export const GAME_VERSION = '2.2.0';
+export const GAME_VERSION = '2.2.1';
 export const CHANGELOG_ENTRIES = [
-    'New tabbed How to Play guide before your first run, covering PC and Android controls, every class skill, enemies, inventory, and how to win.',
-    'Check "Never show this again" to skip the pre-run guide, or re-open it anytime from the Title screen, Pause menu, or Settings.',
-    'Story Mode and Endless Mode intro toasts now wait until you dismiss the pre-run guide.',
-    'The Android APK now launches in Landscape orientation for a wider view of the dungeon and touch controls.'
+    'Responsive mobile landscape Welcome and Class Select layouts that fit cleanly across the full screen without clipping.',
+    'Compacted the landscape Dungeon HUD so the Vitals panel, D-pad, minimap, and skill belt never overlap.',
+    'Enabled Android immersive fullscreen mode to hide the system status and navigation bars while playing.',
+    'Includes the tabbed pre-run How to Play guide for PC and Android (also available from Title, Pause, and Settings).'
 ];
 
 export const RARITY_COLORS = { common: '#94a3b8', rare: '#3b82f6', epic: '#a855f7', legendary: '#eab308' };

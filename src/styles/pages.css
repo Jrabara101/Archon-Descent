@@ -83,6 +83,50 @@
     .menu__row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+@media (max-height: 540px) and (orientation: landscape) {
+    .title-page { height: 100dvh; max-height: 100dvh; animation: fade-in 220ms var(--ease-out); }
+    .title-page__art {
+        inset: 0; width: 100%; opacity: 0.34; background-position: 42% 28%;
+        -webkit-mask-image: radial-gradient(ellipse at 48% 45%, #000 10%, transparent 82%);
+        mask-image: radial-gradient(ellipse at 48% 45%, #000 10%, transparent 82%);
+    }
+    .title-page__shaft {
+        left: calc(var(--space-3) + var(--safe-left));
+        padding: 6dvh 0;
+    }
+    .title-page__inner {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(17.5rem, 25rem);
+        grid-template-rows: auto auto 1fr;
+        align-items: start;
+        column-gap: var(--space-5); row-gap: var(--space-2);
+        width: 100%; max-width: none; height: 100dvh; min-height: 0;
+        justify-content: stretch;
+        padding: calc(var(--space-3) + var(--safe-top)) calc(var(--space-4) + var(--safe-right)) calc(var(--space-3) + var(--safe-bottom)) calc(var(--space-6) + var(--safe-left));
+    }
+    .wordmark { grid-column: 1; grid-row: 1; gap: 0.3rem; align-self: end; }
+    .wordmark__top { font-size: clamp(0.66rem, 2.6dvh, 0.85rem); }
+    .wordmark__fall { font-size: clamp(1.25rem, 7.8dvh, 2.2rem); padding-bottom: calc(6 * 0.13em); }
+    .wordmark__fall span { transform: translateY(calc(var(--i) * 0.13em)); }
+    .title-page__tag { grid-column: 1; grid-row: 2; font-size: var(--fs-xs); line-height: 1.4; max-width: 38ch; }
+    .title-page__foot {
+        grid-column: 1; grid-row: 3; align-self: end;
+        gap: 0.15rem 0.85rem; font-size: 0.74rem;
+    }
+    .title-page__foot .link-btn { font-size: 0.76rem; padding: 0.2rem 0; min-height: 28px; }
+    .menu {
+        grid-column: 2; grid-row: 1 / -1; align-self: center;
+        max-width: none; width: 100%; gap: 0.35rem;
+    }
+    .menu__item { min-height: 44px; padding: 0.38rem 0.75rem; column-gap: 0.65rem; }
+    .menu__label { font-size: 0.96rem; line-height: 1.2; }
+    .menu__meta { font-size: 0.74rem; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .menu__row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.35rem; }
+    .menu__item--small { min-height: 48px; padding: 0.35rem 0.2rem; gap: 0.15rem; }
+    .menu__item--small .menu__label { font-size: 0.72rem; line-height: 1.15; }
+    .menu__badge { top: 2px; right: 4px; font-size: 0.68rem; }
+}
+
 /* ================= Class select ================= */
 .class-page { max-width: 84rem; }
 .slabs { display: flex; gap: var(--space-2); height: clamp(16rem, 46vh, 30rem); }
@@ -133,6 +177,28 @@
     .slab { flex: 0 0 38vw; height: 52vw; max-height: 22rem; scroll-snap-align: center; }
     .slab--on { flex: 0 0 62vw; }
     .class-detail { grid-template-columns: 1fr; }
+}
+
+@media (max-height: 540px) and (orientation: landscape) {
+    .page:not(.title-page) {
+        padding: calc(var(--space-3) + var(--safe-top)) calc(var(--space-4) + var(--safe-right)) calc(var(--space-4) + var(--safe-bottom)) calc(var(--space-4) + var(--safe-left));
+    }
+    .page__head { margin-bottom: var(--space-3); gap: var(--space-2) var(--space-4); }
+    .page__title { font-size: clamp(0.85rem, 2.2vw, 1.15rem); }
+    .class-page { max-width: none; }
+    .slabs { height: clamp(7.5rem, 34dvh, 11rem); overflow-x: visible; padding-bottom: 0; }
+    .slab { flex: 1 1 0; height: auto; max-height: none; }
+    .slab--on { flex: 2.6 1 0; }
+    .slab__name { padding: 1.5rem 0.4rem 0.45rem; font-size: 0.55rem; }
+    .slab--on .slab__name { font-size: 0.7rem; }
+    .class-detail {
+        grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(11.5rem, 0.85fr);
+        gap: var(--space-3); margin-top: var(--space-3); padding: var(--space-3) var(--space-4);
+    }
+    .class-detail__name { font-size: 0.95rem; }
+    .class-detail__blurb { font-size: var(--fs-xs); margin-top: var(--space-1); }
+    .ability-list { margin-top: var(--space-2); gap: 0.2rem; }
+    .ability-list li { font-size: var(--fs-xs); }
 }
 
 /* ================= Modes ================= */
