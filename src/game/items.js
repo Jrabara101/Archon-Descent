@@ -308,8 +308,7 @@ export const itemMethods = {
         if (!r || this.relics.includes(id)) return;
         this.relics.push(id);
         if (id === 'battle_rhythm') {
-            this.player.maxSkillCooldown = Math.max(1, this.player.maxSkillCooldown - 1);
-            this.player.maxSkillCooldown2 = Math.max(1, this.player.maxSkillCooldown2 - 1);
+            this.refreshSkillCooldowns();
         }
         sfx.playLevelUp();
         this.spawnLevelUpParticles();

@@ -1259,6 +1259,7 @@ export const combatMethods = {
     postTurnSystems() {
         if (this.player.skillCooldown > 0) this.player.skillCooldown--;
         if (this.player.skillCooldown2 > 0) this.player.skillCooldown2--;
+        if (this.player.skillCooldown3 > 0) this.player.skillCooldown3--;
         if (this.player.ultimateCooldown > 0) this.player.ultimateCooldown--;
         if (this.player.battleCryTurns > 0) this.player.battleCryTurns--;
 

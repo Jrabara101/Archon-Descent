@@ -59,6 +59,7 @@ export const runMethods = {
             baseFov: 6, fovAccessory: 0, path: [], classType: playerClass,
             skillCooldown: 0, maxSkillCooldown: 5,
             skillCooldown2: 0, maxSkillCooldown2: 8,
+            skillCooldown3: 0, maxSkillCooldown3: 5,
             ultimateCooldown: 0, maxUltimateCooldown: 20,
             battleCryTurns: 0, hasteTurns: 0,
             statuses: [],
@@ -70,34 +71,24 @@ export const runMethods = {
         if (playerClass === 'warrior') {
             this.equipped.weapon = { id: 'w1', name: 'Broadsword', type: 'weapon', rarity: 'common', statBonus: 4, icon: '🗡️' };
             this.equipped.shield = { id: 's1', name: 'Wooden Shield', type: 'shield', rarity: 'common', statBonus: 3, icon: '🛡️' };
-            this.player.maxSkillCooldown2 = 10;
         } else if (playerClass === 'mage') {
             this.equipped.weapon = { id: 'w2', name: 'Apprentice Staff', type: 'weapon', rarity: 'common', statBonus: 6, icon: '🪄' };
             this.equipped.shield = { id: 's3', name: 'Magical Shield', type: 'shield', rarity: 'common', statBonus: 10, icon: '🔮' };
-            this.player.maxSkillCooldown = 3;
-            this.player.maxSkillCooldown2 = 6;
         } else if (playerClass === 'rogue') {
             this.player.baseFov = 8;
             this.equipped.weapon = { id: 'w3', name: 'Twin Daggers', type: 'weapon', rarity: 'common', statBonus: 5, icon: '🔪' };
-            this.player.maxSkillCooldown = 4;
-            this.player.maxSkillCooldown2 = 7;
         } else if (playerClass === 'paladin') {
             this.equipped.weapon = { id: 'w4', name: 'Blessed Mace', type: 'weapon', rarity: 'common', statBonus: 5, icon: '🔨' };
             this.equipped.shield = { id: 's2', name: 'Aegis of Dawn', type: 'shield', rarity: 'common', statBonus: 3, icon: '🔰' };
-            this.player.maxSkillCooldown = 4;
-            this.player.maxSkillCooldown2 = 9;
         } else if (playerClass === 'necromancer') {
             this.equipped.weapon = { id: 'w5', name: 'Bone Scepter', type: 'weapon', rarity: 'common', statBonus: 6, icon: '🦴' };
-            this.player.maxSkillCooldown = 6;
-            this.player.maxSkillCooldown2 = 4;
         } else if (playerClass === 'ranger') {
             this.player.baseFov = 9;
             this.equipped.weapon = { id: 'w6', name: 'Recurve Bow', type: 'weapon', rarity: 'common', statBonus: 6, icon: '🏹' };
-            this.player.maxSkillCooldown = 4;
-            this.player.maxSkillCooldown2 = 6;
         }
 
         this.applyRunLoadout(playerClass);
+        this.refreshSkillCooldowns();
 
         // Class base + level + permanent Archon Hub upgrades, then start at full HP/MP
         this.refreshPlayerStats();
@@ -565,6 +556,7 @@ export const runMethods = {
         const migratedStats = (data.v || 2) < 3 && this.migrateV2Player();
         // Saves from before Phase 3 carry no loadout: resume with the class's free kit at Tier I
         this.loadout = data.loadout || this.buildLoadout(this.player.classType, starterKit(this.player.classType), () => 1);
+        this.refreshSkillCooldowns();
 
         this.textures.setBiome(data.biome || 'catacombs');
         this.particles = [];

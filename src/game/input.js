@@ -101,6 +101,7 @@ export const inputMethods = {
             else if (e.key === '3' || e.key === 'e' || e.key === 'E') { e.preventDefault(); this.usePotion('mp'); }
             else if (e.key === '4') { e.preventDefault(); this.useSkill2(); }
             else if (e.key === '5') { e.preventDefault(); this.useUltimate(); }
+            else if (e.key === '6') { e.preventDefault(); this.useSkill3(); }
             else if (e.key === ' ' || e.key === '.') { e.preventDefault(); this.waitTurn(); }
             else if (e.code === 'KeyF' && this.player.classType === 'ranger') { e.preventDefault(); this.shootNearest(); }
         };
@@ -245,6 +246,7 @@ export const inputMethods = {
             if (justPressed(2)) this.usePotion('mp');  // X / Square
             if (justPressed(3)) this.useSkill2();      // Y / Triangle
             if (justPressed(5)) this.useUltimate();    // RB / R1
+            if (justPressed(6)) this.useSkill3();      // LT / L2
             if (justPressed(4) && this.player.classType === 'ranger') this.shootNearest(); // LB / L1
         }
 
