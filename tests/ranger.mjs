@@ -1,0 +1,118 @@
+// Phase 2: Ranger ranged basic attack (spec 5.5, 5.11 Ranger shot, 5.13). Dev server :5173.
+import { chromium } from 'playwright-core';
+
+const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+const errors = [];
+page.on('pageerror', e => errors.push('pageerror: ' + e.message));
+await page.goto(process.argv[2] || 'http://localhost:5173/');
+await page.waitForFunction(() => !!window.game, null, { timeout: 20000 });
+
+let failed = 0;
+const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ' :: ' + detail}`); if (!ok) failed++; };
+const run = (fn, arg) => page.evaluate(fn, arg);
+
+await run(() => {
+    const g = window.game;
+    // Open 13x13 lit floor around the hero, no enemies, deterministic rolls
+    window.__setup = (cls) => {
+        g.startGame(cls); g.ui.closeAllModals(); g.transition = null;
+        g.enemies = []; g.allies = []; g.talents = []; g.relics = []; g.momentumReady = false; g.telegraphs = [];
+        g.chests = []; g.shrines = []; g.captives = []; g.itemsOnGround = []; g.destructibles = [];
+        const p = g.player;
+        // keep the hero away from the map edge
+        p.x = Math.min(Math.max(p.x, 8), g.mapWidth - 9); p.y = Math.min(Math.max(p.y, 8), g.mapHeight - 9);
+        p.visualX = p.x; p.visualY = p.y; p.path = []; p.knockX = 0; p.knockY = 0;
+        for (let y = p.y - 6; y <= p.y + 6; y++) for (let x = p.x - 6; x <= p.x + 6; x++) { g.map[y][x] = 1; g.fog[y][x] = 2; }
+        if (g.stairs) { g.stairs.x = -5; g.stairs.y = -5; }
+        return { x: p.x, y: p.y };
+    };
+    window.__dummy = (dx, dy, extra = {}) => {
+        const p = g.player, x = p.x + dx, y = p.y + dy;
+        const e = Object.assign({ x, y, visualX: x, visualY: y, name: 'Dummy', hp: 100000, maxHp: 100000, atk: 1, def: 0, xpReward: 5,
+            icon: 'x', color: '#fff', codexKey: 'goblin_scout', ai: 'melee', statuses: [], aware: true, elite: false, affixes: [],
+            hitFlash: 0, knockX: 0, knockY: 0, ghostHp: 100000, ghostDelay: 0, dying: false, deathTimer: 0, wardCharge: 0, wardCooldown: 0, combatTurns: 0 }, extra);
+        e.ghostHp = e.hp;
+        g.enemies.push(e); return e;
+    };
+    window.__mid = (fn) => { const o = Math.random; Math.random = () => 0.5; try { return fn(); } finally { Math.random = o; } };
+    window.__countTurns = (fn) => {
+        const o = g.postTurnSystems.bind(g); let n = 0;
+        g.postTurnSystems = (...a) => { n++; return o(...a); };
+        try { fn(); } finally { g.postTurnSystems = o; }
+        return n;
+    };
+});
+
+// ---------- Task 1: mechanics ----------
+let r = await run(() => {
+    const g = window.game; const at = window.__setup('ranger'); const e = window.__dummy(3, 0);
+    const atk = g.getPlayerAttack();
+    const turns = window.__countTurns(() => window.__mid(() => g.rangerShoot(e)));
+    return { lost: 100000 - e.hp, atk, turns, moved: g.player.x !== at.x || g.player.y !== at.y };
+});
+check('ranged shot at distance 3 deals full ATK in one turn', r.lost === r.atk && r.turns === 1 && !r.moved, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; window.__setup('ranger'); const e = window.__dummy(1, 0);
+    window.__mid(() => g.executeTurn(1, 0));
+    return { lost: 100000 - e.hp, want: Math.round(g.getPlayerAttack() * 0.7) };
+});
+check('point-blank bump deals 70%', r.lost === r.want, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; window.__setup('ranger'); const e = window.__dummy(5, 0);
+    const can = g.canShootEnemy(e); const fired = window.__mid(() => g.rangerShoot(e));
+    return { can, fired, lost: 100000 - e.hp };
+});
+check('distance 5 is out of range', r.can === false && r.fired === false && r.lost === 0, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; window.__setup('ranger'); const e = window.__dummy(3, 0);
+    g.map[g.player.y][g.player.x + 2] = 0; // wall between
+    return { can: g.canShootEnemy(e) };
+});
+check('a wall blocks the shot', r.can === false, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; window.__setup('warrior'); const e = window.__dummy(3, 0);
+    return { can: g.canShootEnemy(e) };
+});
+check('non-Ranger cannot shoot', r.can === false, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; window.__setup('ranger'); const e = window.__dummy(3, 0, { aware: false });
+    const atk = g.getPlayerAttack();
+    window.__mid(() => g.rangerShoot(e));
+    return { lost: 100000 - e.hp, want: atk * 3 };
+});
+check('sneak applies to shots', r.lost === r.want, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; window.__setup('ranger');
+    g.equipped.weapon = Object.assign({}, g.equipped.weapon, { weaponTrait: 'cleave' });
+    const e = window.__dummy(3, 0); const side = window.__dummy(4, 0);
+    window.__mid(() => g.rangerShoot(e));
+    return { mainLost: 100000 - e.hp, sideLost: 100000 - side.hp };
+});
+check('cleave splashes around the target at range', r.mainLost > 0 && r.sideLost > 0, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; window.__setup('ranger'); const e = window.__dummy(3, 0, { hp: 1, maxHp: 1 });
+    const logs = []; const o = g.logMessage.bind(g); g.logMessage = (m, c) => { logs.push(m); return o(m, c); };
+    try { window.__mid(() => g.rangerShoot(e)); } finally { g.logMessage = o; }
+    return { kills: logs.filter(m => /Vanquished Dummy/.test(m)).length, dying: e.dying };
+});
+check('killing shot awards XP exactly once', r.kills === 1 && r.dying === true, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; window.__setup('ranger'); const far = window.__dummy(4, 0); const near = window.__dummy(0, -2);
+    const fired = window.__mid(() => g.shootNearest());
+    return { fired, near: 100000 - near.hp, far: 100000 - far.hp };
+});
+check('shootNearest picks the closer target', r.fired === true && r.near > 0 && r.far === 0, JSON.stringify(r));
+
+check('no page errors', errors.length === 0, errors.join('\n'));
+await browser.close();
+console.log(failed ? `${failed} FAILED` : 'ALL PASS');
+process.exit(failed ? 1 : 0);

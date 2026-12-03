@@ -1,4 +1,4 @@
-import { CAPTIVE_BARKS, CAPTIVE_CLASS_BARKS, CAPTIVE_ACT_LINES, CLASS_WALL_VERBS, AFFIX_NAMES, GUARDIAN_INTERVAL } from './data.js';
+import { CAPTIVE_BARKS, CAPTIVE_CLASS_BARKS, CAPTIVE_ACT_LINES, CLASS_WALL_VERBS, AFFIX_NAMES, GUARDIAN_INTERVAL, RANGER_SHOT } from './data.js';
 import { sfx, music } from './audio.js';
 import { AStar } from './astar.js';
 import { computeHit, hazardScale, scaleMinion } from './progression.js';
@@ -127,11 +127,14 @@ export const combatMethods = {
         }
     },
 
-    combatRound(enemyIdx, isBonus = false) {
+    // opts.shot: 'ranged' (Ranger shot from range) or 'pointblank' (Ranger hitting an adjacent foe at 70%)
+    combatRound(enemyIdx, isBonus = false, opts = {}) {
         const enemy = this.enemies[enemyIdx];
+        const shot = opts.shot;
         const isSneak = !isBonus && enemy.aware === false; // unaware target: guaranteed critical strike
         // Enemy DEF is applied once, inside applyDamageToEnemy
         let rawDmg = this.getPlayerAttack();
+        if (shot === 'pointblank') rawDmg = Math.round(rawDmg * RANGER_SHOT.pointBlankMult);
         let forcedCrit = false;
         if (this.momentumReady) {
             rawDmg = Math.ceil(rawDmg * 1.5);
@@ -204,7 +207,8 @@ export const combatMethods = {
         if (!isBonus && trait === 'cleave') {
             this.enemies.forEach(o => {
                 if (o === enemy || o.dying || Math.abs(o.x - enemy.x) > 1 || Math.abs(o.y - enemy.y) > 1) return;
-                if (Math.abs(o.x - this.player.x) > 1 || Math.abs(o.y - this.player.y) > 1) return;
+                // Melee cleave also needs the splash target next to you; a shot splashes around its target
+                if (!shot && (Math.abs(o.x - this.player.x) > 1 || Math.abs(o.y - this.player.y) > 1)) return;
                 const cd = this.applyDamageToEnemy(o, Math.ceil(rawDmg * 0.5));
                 o.hp -= cd; o.aware = true;
                 this.triggerHitFlash(o); this.resetGhostDelay(o);
@@ -228,7 +232,7 @@ export const combatMethods = {
         // Berserker's Fury talent: below 30% HP, chance to immediately strike again
         if (!isBonus && this.talents.includes('berserker') && this.player.hp > 0 && this.player.hp < this.player.maxHp * 0.3 && enemy.hp > 0 && !enemy.dying && Math.random() < 0.3) {
             this.logMessage(`Berserker's Fury! You strike again!`, 'log-combat-player');
-            this.combatRound(enemyIdx, true);
+            this.combatRound(enemyIdx, true, opts);
         }
     },
 
@@ -766,6 +770,43 @@ export const combatMethods = {
         return true;
     },
 
+    // --- Ranger basic attack (spec 5.5) ---
+    // A visible enemy 2..range tiles away (Chebyshev) with a clear line. Adjacent foes are point-blank bumps.
+    canShootEnemy(enemy) {
+        const p = this.player;
+        if (!p || p.classType !== 'ranger' || !enemy || enemy.dying || enemy.hp <= 0) return false;
+        if (!this.fog[enemy.y] || this.fog[enemy.y][enemy.x] !== 2) return false;
+        const d = Math.max(Math.abs(enemy.x - p.x), Math.abs(enemy.y - p.y));
+        if (d < 2 || d > RANGER_SHOT.range) return false;
+        return this.hasClearLine(p.x, p.y, enemy.x, enemy.y);
+    },
+
+    // Valid targets, nearest first (Chebyshev, then straight-line distance)
+    getShootTargets() {
+        const p = this.player;
+        const cheb = e => Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y));
+        return this.enemies.filter(e => this.canShootEnemy(e))
+            .sort((a, b) => cheb(a) - cheb(b) || Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
+    },
+
+    // Shoot one enemy; costs a turn like a melee attack. Returns whether the shot fired.
+    rangerShoot(enemy) {
+        if (!this.canShootEnemy(enemy)) return false;
+        const idx = this.enemies.indexOf(enemy);
+        if (idx === -1) return false;
+        this.player.path = [];
+        this.combatRound(idx, false, { shot: 'ranged' });
+        this.postTurnSystems();
+        return true;
+    },
+
+    // F / LB: shoot the nearest valid target; with none, say so and keep the turn
+    shootNearest() {
+        const target = this.getShootTargets()[0];
+        if (!target) { this.logMessage('No target in range.', 'log-system'); return false; }
+        return this.rangerShoot(target);
+    },
+
     // An open floor tile nobody stands on: no living enemy, not the player, no ally.
     isFreeSpawnTile(x, y) {
         if (!this.map[y] || this.map[y][x] !== 1) return false;
@@ -924,7 +965,7 @@ export const combatMethods = {
 
         let enemyIndex = this.enemies.findIndex(e => e.x === targetX && e.y === targetY && !e.dying);
         if (enemyIndex !== -1) {
-            this.combatRound(enemyIndex);
+            this.combatRound(enemyIndex, false, this.player.classType === 'ranger' ? { shot: 'pointblank' } : {});
             this.postTurnSystems();
             return true;
         }

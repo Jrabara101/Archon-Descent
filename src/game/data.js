@@ -319,6 +319,9 @@ export const ACHIEVEMENTS_DB = [
 ];
 
 // Skill numbers moved out of skills.js (Phase 1). Phase 3 folds these into the skill registry.
+// Ranger basic attack (spec 5.5): shoot up to range tiles with a clear line; adjacent = point-blank
+export const RANGER_SHOT = { range: 4, pointBlankMult: 0.7 };
+
 export const SKILL_TUNING = {
     battleCryPct: 25, // Battle Cry: +% ATK and DEF
     fireballMult: 2,   // × full ATK (weapon included)
