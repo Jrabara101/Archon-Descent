@@ -1,3 +1,4 @@
+import { SKILL_TUNING } from './data.js';
 import { sfx } from './audio.js';
 
 export const skillMethods = {
@@ -46,7 +47,7 @@ export const skillMethods = {
                     this.pulseSkillIcon('ability-1');
                     this.particles.push({ x: this.player.visualX * this.tileSize, y: this.player.visualY * this.tileSize, tx: target.x * this.tileSize, ty: target.y * this.tileSize, life: 1, decay: 0.1, type: 'projectile', color: '#f97316', trailTimer: 0, cb: () => {
                         if (!this.player || !target || target.hp <= 0 || target.dying) return;
-                        const fireballDmg = this.applyDamageToEnemy(target, this.player.baseAtk * 2);
+                        const fireballDmg = this.applyDamageToEnemy(target, this.getPlayerAttack() * SKILL_TUNING.fireballMult);
                         target.hp -= fireballDmg;
                         this.applyStatus(target, 'burn', 3, { source: 'Fireball' });
                         this.triggerHitFlash(target); this.triggerKnockback(target, this.player.x, this.player.y); this.resetGhostDelay(target);
@@ -200,7 +201,7 @@ export const skillMethods = {
                 neighbors.forEach(n => {
                     const enemy = this.enemies.find(e => e.x === this.player.x + n.x && e.y === this.player.y + n.y && !e.dying);
                     if (enemy) {
-                        const dmg = this.applyDamageToEnemy(enemy, Math.floor(this.player.baseAtk * 0.8));
+                        const dmg = this.applyDamageToEnemy(enemy, this.getPlayerAttack() * SKILL_TUNING.frostNovaMult);
                         enemy.hp -= dmg;
                         this.applyStatus(enemy, 'chill', 4);
                         this.triggerHitFlash(enemy); this.resetGhostDelay(enemy);

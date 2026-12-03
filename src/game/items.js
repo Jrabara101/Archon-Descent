@@ -1,5 +1,7 @@
 import { MERCHANT_BARKS, UNIQUE_ITEMS_DB, WEAPON_TRAITS, RELIC_POOL, CLASS_TALENTS, TALENT_SYNERGIES, RELIC_SYNERGIES, LORE_DB, BASE_TALENTS, TALENT_DEFS } from './data.js';
 import { sfx } from './audio.js';
+import { derivePlayerStats, xpToNext, MAX_LEVEL } from './progression.js';
+import { SKILL_TUNING } from './data.js';
 
 export const itemMethods = {
     // [old] 
@@ -7,18 +9,19 @@ export const itemMethods = {
         // Don't cover a boss's bomb death with the talent picker; resumes when it's removed
         if (this.enemies.some(e => e.isBoss && e.dying)) { this.levelUpDeferred = true; return; }
         let gained = 0;
-        while (this.player.xp >= this.player.xpNeeded && gained < 50) {
+        while (this.player.lvl < MAX_LEVEL && this.player.xp >= this.player.xpNeeded) {
             this.player.xp -= this.player.xpNeeded;
             this.player.lvl++;
-            this.player.xpNeeded = Math.floor(this.player.xpNeeded * 1.5);
-            this.player.maxHp += 10; this.player.hp = this.player.maxHp;
-            this.player.maxMp += 10; this.player.mp = this.player.maxMp;
-            this.player.baseAtk += 2; this.player.baseDef += 1;
+            this.player.xpNeeded = this.player.lvl >= MAX_LEVEL ? xpToNext(MAX_LEVEL - 1) : xpToNext(this.player.lvl);
+            this.refreshPlayerStats();
+            this.player.hp = this.player.maxHp; this.player.mp = this.player.maxMp;
             this.logMessage(`LEVEL UP! You reached Level ${this.player.lvl}!`, 'log-level');
             // Owed talent picks live on the player so they are autosaved and survive a closed tab
             this.player.pendingTalents = (this.player.pendingTalents || 0) + 1;
             gained++;
         }
+        // At the cap the bar stays full; extra XP is simply not counted
+        if (this.player.lvl >= MAX_LEVEL) this.player.xp = this.player.xpNeeded;
         if (gained > 0) {
             sfx.playLevelUp();
             this.spawnLevelUpParticles();
@@ -87,9 +90,7 @@ export const itemMethods = {
     // [old] 
     applyTalent(talent) {
         this.talents.push(talent.id);
-        if(talent.id === 'vitality') { this.player.maxHp+=30; this.player.hp+=30; }
-        else if(talent.id === 'focus') { this.player.maxMp+=30; this.player.mp+=30; }
-        else if(talent.id === 'strength') { this.player.baseAtk+=5; }
+        this.applyStatTalent(talent.id, true);
         this.logMessage(`Acquired Talent: ${talent.name}`, 'log-level');
         this.updateStatsUI();
         this.checkAchievements();
@@ -479,20 +480,76 @@ export const itemMethods = {
         this.updateInventoryUI();
     },
 
-    // [old] 
-    getPlayerAttack() {
-        let w = this.equipped.weapon ? this.equipped.weapon.statBonus : 0;
-        let buff = this.player.battleCryTurns > 0 ? 4 : 0;
-        let mult = (this.relics && this.relics.includes('glass_cannon')) ? 1.3 : 1;
-        if (this.activeMutators && this.activeMutators.includes('glass')) mult *= 1.3;
-        return Math.round((this.player.baseAtk + w + buff) * mult);
+    // Stat talents are run modifiers (spec 5.1: flat values became percentages of the same size)
+    applyStatTalent(id, grantNow = false) {
+        const STAT_TALENTS = {
+            vitality: { stat: 'maxHp', value: 20 },
+            focus: { stat: 'maxMp', value: 30 },
+            strength: { stat: 'atk', value: 25 },
+        };
+        const t = STAT_TALENTS[id];
+        if (!t) return;
+        const before = { hp: this.player.maxHp, mp: this.player.maxMp };
+        this.addPlayerModifier({ id: `talent_${id}`, stat: t.stat, type: 'pct', value: t.value });
+        if (grantNow) {
+            // Like the old flat talents, the newly added maximum arrives filled
+            this.player.hp = Math.min(this.player.maxHp, this.player.hp + Math.max(0, this.player.maxHp - before.hp));
+            this.player.mp = Math.min(this.player.maxMp, this.player.mp + Math.max(0, this.player.maxMp - before.mp));
+        }
     },
 
-    // [old] 
+    // --- Derived stats (spec 5.1). Never write max HP/MP, ATK or DEF directly. ---
+    getDerivedStats() {
+        const p = this.player;
+        const gear = {
+            atk: this.equipped.weapon ? this.equipped.weapon.statBonus : 0,
+            def: (this.equipped.armor ? this.equipped.armor.statBonus : 0) + (this.equipped.shield ? this.equipped.shield.statBonus : 0),
+        };
+        const cry = p.battleCryTurns > 0 ? SKILL_TUNING.battleCryPct : 0;
+        return derivePlayerStats({
+            classType: p.classType, level: p.lvl,
+            hub: { vitality: this.meta.vitality || 0, power: this.meta.power || 0 },
+            gear, modifiers: p.modifiers || [], buffs: { atkPct: cry, defPct: cry },
+        });
+    },
+
+    // Writes the derived max HP/MP onto the player and keeps current HP/MP inside them
+    refreshPlayerStats() {
+        const p = this.player; if (!p) return;
+        const s = this.getDerivedStats();
+        p.maxHp = s.maxHp; p.maxMp = s.maxMp;
+        p.hp = Math.max(0, Math.min(p.maxHp, Number.isFinite(p.hp) ? p.hp : p.maxHp));
+        p.mp = Math.max(0, Math.min(p.maxMp, Number.isFinite(p.mp) ? p.mp : p.maxMp));
+    },
+
+    // A modifier id ending in "#<n>" may stack; any other id replaces its earlier copy
+    addPlayerModifier(mod) {
+        const p = this.player; if (!p) return;
+        if (!p.modifiers) p.modifiers = [];
+        if (!/#\d+$/.test(mod.id)) p.modifiers = p.modifiers.filter(m => m.id !== mod.id);
+        p.modifiers.push({ ...mod });
+        this.refreshPlayerStats();
+    },
+
+    removePlayerModifier(id) {
+        const p = this.player; if (!p || !p.modifiers) return;
+        p.modifiers = p.modifiers.filter(m => m.id !== id);
+        this.refreshPlayerStats();
+    },
+
+    // Next free stacking id, e.g. "blood_altar#2"
+    nextModifierId(prefix) {
+        const n = ((this.player && this.player.modifiers) || []).filter(m => m.id.startsWith(prefix + '#')).length;
+        return `${prefix}#${n + 1}`;
+    },
+
+    getPlayerAttack() {
+        let mult = (this.relics && this.relics.includes('glass_cannon')) ? 1.3 : 1;
+        if (this.activeMutators && this.activeMutators.includes('glass')) mult *= 1.3;
+        return Math.round(this.getDerivedStats().atk * mult);
+    },
+
     getPlayerDefense() {
-        let a = this.equipped.armor ? this.equipped.armor.statBonus : 0;
-        let s = this.equipped.shield ? this.equipped.shield.statBonus : 0;
-        let buff = this.player.battleCryTurns > 0 ? 4 : 0;
-        return this.player.baseDef + a + s + buff;
+        return this.getDerivedStats().def;
     },
 };

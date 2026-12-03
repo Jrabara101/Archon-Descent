@@ -318,9 +318,16 @@ export const ACHIEVEMENTS_DB = [
     { id: 'trial_master', name: 'Trial Master', icon: '🏵️', desc: 'Earn all three Archon Trial titles.', check: (stats, meta) => !!(meta.titles && TRIALS_DB.every(t => meta.titles.includes(t.title))) }
 ];
 
+// Skill numbers moved out of skills.js (Phase 1). Phase 3 folds these into the skill registry.
+export const SKILL_TUNING = {
+    battleCryPct: 25, // Battle Cry: +% ATK and DEF
+    fireballMult: 2,   // × full ATK (weapon included)
+    frostNovaMult: 0.8, // × full ATK (weapon included)
+};
+
 export const HUB_UPGRADES = [
-    { id: 'vitality', name: 'Titan Physiology', desc: '+5 Max HP per rank', icon: '❤️', max: 10, baseCost: 20 },
-    { id: 'power', name: 'Ancestral Strength', desc: '+1 Base ATK per rank', icon: '💪', max: 10, baseCost: 25 },
+    { id: 'vitality', name: 'Titan Physiology', desc: '+15 Max HP per rank', icon: '❤️', max: 10, baseCost: 20 },
+    { id: 'power', name: 'Ancestral Strength', desc: '+3 ATK per rank', icon: '💪', max: 10, baseCost: 25 },
     { id: 'fortune', name: "Fortune's Favor", desc: '+5% Gold Found per rank', icon: '🪙', max: 10, baseCost: 20 }
 ];
 
@@ -355,9 +362,9 @@ export function todayKey() {
 export const BASE_TALENTS = [
     { id: 'vampiric', name: 'Vampiric Fangs', desc: 'Lifesteal 15% of dealt damage.', icon: '🦇' },
     { id: 'thorns', name: 'Thorn Carapace', desc: 'Deal 25% of taken damage back.', icon: '🌵' },
-    { id: 'vitality', name: 'Titan Vitality', desc: '+30 Max HP', icon: '❤️' },
-    { id: 'focus', name: 'Deep Focus', desc: '+30 Max MP', icon: '🔮' },
-    { id: 'strength', name: 'Brute Force', desc: '+5 Base ATK', icon: '💪' },
+    { id: 'vitality', name: 'Titan Vitality', desc: '+20% Max HP', icon: '❤️' },
+    { id: 'focus', name: 'Deep Focus', desc: '+30% Max MP', icon: '🔮' },
+    { id: 'strength', name: 'Brute Force', desc: '+25% ATK', icon: '💪' },
     { id: 'berserker', name: "Berserker's Fury", desc: 'Below 30% HP, 30% chance to strike again.', icon: '⚔️' },
     { id: 'executioner', name: 'Executioner', desc: 'Critical hits heal you for 25% of damage dealt.', icon: '💀' }
 ];
@@ -367,7 +374,7 @@ export const TALENT_DEFS = Object.fromEntries(
 
 // --- Class profiles for the class-select screen ---
 export const CLASS_INFO = {
-    warrior: { name: 'Warrior', role: 'Frontline bruiser', blurb: 'Soaks the hits nobody else can, then answers with a shield to the face.', hp: 120, mp: 50, atk: 10, def: 3, abilities: ['Shield Slam', 'Battle Cry', "Titan's Wrath"], difficulty: 1 },
+    warrior: { name: 'Warrior', role: 'Frontline bruiser', blurb: 'Soaks the hits nobody else can, then answers with a shield to the face.', hp: 150, mp: 100, atk: 18, def: 10, abilities: ['Shield Slam', 'Battle Cry', "Titan's Wrath"], difficulty: 1 },
     mage: { name: 'Mage', role: 'Ranged burst', blurb: 'Fragile, but nothing in the Descent survives a fireball it never saw coming.', hp: 80, mp: 100, atk: 15, def: 0, abilities: ['Fireball', 'Frost Nova', 'Meteor Storm'], difficulty: 2 },
     rogue: { name: 'Rogue', role: 'Ambusher', blurb: 'Strikes unaware enemies for triple damage and is gone before they turn.', hp: 100, mp: 50, atk: 12, def: 0, abilities: ['Shadowstep', 'Poison Blade', 'Death Mark'], difficulty: 3 },
     paladin: { name: 'Paladin', role: 'Self-healing tank', blurb: 'Every smite mends a little. Slow, steady and very hard to put down.', hp: 115, mp: 50, atk: 9, def: 4, abilities: ['Holy Strike', 'Lay on Hands', 'Divine Judgment'], difficulty: 1 },

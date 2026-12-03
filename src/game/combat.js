@@ -931,7 +931,7 @@ export const combatMethods = {
                 this.openAnvil();
             } else if (shrine.type === 'blood') {
                 this.player.hp = Math.max(1, Math.floor(this.player.hp * 0.7));
-                this.player.baseAtk += 2;
+                this.addPlayerModifier({ id: this.nextModifierId('blood_altar'), stat: 'atk', type: 'pct', value: 10 });
                 this.logMessage('Sacrificed health for power at Blood Altar.', 'log-system');
                 this.shrines.splice(shrineIndex, 1);
             } else if (shrine.type === 'purify') {
@@ -1007,9 +1007,9 @@ export const combatMethods = {
                     this.updateStatsUI();
                 }
             } else if (shrine.type === 'curse') {
-                const loss = Math.ceil(this.player.maxHp * 0.2);
-                this.player.maxHp = Math.max(10, this.player.maxHp - loss);
-                if (this.player.hp > this.player.maxHp) this.player.hp = this.player.maxHp;
+                const maxBefore = this.player.maxHp;
+                this.addPlayerModifier({ id: this.nextModifierId('curse_shrine'), stat: 'maxHp', type: 'pct', value: -20 });
+                const loss = maxBefore - this.player.maxHp;
                 const item = this.generateProceduralItem('legendary');
                 item.x = targetX; item.y = targetY; item.popZ = 0; item.popVz = 4.5;
                 this.itemsOnGround.push(item);

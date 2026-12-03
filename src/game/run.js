@@ -5,6 +5,7 @@ import { sfx, music } from './audio.js';
 import {
     ALL_CLASSES, MUTATOR_POOL, TRIALS_DB, todayKey, hashStr
 } from './data.js';
+import { xpToNext } from './progression.js';
 
 const AUTOSAVE_KEY = 'archonDescent_autosave';
 
@@ -51,8 +52,9 @@ export const runMethods = {
             hp: 100, maxHp: 100,
             mp: 50, maxMp: 50,
             gold: 0,
-            xp: 0, xpNeeded: 100, lvl: 1,
-            baseAtk: 10, baseDef: 0,
+            xp: 0, xpNeeded: xpToNext(1), lvl: 1,
+            // Max HP/MP, ATK and DEF are derived (progression.js); run-long stat changes live here
+            modifiers: [],
             baseFov: 6, fovAccessory: 0, path: [], classType: playerClass,
             skillCooldown: 0, maxSkillCooldown: 5,
             skillCooldown2: 0, maxSkillCooldown2: 8,
@@ -65,41 +67,39 @@ export const runMethods = {
         };
 
         if (playerClass === 'warrior') {
-            this.player.maxHp = 120; this.player.hp = 120; this.player.baseDef = 3;
             this.equipped.weapon = { id: 'w1', name: 'Broadsword', type: 'weapon', rarity: 'common', statBonus: 4, icon: '🗡️' };
             this.equipped.shield = { id: 's1', name: 'Wooden Shield', type: 'shield', rarity: 'common', statBonus: 3, icon: '🛡️' };
             this.player.maxSkillCooldown2 = 10;
         } else if (playerClass === 'mage') {
-            this.player.maxHp = 80; this.player.hp = 80; this.player.maxMp = 100; this.player.mp = 100; this.player.baseAtk = 15;
             this.equipped.weapon = { id: 'w2', name: 'Apprentice Staff', type: 'weapon', rarity: 'common', statBonus: 6, icon: '🪄' };
+            this.equipped.shield = { id: 's3', name: 'Magical Shield', type: 'shield', rarity: 'common', statBonus: 10, icon: '🔮' };
             this.player.maxSkillCooldown = 3;
             this.player.maxSkillCooldown2 = 6;
         } else if (playerClass === 'rogue') {
-            this.player.baseAtk = 12; this.player.baseFov = 8;
+            this.player.baseFov = 8;
             this.equipped.weapon = { id: 'w3', name: 'Twin Daggers', type: 'weapon', rarity: 'common', statBonus: 5, icon: '🔪' };
             this.player.maxSkillCooldown = 4;
             this.player.maxSkillCooldown2 = 7;
         } else if (playerClass === 'paladin') {
-            this.player.maxHp = 115; this.player.hp = 115; this.player.baseDef = 4; this.player.baseAtk = 9;
             this.equipped.weapon = { id: 'w4', name: 'Blessed Mace', type: 'weapon', rarity: 'common', statBonus: 5, icon: '🔨' };
             this.equipped.shield = { id: 's2', name: 'Aegis of Dawn', type: 'shield', rarity: 'common', statBonus: 3, icon: '🔰' };
             this.player.maxSkillCooldown = 4;
             this.player.maxSkillCooldown2 = 9;
         } else if (playerClass === 'necromancer') {
-            this.player.maxHp = 75; this.player.hp = 75; this.player.maxMp = 110; this.player.mp = 110; this.player.baseAtk = 13;
             this.equipped.weapon = { id: 'w5', name: 'Bone Scepter', type: 'weapon', rarity: 'common', statBonus: 6, icon: '🦴' };
             this.player.maxSkillCooldown = 6;
             this.player.maxSkillCooldown2 = 4;
         } else if (playerClass === 'ranger') {
-            this.player.baseAtk = 13; this.player.baseFov = 9;
+            this.player.baseFov = 9;
             this.equipped.weapon = { id: 'w6', name: 'Recurve Bow', type: 'weapon', rarity: 'common', statBonus: 6, icon: '🏹' };
             this.player.maxSkillCooldown = 4;
             this.player.maxSkillCooldown2 = 6;
         }
 
-        // Permanent Archon Hub upgrades
-        this.player.maxHp += (this.meta.vitality || 0) * 5; this.player.hp = this.player.maxHp;
-        this.player.baseAtk += (this.meta.power || 0);
+        // Class base + level + permanent Archon Hub upgrades, then start at full HP/MP
+        this.refreshPlayerStats();
+        this.player.hp = this.player.maxHp; this.player.mp = this.player.maxMp;
+        this.player.ghostHp = this.player.hp;
     },
 
     launchRun() {
@@ -156,8 +156,7 @@ export const runMethods = {
 
     applyMutatorEffects() {
         if (this.activeMutators.includes('bloodlust')) {
-            const loss = Math.ceil(this.player.maxHp * 0.2);
-            this.player.maxHp = Math.max(10, this.player.maxHp - loss);
+            this.addPlayerModifier({ id: 'bloodlust', stat: 'maxHp', type: 'pct', value: -20 });
             this.player.hp = this.player.maxHp;
         }
     },
