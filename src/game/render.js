@@ -120,6 +120,7 @@ export const renderMethods = {
 
         this.renderAmbientMotes(ox, oy, startX, endX, startY, endY);
 
+        this.renderFieldEffects(ox, oy);
         this.renderRangerAim(ox, oy);
 
         // Telegraphs - pulsing fill with a shrinking border to count down the strike
@@ -256,8 +257,9 @@ export const renderMethods = {
 
                 if (!enemy.dying) {
                     if (enemy.aware === false) {
-                        this.ctx.font = '10px serif';
-                        this.ctx.fillText('💤', ex+24, ey-2);
+                        // Searching enemies show ❓ (spec 5.12); idle ones sleep
+                        this.ctx.font = enemy.search ? '12px serif' : '10px serif';
+                        this.ctx.fillText(enemy.search ? '❓' : '💤', ex+24, ey-2);
                     }
 
                     // Status visuals: circling stars for stun, icons for DOTs/chill
@@ -558,6 +560,32 @@ export const renderMethods = {
 
     // Ranger aim overlay (spec 5.11): while hovering the map (or just after a tap shot), a faint teal
     // outline on tiles in range with a clear line, and a crosshair on every enemy you can hit.
+    // Smoke clouds (grey haze) and holy zones, drawn over the floor
+    renderFieldEffects(ox, oy) {
+        const T = this.tileSize, ctx = this.ctx;
+        const clouds = this.smokeClouds || [], zones = this.zones || [];
+        if (!clouds.length && !zones.length) return;
+        ctx.save();
+        const t = Date.now() * 0.002;
+        zones.forEach(z => {
+            ctx.fillStyle = `rgba(250, 204, 21, ${0.12 + 0.05 * Math.sin(t * 2)})`; ctx.strokeStyle = 'rgba(253, 230, 138, 0.45)';
+            for (let y = z.y - z.r; y <= z.y + z.r; y++) for (let x = z.x - z.r; x <= z.x + z.r; x++) {
+                if (!this.fog[y] || this.fog[y][x] !== 2) continue;
+                ctx.fillRect(x * T + ox, y * T + oy, T, T);
+            }
+            ctx.strokeRect((z.x - z.r) * T + ox + 0.5, (z.y - z.r) * T + oy + 0.5, (z.r * 2 + 1) * T - 1, (z.r * 2 + 1) * T - 1);
+        });
+        clouds.forEach(c => {
+            for (let y = c.y - 1; y <= c.y + 1; y++) for (let x = c.x - 1; x <= c.x + 1; x++) {
+                if (!this.fog[y] || this.fog[y][x] !== 2) continue;
+                const a = 0.28 + 0.08 * Math.sin(t + x * 1.7 + y * 2.3);
+                ctx.fillStyle = `rgba(156, 163, 175, ${a})`;
+                ctx.beginPath(); ctx.arc((x + 0.5) * T + ox, (y + 0.5) * T + oy, T * 0.62, 0, Math.PI * 2); ctx.fill();
+            }
+        });
+        ctx.restore();
+    },
+
     renderRangerAim(ox, oy) {
         const p = this.player;
         if (!p || p.classType !== 'ranger' || p.hp <= 0) return;
@@ -588,7 +616,7 @@ export const renderMethods = {
     },
 
     // [old] 
-    triggerHitFlash(entity) { entity.hitFlash = 1; if (entity.aware === false) entity.aware = true; },
+    triggerHitFlash(entity) { entity.hitFlash = 1; if (entity.aware === false) entity.aware = true; if (entity.search) delete entity.search; },
 
     // [old] 
     triggerKnockback(entity, fromX, fromY, strength = 5) {

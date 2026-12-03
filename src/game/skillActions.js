@@ -424,4 +424,152 @@ export const SKILL_ACTIONS = {
         this.checkEnemyDeaths();
         return true;
     },
+    // ---------------- New actives (Phase 3, spec 5.7) ----------------
+    whirlwind(ctx) {
+        const p = this.player;
+        const hits = AROUND.map(n => this.enemies.find(e => !e.dying && e.x === p.x + n.x && e.y === p.y + n.y)).filter(Boolean);
+        if (!hits.length) { this.logMessage('Nothing in reach to spin into.', 'log-system'); return false; }
+        hits.forEach(enemy => {
+            const dmg = this.applyDamageToEnemy(enemy, this.getPlayerAttack() * 1.2 * ctx.power);
+            enemy.hp -= dmg;
+            if (ctx.t5) this.applyStatus(enemy, 'stun', 1);
+            this.triggerHitFlash(enemy); this.triggerKnockback(enemy, p.x, p.y); this.resetGhostDelay(enemy);
+            this.spawnDamageNumber(enemy.x, enemy.y, `-${dmg}`, '#f87171');
+            this.fxSlash(p.x, p.y, enemy.x, enemy.y, '#f87171', 260);
+        });
+        sfx.playHit(); this.triggerCameraShake(9, 180);
+        this.fxNova(p.x, p.y, '#ef4444', 1.6, 420);
+        setTimeout(() => this.fxNova(p.x, p.y, '#fca5a5', 2.1, 420), 110);
+        this.logMessage(`Whirlwind! ${hits.length} ${hits.length === 1 ? 'enemy' : 'enemies'} cut down.`, 'log-combat-player');
+        this.checkEnemyDeaths();
+        return true;
+    },
+
+    charge(ctx) {
+        const p = this.player;
+        let best = null;
+        for (const n of AROUND) {
+            for (let k = 1; k <= 3; k++) {
+                const x = p.x + n.x * k, y = p.y + n.y * k;
+                if (!this.map[y] || this.blocksLine(x, y)) break;
+                const enemy = this.enemies.find(e => !e.dying && e.x === x && e.y === y);
+                if (enemy) {
+                    if (this.fog[y][x] === 2 && (!best || k < best.k)) best = { enemy, n, k };
+                    break;
+                }
+                if (!this.isFreeSpawnTile(x, y)) break;
+            }
+        }
+        if (!best) { this.logMessage('No enemy in a straight line within 3 tiles.', 'log-system'); return false; }
+        const { enemy, n, k } = best;
+        const fromX = p.x, fromY = p.y;
+        p.x = fromX + n.x * (k - 1); p.y = fromY + n.y * (k - 1);
+        if (k > 1) this.fxBeam(fromX, fromY, p.x, p.y, '#ef4444', 260);
+        const dmg = this.applyDamageToEnemy(enemy, this.getPlayerAttack() * 1.5 * ctx.power);
+        enemy.hp -= dmg;
+        if (ctx.t5) this.applyStatus(enemy, 'stun', 2);
+        // Heavy knockback: the enemy is shoved one tile back if there is room
+        const px = enemy.x + n.x, py = enemy.y + n.y;
+        if (enemy.hp > 0 && !enemy.isBoss && this.isFreeSpawnTile(px, py)) { enemy.x = px; enemy.y = py; }
+        this.triggerHitFlash(enemy); this.triggerKnockback(enemy, p.x, p.y, 9); this.resetGhostDelay(enemy);
+        this.spawnDamageNumber(enemy.x, enemy.y, `-${dmg}`, '#ef4444');
+        this.fxImpact(enemy.x, enemy.y, '#fca5a5', 420);
+        sfx.playHit(); this.triggerCameraShake(12, 220);
+        this.logMessage(`You charge into ${enemy.name}!`, 'log-combat-player');
+        this.checkEnemyDeaths();
+        return true;
+    },
+
+    chain_lightning(ctx) {
+        const first = nearestVisible(this, 7);
+        if (!first) return false;
+        const hit = [first];
+        const jumps = ctx.t5 ? 4 : 2;
+        let last = first;
+        for (let j = 0; j < jumps; j++) {
+            let next = null, nd = 999;
+            this.enemies.forEach(e => {
+                if (e.dying || hit.includes(e) || !this.fog[e.y] || this.fog[e.y][e.x] !== 2) return;
+                const d = Math.hypot(e.x - last.x, e.y - last.y);
+                if (d <= 3 && d < nd) { next = e; nd = d; }
+            });
+            if (!next) break;
+            hit.push(next); last = next;
+        }
+        let from = this.player;
+        hit.forEach((e, i) => {
+            const dmg = this.applyDamageToEnemy(e, this.getPlayerAttack() * (i === 0 ? 1.3 : 0.8) * ctx.power);
+            e.hp -= dmg;
+            this.triggerHitFlash(e); this.resetGhostDelay(e);
+            this.spawnDamageNumber(e.x, e.y, `-${dmg}`, '#a5f3fc');
+            const fx = from.x, fy = from.y;
+            setTimeout(() => this.fxBeam(fx, fy, e.x, e.y, '#67e8f9', 300), i * 90);
+            from = e;
+        });
+        sfx.playMagic(); this.triggerCameraShake(6, 140);
+        this.fxCastCircle(this.player.x, this.player.y, '#67e8f9', 480);
+        this.logMessage(`Chain Lightning arcs through ${hit.length} ${hit.length === 1 ? 'enemy' : 'enemies'}!`, 'log-combat-magic');
+        this.checkEnemyDeaths();
+        return true;
+    },
+
+    blink(ctx) {
+        const p = this.player;
+        const foe = nearestVisible(this, 99);
+        if (!foe) { this.logMessage('Nothing to blink away from.', 'log-system'); return false; }
+        const dx = Math.sign(p.x - foe.x), dy = Math.sign(p.y - foe.y);
+        let spot = null;
+        for (let k = 3; k >= 1 && !spot; k--) {
+            const x = p.x + dx * k, y = p.y + dy * k;
+            if (this.isFreeSpawnTile(x, y)) spot = { x, y };
+        }
+        if (!spot) { this.logMessage('No room to blink.', 'log-system'); return false; }
+        const fromX = p.x, fromY = p.y;
+        p.x = spot.x; p.y = spot.y; p.path = [];
+        if (ctx.t5) p.freeSpell = true;
+        sfx.playMagic();
+        this.fxNova(fromX, fromY, '#c084fc', 1.3, 420);
+        this.fxBeam(fromX, fromY, spot.x, spot.y, '#c084fc', 260);
+        this.fxNova(spot.x, spot.y, '#c084fc', 1.3, 420);
+        this.logMessage('Blink!', 'log-combat-magic');
+        this.pickupAllAt(spot.x, spot.y);
+        return true;
+    },
+
+    fan_of_knives(ctx) {
+        const p = this.player;
+        const reach = ctx.t5 ? 3 : 2;
+        const hits = this.enemies.filter(e => !e.dying && Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y)) <= reach && this.fog[e.y] && this.fog[e.y][e.x] === 2);
+        if (!hits.length) { this.logMessage('No one close enough for the knives.', 'log-system'); return false; }
+        hits.forEach(enemy => {
+            const dmg = this.applyDamageToEnemy(enemy, this.getPlayerAttack() * 0.8 * ctx.power);
+            enemy.hp -= dmg;
+            this.applyStatus(enemy, 'poison', 3, { source: 'Fan of Knives' });
+            this.triggerHitFlash(enemy); this.resetGhostDelay(enemy);
+            this.spawnDamageNumber(enemy.x, enemy.y, `-${dmg}`, '#84cc16');
+            this.fxBeam(p.x, p.y, enemy.x, enemy.y, '#bef264', 220);
+        });
+        sfx.playHit();
+        this.fxNova(p.x, p.y, '#84cc16', reach, 420);
+        this.logMessage(`Fan of Knives hits ${hits.length} ${hits.length === 1 ? 'enemy' : 'enemies'}!`, 'log-combat-player');
+        this.checkEnemyDeaths();
+        return true;
+    },
+
+    // Enemies within 3 lose track of you and go searching where you stood (spec 5.12)
+    smoke_bomb(ctx) {
+        const p = this.player;
+        const caught = this.enemies.filter(e => !e.dying && !e.isBoss && Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y)) <= 3);
+        caught.forEach(e => {
+            e.aware = false;
+            e.search = { x: p.x, y: p.y, wait: 2 };
+            if (ctx.t5) this.applyStatus(e, 'stun', 1);
+        });
+        if (!this.smokeClouds) this.smokeClouds = [];
+        this.smokeClouds.push({ x: p.x, y: p.y, turns: 2 });
+        sfx.playMagic();
+        this.fxNova(p.x, p.y, '#9ca3af', 2.4, 700);
+        this.logMessage(caught.length ? `Smoke Bomb! ${caught.length} ${caught.length === 1 ? 'enemy loses' : 'enemies lose'} sight of you.` : 'Smoke Bomb!', 'log-combat-player');
+        return true;
+    },
 };

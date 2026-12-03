@@ -421,7 +421,8 @@ export const combatMethods = {
             }
 
             this.updateEnemyAwareness(enemy);
-            if (!enemy.aware) return;
+            if (!enemy.aware) { if (enemy.search) this.stepSearch(enemy); return; }
+            delete enemy.search;
 
             if (tickStatuses) enemy.combatTurns = (enemy.combatTurns || 0) + 1;
             this.runEnemyAction(enemy);
@@ -439,11 +440,51 @@ export const combatMethods = {
     // [old] 
     updateEnemyAwareness(enemy) {
         if (enemy.aware) return;
+        // Searching enemies can't spot a hero standing in smoke (spec 5.12)
+        if (enemy.search && this.playerInSmoke()) return;
         const dist = Math.hypot(this.player.x - enemy.x, this.player.y - enemy.y);
         const detectRadius = enemy.elite ? 5 : 3.5;
         if (dist <= detectRadius && this.fog[enemy.y] && this.fog[enemy.y][enemy.x] === 2) {
             enemy.aware = true;
+            delete enemy.search;
             this.logMessage(`${enemy.name} notices you!`, 'log-combat-enemy');
+        }
+    },
+
+    // Searching (spec 5.12): walk to the remembered tile, wait there, then give up.
+    // A tile it cannot reach counts as reached, so a searcher never gets stuck.
+    stepSearch(enemy) {
+        const s = enemy.search;
+        let walked = false;
+        if (enemy.x !== s.x || enemy.y !== s.y) {
+            const blockers = this.enemies.filter(e => !e.dying && e !== enemy).concat(this.allies);
+            const path = AStar.findPath(
+                this.map, this.mapWidth, this.mapHeight, enemy, { x: s.x, y: s.y }, blockers,
+                (x, y) => this.map[y][x] === 6, undefined,
+                { allowDiagonal: true, isCornerSolid: (x, y) => this.isDiagonalCornerSolid(x, y) }
+            );
+            const next = path[0];
+            if (next && !(next.x === this.player.x && next.y === this.player.y) && !this.allies.some(a => a.x === next.x && a.y === next.y)) {
+                enemy.x = next.x; enemy.y = next.y;
+                walked = true;
+            }
+        }
+        if (!walked && --s.wait <= 0) {
+            delete enemy.search;
+            if (this.fog[enemy.y] && this.fog[enemy.y][enemy.x] === 2) this.logMessage(`${enemy.name} gives up the search.`, 'log-system');
+        }
+    },
+
+    playerInSmoke() {
+        const p = this.player;
+        return !!(this.smokeClouds && this.smokeClouds.some(c => c.turns > 0 && Math.max(Math.abs(c.x - p.x), Math.abs(c.y - p.y)) <= 1));
+    },
+
+    // Smoke clouds (and later zones) count down after the enemies have acted
+    tickFieldEffects() {
+        if (this.smokeClouds && this.smokeClouds.length) {
+            this.smokeClouds.forEach(c => c.turns--);
+            this.smokeClouds = this.smokeClouds.filter(c => c.turns > 0);
         }
     },
 
@@ -1343,6 +1384,7 @@ export const combatMethods = {
 
         if (!skipEnemyTurn) this.processEnemyAI();
         this.updateAllies();
+        this.tickFieldEffects();
         this.updateUnstableFloor();
         this.updateFOV();
         this.updateStatsUI();
