@@ -6,6 +6,7 @@ import {
     ALL_CLASSES, MUTATOR_POOL, TRIALS_DB, todayKey, hashStr
 } from './data.js';
 import { xpToNext, paceLevelAtDepth, MAX_LEVEL } from './progression.js';
+import { starterKit, sanitizeLoadout } from './skillData.js';
 
 const AUTOSAVE_KEY = 'archonDescent_autosave';
 
@@ -96,10 +97,30 @@ export const runMethods = {
             this.player.maxSkillCooldown2 = 6;
         }
 
+        this.applyRunLoadout(playerClass);
+
         // Class base + level + permanent Archon Hub upgrades, then start at full HP/MP
         this.refreshPlayerStats();
         this.player.hp = this.player.maxHp; this.player.mp = this.player.maxMp;
         this.player.ghostHp = this.player.hp;
+    },
+
+    // The run's skills are fixed at the start (spec 5.6). Trials always use the free kit at Tier I.
+    buildLoadout(cls, kit, tierOf) {
+        const tiers = {};
+        [kit.passive, ...kit.actives, kit.ultimate].forEach(id => { if (id) tiers[id] = Math.max(1, tierOf(id) || 1); });
+        return { passive: kit.passive, actives: kit.actives.slice(0, 3), ultimate: kit.ultimate, tiers };
+    },
+
+    applyRunLoadout(cls) {
+        const owned = this.getOwnedSkills();
+        this.loadout = this.trialMode
+            ? this.buildLoadout(cls, starterKit(cls), () => 1)
+            : this.buildLoadout(cls, sanitizeLoadout(cls, (this.meta.lastLoadout || {})[cls] || null, owned), id => owned[id]);
+    },
+
+    skillTier(id) {
+        return (this.loadout && this.loadout.tiers && this.loadout.tiers[id]) || 1;
     },
 
     launchRun() {
@@ -444,6 +465,7 @@ export const runMethods = {
         return {
             v: 3,
             level: this.level, player: this.player, inventory: this.inventory, equipped: this.equipped,
+            loadout: this.loadout,
             talents: this.talents, relics: this.relics, allies: this.allies, playerTraps: this.playerTraps,
             ambushTriggers: this.ambushTriggers, hordeTriggers: this.hordeTriggers, hordeState: this.hordeState,
             secretWalls: this.secretWalls, classLockedWalls: this.classLockedWalls, switchLinks: this.switchLinks, shaftLinks: this.shaftLinks, currents: this.currents,
@@ -541,6 +563,8 @@ export const runMethods = {
         this.phoenixUsed = !!data.phoenixUsed; this.luckyCounter = data.luckyCounter || 0; this.momentumReady = !!data.momentumReady;
         this.seenRelicSynergies = data.seenRelicSynergies || [];
         const migratedStats = (data.v || 2) < 3 && this.migrateV2Player();
+        // Saves from before Phase 3 carry no loadout: resume with the class's free kit at Tier I
+        this.loadout = data.loadout || this.buildLoadout(this.player.classType, starterKit(this.player.classType), () => 1);
 
         this.textures.setBiome(data.biome || 'catacombs');
         this.particles = [];

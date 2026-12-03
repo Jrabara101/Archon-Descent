@@ -6,12 +6,24 @@ import {
     BOUNTY_POOL, BESTIARY_DB, ACHIEVEMENTS_DB, LORE_DB, TRIALS_DB, STORY_BEATS, RELIC_POOL,
     HUB_UPGRADES, ALL_CLASSES, MASTERY_KILL_THRESHOLD, BOSS_ACT_LORE, todayKey, hashStr
 } from './data.js';
+import { starterKit } from './skillData.js';
 
 const META_KEY = 'archonDescent_meta';
 const SETTINGS_KEY = 'archonDescent_settings';
 
+// Every class's free kit, owned at Tier I (spec 5.6/5.10)
+function starterSkills() {
+    const out = {};
+    for (const cls of ALL_CLASSES) {
+        const k = starterKit(cls);
+        [k.passive, ...k.actives, k.ultimate].forEach(id => { if (id) out[id] = 1; });
+    }
+    return out;
+}
+
 function metaDefaults() {
     return {
+        metaVersion: 2, skills: starterSkills(), lastLoadout: {},
         souls: 0, vitality: 0, power: 0, fortune: 0,
         bestiary: {}, lore: [], runHistory: [], dailyBest: null,
         achievements: {}, stats: {}, titles: [],
@@ -38,6 +50,12 @@ function migrateMeta(raw) {
         }));
         meta.runHistory = [...(meta.runHistory || []), ...converted].slice(0, 30);
         delete meta.history;
+    }
+    // Meta v2 (Phase 3): owned skills with tiers and the last loadout per class
+    if (raw.metaVersion !== 2) {
+        meta.skills = { ...starterSkills(), ...(raw.skills || {}) };
+        meta.lastLoadout = raw.lastLoadout || {};
+        meta.metaVersion = 2;
     }
     if (raw.greed && !raw.fortune) { meta.fortune = raw.greed; delete meta.greed; }
     if (raw.stats && raw.stats.maxAscensionTier && !(raw.stats.maxAscension >= raw.stats.maxAscensionTier)) {
@@ -341,6 +359,14 @@ export const metaMethods = {
     formatTime(ms) {
         const s = Math.floor((ms || 0) / 1000);
         return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+    },
+
+    getOwnedSkills() { return (this.meta && this.meta.skills) || {}; },
+
+    setLastLoadout(cls, loadout) {
+        if (!this.meta.lastLoadout) this.meta.lastLoadout = {};
+        this.meta.lastLoadout[cls] = { passive: loadout.passive, actives: (loadout.actives || []).slice(0, 3) };
+        this.saveMeta();
     },
 
     // Loadout preset: softly biases future talent drafts for this class toward this run's picks.
