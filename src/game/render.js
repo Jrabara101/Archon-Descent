@@ -1,3 +1,5 @@
+import { itemIconKey } from './iconArt.js';
+
 
 
 export const renderMethods = {
@@ -156,7 +158,9 @@ export const renderMethods = {
         this.playerTraps.forEach(t => {
             if (t.x >= startX && t.x < endX && t.y >= startY && t.y < endY && this.fog[t.y][t.x] === 2) {
                 this.ctx.globalAlpha = 0.75;
-                this.ctx.font = '16px serif'; this.ctx.fillText('🪤', t.x*this.tileSize+ox+8, t.y*this.tileSize+oy+22);
+                const trapSpr = this.iconSprites && this.iconSprites.get('trap');
+                if (trapSpr) this.ctx.drawImage(trapSpr, t.x*this.tileSize+ox+6, t.y*this.tileSize+oy+6, 20, 20);
+                else { this.ctx.font = '16px serif'; this.ctx.fillText('🪤', t.x*this.tileSize+ox+8, t.y*this.tileSize+oy+22); }
                 this.ctx.globalAlpha = 1;
             }
         });
@@ -182,7 +186,9 @@ export const renderMethods = {
                 if (item.popVz !== undefined && (item.popZ > 0.5 || item.popVz !== 0)) bobY = -(item.popZ || 0);
                 else bobY = -Math.abs(Math.sin(Date.now()*0.0025 + item.x*13 + item.y*7)) * 3;
                 this.ctx.shadowBlur = 8; this.ctx.shadowColor = item.isGold ? '#facc15' : item.isRelic ? '#f0abfc' : this.getRarityColor(item.rarity);
-                this.ctx.font = '16px serif'; this.ctx.fillText(item.icon, item.x*this.tileSize+ox+8, item.y*this.tileSize+oy+22+bobY);
+                const itemSpr = this.iconSprites && this.iconSprites.get(item.isGold ? 'coin' : itemIconKey(item));
+                if (itemSpr) this.ctx.drawImage(itemSpr, item.x*this.tileSize+ox+6, item.y*this.tileSize+oy+6+bobY, 20, 20);
+                else { this.ctx.font = '16px serif'; this.ctx.fillText(item.icon, item.x*this.tileSize+ox+8, item.y*this.tileSize+oy+22+bobY); }
                 this.ctx.shadowBlur = 0;
             }
         });

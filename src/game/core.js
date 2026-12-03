@@ -4,6 +4,7 @@
 // React only through the `ui` bridge (see src/bridge/store.js).
 // ============================================================================
 import { TextureCache, PlayerSpriteCache } from './sprites.js';
+import { IconSpriteCache } from './iconArt.js';
 import { music, sfx } from './audio.js';
 import {
     PLAYER_COLORS, MASTERY_COLORS, MASTERY_KILL_THRESHOLD, RELIC_POOL, BOUNTY_POOL,
@@ -38,6 +39,7 @@ export class DungeonEngine {
 
         this.textures = new TextureCache(this.tileSize);
         this.playerSprites = new PlayerSpriteCache(this.tileSize);
+        this.iconSprites = new IconSpriteCache();
 
         this.level = 1;
         this.player = null;

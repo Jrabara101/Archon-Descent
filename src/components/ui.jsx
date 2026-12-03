@@ -1,6 +1,14 @@
 import { useEffect, useRef } from 'react';
 import { ChevronLeft } from 'lucide-react';
 import { ui } from '../bridge/store.js';
+import { ICON_SVG, iconKeyFor, itemIconKey } from '../game/iconArt.js';
+
+/** Renders an emoji glyph as our own SVG when one exists (device-font independent), else the emoji. */
+export function GameIcon({ glyph, iconKey, className = '' }) {
+    const key = iconKey || iconKeyFor(glyph);
+    if (!key || !ICON_SVG[key]) return glyph || null;
+    return <svg className={`gicon ${className}`.trim()} viewBox="0 0 24 24" aria-hidden="true" focusable="false" dangerouslySetInnerHTML={{ __html: ICON_SVG[key] }} />;
+}
 
 export const artUrl = (key, small = false) => `${import.meta.env.BASE_URL}art/${key}${small ? '-sm' : ''}.webp`;
 
@@ -95,7 +103,7 @@ export function ItemGlyph({ item, size = 'md' }) {
     if (!item) return <span className={`glyph glyph--${size} glyph--empty`} />;
     return (
         <span className={`glyph glyph--${size} rarity-${item.rarity || 'common'}${item.uniqueId ? ' glyph--unique' : ''}`} aria-hidden="true">
-            {item.icon}
+            <GameIcon glyph={item.icon} iconKey={itemIconKey(item)} />
         </span>
     );
 }

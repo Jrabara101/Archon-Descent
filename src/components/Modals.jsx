@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Camera, Home, RotateCcw, Flame, Play as PlayIcon, Settings as SettingsIcon, Star, LogOut, Skull, HelpCircle } from 'lucide-react';
 import { useStore, ui } from '../bridge/store.js';
 import { getEngine } from '../bridge/engine.js';
-import { Modal, ItemGlyph, itemStatLine, formatTime, depthCode } from './ui.jsx';
+import { Modal, ItemGlyph, GameIcon, itemStatLine, formatTime, depthCode } from './ui.jsx';
 import HowToPlayModal from './HowToPlayModal.jsx';
 import { SettingsBody } from '../pages/Settings.jsx';
 import { CLASS_INFO, LORE_DB } from '../game/data.js';
@@ -36,13 +36,13 @@ function Shop({ bark }) {
         <Modal title="Merchant camp" tone="epic"
             actions={<button className="btn" onClick={() => ui.closeModal('shop')}>Leave camp</button>}>
             <p className="modal__lede">“{bark}”</p>
-            <p className="modal__gold num">🪙 {hud ? hud.gold : 0} gold</p>
+            <p className="modal__gold num"><GameIcon iconKey="coin" /> {hud ? hud.gold : 0} gold</p>
             <div className="stock">
                 {stock.map(it => {
                     const afford = hud && hud.gold >= it.price;
                     return (
                         <button key={it.id} className="stock__item" disabled={!afford} onClick={() => setMsg(engine.buyShopItem(it.id))}>
-                            <span className="stock__icon" aria-hidden="true">{it.icon}</span>
+                            <span className="stock__icon" aria-hidden="true"><GameIcon glyph={it.icon} /></span>
                             <span className="stock__name">{it.name}<span className="stock__desc">{it.desc}</span></span>
                             <span className="stock__price num">{it.price}</span>
                         </button>

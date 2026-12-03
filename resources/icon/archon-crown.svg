@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="162 120 700 700">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="50%" r="72%">
+      <stop offset="0" stop-color="#1f1a0a"/>
+      <stop offset="0.55" stop-color="#0d0c10"/>
+      <stop offset="1" stop-color="#050507"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fef3c7"/>
+      <stop offset="0.45" stop-color="#facc15"/>
+      <stop offset="1" stop-color="#a16207"/>
+    </linearGradient>
+    <radialGradient id="eye" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#e0f2fe"/>
+      <stop offset="0.4" stop-color="#38bdf8"/>
+      <stop offset="1" stop-color="#1e3a8a"/>
+    </radialGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="20" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <!-- skull of the archon -->
+  <path d="M512 400c-118 0-196 80-196 190 0 62 28 108 70 134v62h252v-62c42-26 70-72 70-134 0-110-78-190-196-190Z" fill="#e7e5e4" stroke="#0c0a09" stroke-width="16" stroke-linejoin="round"/>
+  <path d="M400 786v-50M456 786v-50M512 786v-50M568 786v-50M624 786v-50" stroke="#0c0a09" stroke-width="12"/>
+  <g filter="url(#glow)">
+    <ellipse cx="438" cy="590" rx="52" ry="46" fill="url(#eye)"/>
+    <ellipse cx="586" cy="590" rx="52" ry="46" fill="url(#eye)"/>
+  </g>
+  <path d="M512 640 488 690h48Z" fill="#0c0a09"/>
+  <!-- crown -->
+  <g filter="url(#glow)">
+    <path d="M300 440 330 230 420 340 512 190 604 340 694 230 724 440Z" fill="url(#gold)" stroke="#422006" stroke-width="16" stroke-linejoin="round"/>
+  </g>
+  <rect x="296" y="420" width="432" height="54" rx="12" fill="url(#gold)" stroke="#422006" stroke-width="14"/>
+  <g stroke="#422006" stroke-width="8">
+    <circle cx="512" cy="447" r="18" fill="#ef4444"/>
+    <circle cx="404" cy="447" r="13" fill="#38bdf8"/>
+    <circle cx="620" cy="447" r="13" fill="#38bdf8"/>
+    <circle cx="512" cy="190" r="16" fill="#a855f7"/>
+    <circle cx="330" cy="230" r="13" fill="#fef3c7"/>
+    <circle cx="694" cy="230" r="13" fill="#fef3c7"/>
+  </g>
+</svg>

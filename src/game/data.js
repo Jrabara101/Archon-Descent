@@ -2,12 +2,11 @@
 // --- ARCHON'S DESCENT - GAME DATA & CONFIGURATION ---
 // ============================================================================
 
-export const GAME_VERSION = '2.2.1';
+export const GAME_VERSION = '2.2.2';
 export const CHANGELOG_ENTRIES = [
-    'Responsive mobile landscape Welcome and Class Select layouts that fit cleanly across the full screen without clipping.',
-    'Compacted the landscape Dungeon HUD so the Vitals panel, D-pad, minimap, and skill belt never overlap.',
-    'Enabled Android immersive fullscreen mode to hide the system status and navigation bars while playing.',
-    'Includes the tabbed pre-run How to Play guide for PC and Android (also available from Title, Pause, and Settings).'
+    'New Archon Crown app icon and splash screen for the Android app and the web version.',
+    'Gold coins, potions, and gear now use crisp built-in icons instead of emoji, so they no longer show as empty boxes on older Android phones.',
+    'Includes the responsive landscape layouts and Android immersive fullscreen from v2.2.1.'
 ];
 
 export const RARITY_COLORS = { common: '#94a3b8', rare: '#3b82f6', epic: '#a855f7', legendary: '#eab308' };
