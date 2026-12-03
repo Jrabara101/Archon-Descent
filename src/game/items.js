@@ -1,6 +1,6 @@
 import { MERCHANT_BARKS, UNIQUE_ITEMS_DB, WEAPON_TRAITS, RELIC_POOL, CLASS_TALENTS, TALENT_SYNERGIES, RELIC_SYNERGIES, LORE_DB, BASE_TALENTS, TALENT_DEFS } from './data.js';
 import { sfx } from './audio.js';
-import { derivePlayerStats, xpToNext, MAX_LEVEL } from './progression.js';
+import { derivePlayerStats, xpToNext, MAX_LEVEL, gearStatBonus, GEAR_RARITY_MULT, scaleEnemy } from './progression.js';
 import { SKILL_TUNING } from './data.js';
 
 export const itemMethods = {
@@ -193,7 +193,7 @@ export const itemMethods = {
             shrine.forgeOffer = {
                 id: `it_${Math.random().toString(36).substr(2, 9)}`,
                 name: `Forge-Wrought Blade ${pick.suffixName}`,
-                type: 'weapon', rarity: 'epic', statBonus: 6 + Math.floor(this.level * 0.8), icon: '🗡️', weaponTrait: pick.id
+                type: 'weapon', rarity: 'epic', statBonus: gearStatBonus(this.level, GEAR_RARITY_MULT.epic), icon: '🗡️', weaponTrait: pick.id
             };
         }
         const offer = { ...shrine.forgeOffer };
@@ -242,8 +242,9 @@ export const itemMethods = {
         if (chest.mimic) {
             // The chest was never a chest
             this.chests.splice(chestIdx, 1);
-            const hp = 30 + this.level * 6;
-            this.enemies.push({ x: chest.x, y: chest.y, visualX: chest.x, visualY: chest.y, name: 'Mimic', hp, maxHp: hp, atk: 8 + this.level * 2, def: this.level, xpReward: 60 + this.level * 8, icon: '😈', color: '#f59e0b', codexKey: 'mimic', ai: 'melee', statuses: [], aware: true, elite: false, affixes: [], hitFlash: 0, knockX: 0, knockY: 0, ghostHp: hp, ghostDelay: 0, dying: false, deathTimer: 0 });
+            const m = scaleEnemy({ hp: 30, atk: 8, def: 0, xp: 60 }, this.level);
+            const hp = Math.round(m.hp * 1.3); // a Mimic is a little tougher than the floor's usual enemy
+            this.enemies.push({ x: chest.x, y: chest.y, visualX: chest.x, visualY: chest.y, name: 'Mimic', hp, maxHp: hp, atk: m.atk, def: m.def, xpReward: m.xp, icon: '😈', color: '#f59e0b', codexKey: 'mimic', ai: 'melee', statuses: [], aware: true, elite: false, affixes: [], hitFlash: 0, knockX: 0, knockY: 0, ghostHp: hp, ghostDelay: 0, dying: false, deathTimer: 0 });
             sfx.playHurt();
             this.triggerCameraShake(10, 220);
             this.spawnShards(chest.x, chest.y, '#b45309');
@@ -408,7 +409,7 @@ export const itemMethods = {
             const available = UNIQUE_ITEMS_DB.filter(u => !owned.has(u.id));
             if (available.length > 0) {
                 const u = available[Math.floor(Math.random() * available.length)];
-                const bonus = u.statBonus + Math.floor(this.level * 0.5);
+                const bonus = u.type === 'accessory' ? u.statBonus + Math.floor(this.level * 0.5) : u.statBonus + gearStatBonus(this.level, 1);
                 return { id: `unique_${u.id}_${Date.now()}`, uniqueId: u.id, name: u.name, type: u.type, rarity: 'legendary', statBonus: bonus, icon: u.icon, uniqueEffect: u.uniqueEffect, lore: u.lore };
             }
         }
@@ -421,7 +422,11 @@ export const itemMethods = {
 
         const name = `${prefixes[rarity.id][Math.floor(Math.random() * prefixes[rarity.id].length)]} ${suffixes[type][Math.floor(Math.random() * suffixes[type].length)]}`;
         let mult = rarity.id === 'rare' ? 2 : rarity.id === 'epic' ? 4 : rarity.id === 'legendary' ? 8 : 1;
-        const statBonus = Math.floor(Math.random() * 3 + 1) * mult + Math.floor(this.level * 0.5);
+        // Accessories only feed sight radius (statBonus / 2), so they keep their small classic roll.
+        // Everything else scales with depth and rarity, ±15% (spec 5.1).
+        const statBonus = type === 'accessory'
+            ? Math.floor(Math.random() * 3 + 1) * mult + Math.floor(this.level * 0.5)
+            : gearStatBonus(this.level, (GEAR_RARITY_MULT[rarity.id] || 1) * (0.85 + Math.random() * 0.3));
 
         const item = { id: `it_${Math.random().toString(36).substr(2, 9)}`, name, type, rarity: rarity.id, statBonus, icon: icons[type] };
         if (type === 'weapon' && rarity.id !== 'common' && Math.random() < 0.3) {

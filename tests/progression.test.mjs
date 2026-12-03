@@ -72,3 +72,11 @@ test('sumModifiers adds percents, never multiplies', () => {
     assert.deepEqual(sumModifiers(mods, 'atk'), { flat: 5, pct: 0 });
     assert.deepEqual(sumModifiers(undefined, 'atk'), { flat: 0, pct: 0 });
 });
+
+test('minions are weaker than normal enemies at the same depth', async () => {
+    const { scaleMinion, scaleEnemy, GEAR_RARITY_MULT } = await import('../src/game/progression.js');
+    const base = { hp: 10, atk: 5, def: 0, xp: 5 };
+    assert.ok(scaleMinion(base, 18).hp < scaleEnemy(base, 18).hp);
+    assert.ok(scaleMinion(base, 18).atk < scaleEnemy(base, 18).atk);
+    assert.ok(GEAR_RARITY_MULT.common < GEAR_RARITY_MULT.rare && GEAR_RARITY_MULT.rare < GEAR_RARITY_MULT.epic && GEAR_RARITY_MULT.epic < GEAR_RARITY_MULT.legendary);
+});

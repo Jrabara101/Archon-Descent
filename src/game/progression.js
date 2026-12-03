@@ -156,3 +156,13 @@ export function paceLevelAtDepth(depth, { xpBonusPct = 0 } = {}) {
     }
     return lvl;
 }
+
+// Found gear: rarity sets the size of the bonus (a typical mid-run find is ~1.5, as in the balance sim)
+export const GEAR_RARITY_MULT = { common: 0.8, rare: 1.1, epic: 1.5, legendary: 2 };
+
+// Summoned adds (Void Spawn, boss minions) scale with depth but stay weaker than a normal enemy
+export const MINION_MULT = { hp: 0.4, atk: 0.7 };
+export function scaleMinion(base, depth) {
+    const s = scaleEnemy(base, depth);
+    return { ...s, hp: Math.max(1, Math.round(s.hp * MINION_MULT.hp)), atk: Math.max(1, Math.round(s.atk * MINION_MULT.atk)) };
+}

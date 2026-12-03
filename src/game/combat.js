@@ -1,7 +1,7 @@
 import { CAPTIVE_BARKS, CAPTIVE_CLASS_BARKS, CAPTIVE_ACT_LINES, CLASS_WALL_VERBS, AFFIX_NAMES, GUARDIAN_INTERVAL } from './data.js';
 import { sfx, music } from './audio.js';
 import { AStar } from './astar.js';
-import { computeHit, hazardScale } from './progression.js';
+import { computeHit, hazardScale, scaleMinion } from './progression.js';
 
 export const combatMethods = {
     // [old] 
@@ -424,13 +424,13 @@ export const combatMethods = {
             this.triggerCameraShake(14, 300);
             const tide = enemy.codexKey === 'tidemother';
             const minion = tide
-                ? { name: 'Brine Spawn', icon: '🦐', color: '#5eead4', codexKey: 'brine_spawn', hp: 20 + this.level * 3, atk: 7 + this.level }
-                : { name: 'Bound Wraith', icon: '👻', color: '#a855f7', codexKey: 'bound_wraith', hp: 30 + this.level * 4, atk: 8 + this.level };
+                ? { name: 'Brine Spawn', icon: '🦐', color: '#5eead4', codexKey: 'brine_spawn', ...scaleMinion({ hp: 20, atk: 7, def: 1, xp: 25 }, this.level) }
+                : { name: 'Bound Wraith', icon: '👻', color: '#a855f7', codexKey: 'bound_wraith', ...scaleMinion({ hp: 30, atk: 8, def: 1, xp: 25 }, this.level) };
             for (let i = 0; i < (tide ? 3 : 2); i++) {
                 const sx = enemy.x + (Math.random() < 0.5 ? 2 : -2) + (i === 2 ? 1 : 0);
                 const sy = enemy.y + (Math.random() < 0.5 ? 2 : -2);
                 if (this.isFreeSpawnTile(sx, sy)) {
-                    this.enemies.push({ x: sx, y: sy, visualX: sx, visualY: sy, name: minion.name, hp: minion.hp, maxHp: minion.hp, atk: minion.atk, def: 1, xpReward: 25, icon: minion.icon, color: minion.color, codexKey: minion.codexKey, ai: 'melee', statuses: [], aware: true, elite: false, affixes: [], hitFlash: 0, knockX: 0, knockY: 0, ghostHp: minion.hp, ghostDelay: 0, dying: false, deathTimer: 0, boundToBoss: true });
+                    this.enemies.push({ x: sx, y: sy, visualX: sx, visualY: sy, name: minion.name, hp: minion.hp, maxHp: minion.hp, atk: minion.atk, def: minion.def, xpReward: minion.xp, icon: minion.icon, color: minion.color, codexKey: minion.codexKey, ai: 'melee', statuses: [], aware: true, elite: false, affixes: [], hitFlash: 0, knockX: 0, knockY: 0, ghostHp: minion.hp, ghostDelay: 0, dying: false, deathTimer: 0, boundToBoss: true });
                 }
             }
             if (tide) {
@@ -536,7 +536,8 @@ export const combatMethods = {
             let sx = enemy.x + (Math.random() < 0.5 ? 1 : -1);
             let sy = enemy.y + (Math.random() < 0.5 ? 1 : -1);
             if (this.isFreeSpawnTile(sx, sy)) {
-                this.enemies.push({ x: sx, y: sy, visualX: sx, visualY: sy, name: 'Void Spawn', hp: 10, maxHp: 10, atk: 5, def: 0, xpReward: 5, icon: '👾', color: '#a855f7', codexKey: 'void_spawn', ai: 'melee', statuses: [], aware: true, elite: false, affixes: [], hitFlash: 0, knockX: 0, knockY: 0, ghostHp: 10, ghostDelay: 0, dying: false, deathTimer: 0 });
+                const vs = scaleMinion({ hp: 10, atk: 5, def: 0, xp: 5 }, this.level);
+                this.enemies.push({ x: sx, y: sy, visualX: sx, visualY: sy, name: 'Void Spawn', hp: vs.hp, maxHp: vs.hp, atk: vs.atk, def: vs.def, xpReward: vs.xp, icon: '👾', color: '#a855f7', codexKey: 'void_spawn', ai: 'melee', statuses: [], aware: true, elite: false, affixes: [], hitFlash: 0, knockX: 0, knockY: 0, ghostHp: vs.hp, ghostDelay: 0, dying: false, deathTimer: 0 });
                 this.logMessage(`${enemy.name} summons a minion!`, 'log-system');
                 return;
             }

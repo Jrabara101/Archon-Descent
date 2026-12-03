@@ -5,7 +5,7 @@ import { sfx, music } from './audio.js';
 import {
     ALL_CLASSES, MUTATOR_POOL, TRIALS_DB, todayKey, hashStr
 } from './data.js';
-import { xpToNext } from './progression.js';
+import { xpToNext, paceLevelAtDepth, MAX_LEVEL } from './progression.js';
 
 const AUTOSAVE_KEY = 'archonDescent_autosave';
 
@@ -161,6 +161,16 @@ export const runMethods = {
         }
     },
 
+    // Modes that begin deep (Boss Rush, Endless, Trials) start the hero at the expected level for that
+    // depth, without talent picks (spec 5.3 pace curve)
+    setStartingLevel(level) {
+        const p = this.player; if (!p) return;
+        p.lvl = Math.max(1, Math.min(MAX_LEVEL, level));
+        p.xp = 0; p.xpNeeded = xpToNext(Math.min(p.lvl, MAX_LEVEL - 1));
+        this.refreshPlayerStats();
+        p.hp = p.maxHp; p.mp = p.maxMp; p.ghostHp = p.hp;
+    },
+
     startBossRush(playerClass) {
         if (!this.isBossRushUnlocked()) return;
         this.clearAutosave();
@@ -172,6 +182,7 @@ export const runMethods = {
         this.ascensionTier = 0;
         this.level = 10;
         this.initNewPlayer(playerClass);
+        this.setStartingLevel(paceLevelAtDepth(this.level));
         this.launchRun();
         this.logMessage(`BOSS RUSH: face all ${this.bossRushOrder.length} floor guardians in sequence. No exploring, no loot runs — just steel and nerve.`, 'log-level');
     },
@@ -186,6 +197,7 @@ export const runMethods = {
         this.endlessBreatherTimer = 0;
         this.level = 5;
         this.initNewPlayer(playerClass);
+        this.setStartingLevel(paceLevelAtDepth(this.level));
         this.launchRun();
         this.logMessage('ENDLESS MODE: survive as many waves as you can. There is no exit but death.', 'log-level');
     },
@@ -200,6 +212,7 @@ export const runMethods = {
         this.trialMode = true; this.trialId = trialId; this.trialSeed = trial.seed;
         this.level = trial.level;
         this.initNewPlayer(trial.cls);
+        this.setStartingLevel(paceLevelAtDepth(this.level));
         this.activeMutators = trial.mutators.slice();
         this.applyMutatorEffects();
         this.launchRun();
