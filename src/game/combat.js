@@ -1,6 +1,7 @@
 import { CAPTIVE_BARKS, CAPTIVE_CLASS_BARKS, CAPTIVE_ACT_LINES, CLASS_WALL_VERBS, AFFIX_NAMES, GUARDIAN_INTERVAL } from './data.js';
 import { sfx, music } from './audio.js';
 import { AStar } from './astar.js';
+import { computeHit, hazardScale } from './progression.js';
 
 export const combatMethods = {
     // [old] 
@@ -15,12 +16,17 @@ export const combatMethods = {
         return Math.max(3, r);
     },
 
-    // [old] 
+    // Hazards (traps, lava, barrels, exploders) ignore DEF and grow with depth (spec 5.2)
+    hazardDamage(base) {
+        return Math.max(1, Math.round(base * hazardScale(this.level)));
+    },
+
+    // [old]
     damagePlayer(rawDmg) {
         let dmg = rawDmg * this.getIncomingDamageMultiplier();
         if (this.relics.includes('glass_cannon')) dmg *= 1.15;
         if (this.activeMutators && this.activeMutators.includes('glass')) dmg *= 1.3;
-        if (this.relics.includes('stoneheart')) dmg -= 2;
+        if (this.relics.includes('stoneheart')) dmg *= 0.9;
         dmg = Math.max(1, Math.ceil(dmg));
         this.player.hp -= dmg;
         if (this.player.hp <= 0 && this.relics.includes('phoenix_feather') && !this.phoenixUsed) {
@@ -44,14 +50,15 @@ export const combatMethods = {
             this.fxNova(enemy.x, enemy.y, '#7dd3fc', 0.9, 360);
             return 0;
         }
-        let dmg = rawDmg;
-        if (enemy.affixes && enemy.affixes.includes('armored')) dmg = dmg * 0.6;
+        let mult = 1;
+        if (enemy.affixes && enemy.affixes.includes('armored')) mult *= 0.6;
         // Tank enemies guard nearby allies, soaking some of the damage meant for them
         if (enemy.ai !== 'tank' && this.enemies.some(e => e !== enemy && e.ai === 'tank' && !e.dying && e.hp > 0 && Math.abs(e.x - enemy.x) <= 2 && Math.abs(e.y - enemy.y) <= 2)) {
-            dmg *= 0.7;
+            mult *= 0.7;
         }
-        if (this.player && this.player.forgeDamageBonus) dmg *= 1 + this.player.forgeDamageBonus;
-        return Math.max(1, Math.round(dmg));
+        if (this.player && this.player.forgeDamageBonus) mult *= 1 + this.player.forgeDamageBonus;
+        // Ratio mitigation by the enemy's DEF, ±10% spread, rounded once (spec 5.2)
+        return computeHit(rawDmg, enemy.def, { mult });
     },
 
     // [old] 
@@ -123,7 +130,8 @@ export const combatMethods = {
     combatRound(enemyIdx, isBonus = false) {
         const enemy = this.enemies[enemyIdx];
         const isSneak = !isBonus && enemy.aware === false; // unaware target: guaranteed critical strike
-        let rawDmg = Math.max(1, this.getPlayerAttack() - enemy.def);
+        // Enemy DEF is applied once, inside applyDamageToEnemy
+        let rawDmg = this.getPlayerAttack();
         let forcedCrit = false;
         if (this.momentumReady) {
             rawDmg = Math.ceil(rawDmg * 1.5);
@@ -263,7 +271,7 @@ export const combatMethods = {
                     this.logMessage(`${enemy.name} explodes!`, 'log-combat-enemy');
                     if (Math.abs(this.player.x - enemy.x) <= 1 && Math.abs(this.player.y - enemy.y) <= 1) {
                         this.lastAttacker = enemy.name;
-                        const bdmg = this.damagePlayer(15);
+                        const bdmg = this.damagePlayer(this.hazardDamage(15));
                         this.spawnDamageNumber(this.player.x, this.player.y, `-${bdmg}`, '#fb7185');
                         this.triggerHitFlash(this.player); this.resetGhostDelay(this.player); this.triggerCameraShake(10, 200);
                     }
@@ -318,7 +326,7 @@ export const combatMethods = {
 
         if (Math.abs(this.player.x - x) <= 1 && Math.abs(this.player.y - y) <= 1) {
             this.lastAttacker = 'an exploding barrel';
-            const dmg = this.damagePlayer(18 + this.level * 1.5);
+            const dmg = this.damagePlayer(this.hazardDamage(18));
             this.triggerHitFlash(this.player); this.resetGhostDelay(this.player);
             this.spawnDamageNumber(this.player.x, this.player.y, `-${dmg}`, '#fb7185');
             this.logMessage(`Caught in the blast for ${dmg}!`, 'log-combat-enemy');
@@ -327,7 +335,7 @@ export const combatMethods = {
         this.enemies.forEach(e => {
             if (e.dying) return;
             if (Math.abs(e.x - x) <= 1 && Math.abs(e.y - y) <= 1) {
-                const dmg = this.applyDamageToEnemy(e, 22 + this.level * 1.5);
+                const dmg = this.applyDamageToEnemy(e, this.hazardDamage(22));
                 e.hp -= dmg;
                 this.triggerHitFlash(e); this.resetGhostDelay(e);
                 this.spawnDamageNumber(e.x, e.y, `-${dmg}`, '#fb7185');
@@ -505,7 +513,7 @@ export const combatMethods = {
                 this.particles.push({ x: enemy.visualX * this.tileSize, y: enemy.visualY * this.tileSize, tx: this.player.visualX * this.tileSize, ty: this.player.visualY * this.tileSize, life: 1, decay: 0.1, type: 'projectile', color: '#d1d5db', trailTimer: 0, cb: () => {
                     if (this.gameOverHandled || !this.player) return;
                     this.lastAttacker = enemy.name;
-                    const dmg = this.damagePlayer(Math.max(1, enemy.atk - this.getPlayerDefense()));
+                    const dmg = this.damagePlayer(computeHit(enemy.atk, this.getPlayerDefense()));
                     this.triggerHitFlash(this.player); this.triggerKnockback(this.player, enemy.x, enemy.y); this.resetGhostDelay(this.player);
                     this.spawnBloodParticles(this.player.x, this.player.y, '#fb7185');
                     this.spawnSparks(this.player.x, this.player.y);
@@ -547,7 +555,7 @@ export const combatMethods = {
 
         if (dist <= 1.5 && this.hasClearLine(enemy.x, enemy.y, this.player.x, this.player.y)) {
             this.lastAttacker = enemy.name;
-            const dmg = this.damagePlayer(Math.max(1, enemy.atk - this.getPlayerDefense()));
+            const dmg = this.damagePlayer(computeHit(enemy.atk, this.getPlayerDefense()));
             if (this.talents.includes('thorns') || (this.equipped.shield && this.equipped.shield.uniqueEffect === 'thorns')) {
                 let thornsPct = 0.25;
                 // Shield Wall (warrior talent): reflection grows as your HP drops
@@ -1122,7 +1130,7 @@ export const combatMethods = {
                     this.logMessage('Your charm turns the spikes aside.', 'log-system');
                 } else {
                     this.lastAttacker = 'a spike trap';
-                    const dmg = this.damagePlayer(5);
+                    const dmg = this.damagePlayer(this.hazardDamage(5));
                     this.triggerHitFlash(this.player); this.resetGhostDelay(this.player);
                     this.logMessage('Stepped on spikes!', 'log-combat-enemy');
                     sfx.playHurt();
@@ -1130,7 +1138,7 @@ export const combatMethods = {
                 }
             }
         } else if (steppedTile === 7) {
-            let base = 8 + Math.floor(this.level * 0.5);
+            let base = this.hazardDamage(8);
             if (this.relics.includes('frost_walker')) base = Math.ceil(base / 2);
             this.lastAttacker = 'a lava pool';
             const dmg = this.damagePlayer(base);
@@ -1223,7 +1231,7 @@ export const combatMethods = {
                 const hitPlayer = t.thin ? (this.player.x === t.x && this.player.y === t.y) : (Math.abs(this.player.x - t.x) <= 1 && Math.abs(this.player.y - t.y) <= 1);
                 if (hitPlayer) {
                     this.lastAttacker = t.source || 'a telegraphed blast';
-                    const dmg = this.damagePlayer(t.dmg);
+                    const dmg = this.damagePlayer(computeHit(t.dmg, this.getPlayerDefense()));
                     this.triggerHitFlash(this.player); this.resetGhostDelay(this.player);
                     this.logMessage(`Struck by a telegraphed attack for ${dmg}!`, 'log-combat-enemy');
                     sfx.playHurt();
