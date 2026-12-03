@@ -22,7 +22,8 @@ export const GUIDE_CONTROLS = {
     pc: [
         { action: 'Move / Bump to attack', keys: ['WASD', 'Arrows', 'Numpad'], note: 'Hold to keep walking' },
         { action: 'Move diagonally', keys: ['W+D', 'Numpad 7 9 1 3'], note: 'Press two cardinal keys together' },
-        { action: 'Click to walk or act', keys: ['Left Click'], note: 'Click any visible tile to path there, or an adjacent tile to attack/open' },
+        { action: 'Click to walk or act', keys: ['Left Click'], note: 'Click any visible tile to path there, or an adjacent tile to attack/open (Rangers shoot enemies in range instead)' },
+        { action: 'Shoot (Ranger)', keys: ['Click Enemy', 'F'], note: 'Shoots a visible enemy up to 4 tiles away with a clear line; F picks the nearest' },
         { action: 'Wait one turn', keys: ['Space', '.'], note: 'Lets enemies step closer and ticks cooldowns' },
         { action: 'Class skills', keys: ['1', '4', '5'], note: 'Key 5 is your Level 10 Ultimate' },
         { action: 'Health / Mana potion', keys: ['2 / Q', '3 / E'], note: 'Free action — does not end your turn' },
@@ -32,6 +33,7 @@ export const GUIDE_CONTROLS = {
     android: [
         { action: 'Move / Bump to attack', keys: ['8-Way Pad'], note: 'Bottom-left pad; hold any arrow or diagonal to keep walking' },
         { action: 'Tap-to-walk or interact', keys: ['Tap Tile'], note: 'Tap a visible floor tile to auto-walk; tap an adjacent enemy, chest or shrine to act' },
+        { action: 'Shoot (Ranger)', keys: ['Tap Enemy'], note: 'Tap a visible enemy up to 4 tiles away to shoot it' },
         { action: 'Wait one turn', keys: ['Hourglass'], note: 'Center button on the movement pad; baits enemies and ticks cooldowns' },
         { action: 'Class skills', keys: ['Top Belt Row'], note: 'Bottom-right skill buttons (slots 1, 4, and Lv 10 Ultimate 5)' },
         { action: 'Health / Mana potion', keys: ['🍎 / 🧪'], note: 'Bottom-right potion buttons — free action, does not cost your turn' },
@@ -42,8 +44,15 @@ export const GUIDE_CONTROLS = {
         { action: 'Move', keys: ['D-Pad / Left Stick'] },
         { action: 'Skills (1 / 4 / Ult)', keys: ['A', 'Y', 'RB'] },
         { action: 'HP / MP Potion', keys: ['B', 'X'] },
+        { action: 'Shoot nearest (Ranger)', keys: ['LB'] },
         { action: 'Pause', keys: ['Start'] },
     ],
+};
+
+// Basic attack line shown above each class's skills in How to Play (spec 5.13)
+export const CLASS_BASIC_ATTACKS = {
+    ranger: 'Longbow — range 4, full ATK; 70% when adjacent',
+    default: 'Melee — bump an adjacent enemy for full ATK',
 };
 
 export const GUIDE_POTIONS = [
@@ -89,7 +98,7 @@ export const GUIDE_ENEMIES = [
         title: 'Turn-based combat & positioning',
         icon: '⚔️',
         points: [
-            'Everything moves on your rhythm: take a step, bump into an enemy to attack, or Wait (Space / Hourglass) to let enemies walk into your reach.',
+            'Everything moves on your rhythm: take a step, bump into an enemy to attack, or Wait (Space / Hourglass) to let enemies walk into your reach. Rangers shoot from up to 4 tiles away instead.',
             'Sneak Attacks: striking an unaware enemy deals a guaranteed 3× damage hit (4.5× with Rogue\'s Shadow Step).',
             'Swap with companions by walking into them, and break crates or red barrels — barrels explode and hurt nearby foes too.',
         ],

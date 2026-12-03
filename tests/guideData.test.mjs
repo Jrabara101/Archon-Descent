@@ -67,3 +67,17 @@ test('skill guide text matches the v2.3 multiplier and %-heal numbers', () => {
     assert.doesNotMatch(all.find(s => s.name === 'Battle Cry').desc, /\+4/);
     assert.doesNotMatch(all.find(s => s.name === 'Fireball').desc, /base ATK/);
 });
+
+test('Ranger shooting is documented (spec 5.13)', async () => {
+    const guide = await import('../src/game/guideData.js');
+    const { CLASS_INFO } = await import('../src/game/data.js');
+    const row = (list, action) => list.find(r => r.action === action);
+    assert.deepEqual(row(guide.GUIDE_CONTROLS.pc, 'Shoot (Ranger)').keys, ['Click Enemy', 'F']);
+    assert.deepEqual(row(guide.GUIDE_CONTROLS.android, 'Shoot (Ranger)').keys, ['Tap Enemy']);
+    assert.deepEqual(row(guide.GUIDE_CONTROLS.gamepad, 'Shoot nearest (Ranger)').keys, ['LB']);
+    assert.match(row(guide.GUIDE_CONTROLS.pc, 'Click to walk or act').note, /Ranger/);
+    assert.ok(guide.GUIDE_ENEMIES[0].points[0].endsWith('Rangers shoot from up to 4 tiles away instead.'));
+    assert.equal(guide.CLASS_BASIC_ATTACKS.ranger, 'Longbow — range 4, full ATK; 70% when adjacent');
+    assert.ok(guide.CLASS_BASIC_ATTACKS.default);
+    assert.equal(CLASS_INFO.ranger.blurb, 'Shoots from 4 tiles away. Sees furthest in the dark and pins whole corridors with a single arrow.');
+});

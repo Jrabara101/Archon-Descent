@@ -392,7 +392,7 @@ export const CLASS_INFO = {
     rogue: { name: 'Rogue', role: 'Ambusher', blurb: 'Strikes unaware enemies for triple damage and is gone before they turn.', hp: 100, mp: 50, atk: 12, def: 0, abilities: ['Shadowstep', 'Poison Blade', 'Death Mark'], difficulty: 3 },
     paladin: { name: 'Paladin', role: 'Self-healing tank', blurb: 'Every smite mends a little. Slow, steady and very hard to put down.', hp: 115, mp: 50, atk: 9, def: 4, abilities: ['Holy Strike', 'Lay on Hands', 'Divine Judgment'], difficulty: 1 },
     necromancer: { name: 'Necromancer', role: 'Summoner', blurb: 'Lets the dead do the fighting and drinks what is left of the living.', hp: 75, mp: 110, atk: 13, def: 0, abilities: ['Raise Skeleton', 'Drain Life', 'Army of the Dead'], difficulty: 2 },
-    ranger: { name: 'Ranger', role: 'Marksman', blurb: 'Sees furthest in the dark. Pins whole corridors with a single arrow.', hp: 100, mp: 50, atk: 13, def: 0, abilities: ['Piercing Shot', 'Snare Trap', 'Rain of Arrows'], difficulty: 2 }
+    ranger: { name: 'Ranger', role: 'Marksman', blurb: 'Shoots from 4 tiles away. Sees furthest in the dark and pins whole corridors with a single arrow.', hp: 100, mp: 50, atk: 13, def: 0, abilities: ['Piercing Shot', 'Snare Trap', 'Rain of Arrows'], difficulty: 2 }
 };
 
 export const BIOME_INFO = {

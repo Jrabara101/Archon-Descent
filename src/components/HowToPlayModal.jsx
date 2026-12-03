@@ -9,6 +9,7 @@ import {
     GUIDE_TABS,
     GUIDE_CONTROLS,
     CLASS_SKILL_GUIDES,
+    CLASS_BASIC_ATTACKS,
     GUIDE_POTIONS,
     GUIDE_ENEMIES,
     GUIDE_INVENTORY,
@@ -91,6 +92,10 @@ function ControlsTab({ platform, skillClass, onSelectClass }) {
                         ))}
                     </div>
                 </div>
+
+                <p className="guide__note guide__basic-attack">
+                    <strong>Basic attack:</strong> {CLASS_BASIC_ATTACKS[skillClass] || CLASS_BASIC_ATTACKS.default}
+                </p>
 
                 <ul className="guide__skills">
                     {skills.map(s => (
