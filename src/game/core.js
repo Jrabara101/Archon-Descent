@@ -15,6 +15,7 @@ import { runMethods } from './run.js';
 import { generationMethods } from './generation.js';
 import { combatMethods } from './combat.js';
 import { skillMethods } from './skills.js';
+import { passiveMethods } from './passives.js';
 import { SKILL_DB } from './skillData.js';
 import { itemMethods } from './items.js';
 import { renderMethods } from './render.js';
@@ -368,6 +369,8 @@ export class DungeonEngine {
     getCritChance() {
         let crit = 5 + this.player.lvl;
         if (this.talents.includes('piercing_focus')) crit += 10;
+        // Steady Aim (Ranger passive): +20% crit when you didn't walk last turn
+        if (this.hasPassive && this.hasPassive('steady_aim') && this.stoodStill()) crit += this.passiveValue('steady_aim', 20);
         return Math.min(60, crit);
     }
 
@@ -425,5 +428,5 @@ export class DungeonEngine {
 Object.assign(
     DungeonEngine.prototype,
     metaMethods, runMethods, generationMethods, combatMethods,
-    skillMethods, itemMethods, renderMethods, inputMethods
+    skillMethods, passiveMethods, itemMethods, renderMethods, inputMethods
 );

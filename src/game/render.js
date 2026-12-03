@@ -562,7 +562,7 @@ export const renderMethods = {
         const p = this.player;
         if (!p || p.classType !== 'ranger' || p.hp <= 0) return;
         if (!this.hoverTile && !(this.aimFlashUntil && Date.now() < this.aimFlashUntil)) return;
-        const T = this.tileSize, R = 4, ctx = this.ctx;
+        const T = this.tileSize, R = this.getShotRange(), ctx = this.ctx;
         ctx.save();
         ctx.fillStyle = 'rgba(45, 212, 191, 0.12)'; ctx.strokeStyle = 'rgba(45, 212, 191, 0.35)'; ctx.lineWidth = 1;
         for (let y = p.y - R; y <= p.y + R; y++) {

@@ -28,6 +28,7 @@ export const combatMethods = {
         if (this.activeMutators && this.activeMutators.includes('glass')) dmg *= 1.3;
         if (this.relics.includes('stoneheart')) dmg *= 0.9;
         dmg = Math.max(1, Math.ceil(dmg));
+        dmg = this.manaShieldSplit(dmg);
         this.player.hp -= dmg;
         if (this.player.hp <= 0 && this.relics.includes('phoenix_feather') && !this.phoenixUsed) {
             this.phoenixUsed = true;
@@ -57,6 +58,10 @@ export const combatMethods = {
             mult *= 0.7;
         }
         if (this.player && this.player.forgeDamageBonus) mult *= 1 + this.player.forgeDamageBonus;
+        // Opportunist (Rogue passive): more damage to poisoned or stunned enemies
+        if (this.hasPassive('opportunist') && (this.hasStatus(enemy, 'poison') || this.hasStatus(enemy, 'stun'))) {
+            mult *= 1 + (this.passiveT5('opportunist') ? 0.35 : this.passiveValue('opportunist', 0.2));
+        }
         // Ratio mitigation by the enemy's DEF, ±10% spread, rounded once (spec 5.2)
         return computeHit(rawDmg, enemy.def, { mult });
     },
@@ -65,6 +70,10 @@ export const combatMethods = {
     applyStatus(entity, type, turns, opts = {}) {
         if (entity === this.player && type === 'chill' && this.relics && this.relics.includes('frost_walker')) return;
         if (!entity.statuses) entity.statuses = [];
+        // Elemental Attunement (Mage passive): burn and chill on enemies last longer
+        if (entity !== this.player && (type === 'burn' || type === 'chill') && this.hasPassive('elemental_attunement')) {
+            turns += Math.ceil(this.passiveValue('elemental_attunement', 2));
+        }
         const cleanOpts = { ...opts };
         if (cleanOpts.source === undefined) delete cleanOpts.source;
         const existing = entity.statuses.find(s => s.type === type);
@@ -105,7 +114,8 @@ export const combatMethods = {
                     this.resetGhostDelay(entity);
                     if (entity.hp <= 0) entity.killedBy = s.source || s.type;
                 }
-                if (s.type === 'burn' && entity.hp > 0 && Math.random() < 0.25) this.spreadBurn(entity);
+                const alwaysSpread = entity !== this.player && this.passiveT5('elemental_attunement');
+                if (s.type === 'burn' && entity.hp > 0 && (alwaysSpread || Math.random() < 0.25)) this.spreadBurn(entity);
             }
             s.turns--;
             if (s.turns <= 0) entity.statuses.splice(i, 1);
@@ -135,6 +145,12 @@ export const combatMethods = {
         // Enemy DEF is applied once, inside applyDamageToEnemy
         let rawDmg = this.getPlayerAttack();
         if (shot === 'pointblank') rawDmg = Math.round(rawDmg * RANGER_SHOT.pointBlankMult);
+        // Kiting (Ranger passive): a shot right after stepping away hits harder
+        if (shot === 'ranged' && this.player.kiteReady && this.hasPassive('kiting')) {
+            rawDmg *= 1 + (this.passiveT5('kiting') ? 0.5 : this.passiveValue('kiting', 0.3));
+            this.player.kiteReady = false;
+            this.passiveSignal('KITE', '#5eead4');
+        }
         let forcedCrit = false;
         if (this.momentumReady) {
             rawDmg = Math.ceil(rawDmg * 1.5);
@@ -239,6 +255,9 @@ export const combatMethods = {
             }
         }
 
+        // Steady Aim Tier V: a critical shot pierces into the next enemy behind the target
+        if (shot === 'ranged' && isCrit && this.passiveT5('steady_aim')) this.pierceBehind(enemy, rawDmg);
+
         if (enemy.hp <= 0 && !calm) { this.hitStopTimer = 70; this.triggerCameraShake(10, 150); }
         this.checkEnemyDeaths();
 
@@ -250,6 +269,7 @@ export const combatMethods = {
     },
 
     checkEnemyDeaths() {
+        let blasted = false;
         for (let i = this.enemies.length - 1; i >= 0; i--) {
             const enemy = this.enemies[i];
             if (enemy.hp <= 0 && !enemy.dying) {
@@ -258,6 +278,7 @@ export const combatMethods = {
                 this.logMessage(`Vanquished ${enemy.name}! (+${enemy.xpReward} XP)`, 'log-level');
                 this.player.xp += enemy.xpReward;
                 this.recordKill(enemy);
+                if (this.onKillPassives(enemy)) blasted = true;
 
                 // On-kill relic and talent effects
                 const siphon = this.relics.includes('soul_siphon');
@@ -332,6 +353,8 @@ export const combatMethods = {
                 this.checkLevelUp();
             }
         }
+        // Corpse Blast may have killed more enemies: process them too
+        if (blasted) this.checkEnemyDeaths();
     },
 
     // [old] 
@@ -529,6 +552,7 @@ export const combatMethods = {
                 // Shoot player
                 this.particles.push({ x: enemy.visualX * this.tileSize, y: enemy.visualY * this.tileSize, tx: this.player.visualX * this.tileSize, ty: this.player.visualY * this.tileSize, life: 1, decay: 0.1, type: 'projectile', color: '#d1d5db', trailTimer: 0, cb: () => {
                     if (this.gameOverHandled || !this.player) return;
+                    if (this.tryAvoidAttack(enemy, false)) return;
                     this.lastAttacker = enemy.name;
                     const dmg = this.damagePlayer(computeHit(enemy.atk, this.getPlayerDefense()));
                     this.triggerHitFlash(this.player); this.triggerKnockback(this.player, enemy.x, enemy.y); this.resetGhostDelay(this.player);
@@ -572,6 +596,7 @@ export const combatMethods = {
         }
 
         if (dist <= 1.5 && this.hasClearLine(enemy.x, enemy.y, this.player.x, this.player.y)) {
+            if (this.tryAvoidAttack(enemy, true)) return;
             this.lastAttacker = enemy.name;
             const dmg = this.damagePlayer(computeHit(enemy.atk, this.getPlayerDefense()));
             if (this.talents.includes('thorns') || (this.equipped.shield && this.equipped.shield.uniqueEffect === 'thorns')) {
@@ -790,7 +815,7 @@ export const combatMethods = {
         if (!p || p.classType !== 'ranger' || !enemy || enemy.dying || enemy.hp <= 0) return false;
         if (!this.fog[enemy.y] || this.fog[enemy.y][enemy.x] !== 2) return false;
         const d = Math.max(Math.abs(enemy.x - p.x), Math.abs(enemy.y - p.y));
-        if (d < 2 || d > RANGER_SHOT.range) return false;
+        if (d < 2 || d > this.getShotRange()) return false;
         return this.hasClearLine(p.x, p.y, enemy.x, enemy.y);
     },
 
@@ -805,6 +830,7 @@ export const combatMethods = {
     // Shoot one enemy; costs a turn like a melee attack. Returns whether the shot fired.
     rangerShoot(enemy) {
         if (!this.canShootEnemy(enemy)) return false;
+        this.spellCast = null;
         const idx = this.enemies.indexOf(enemy);
         if (idx === -1) return false;
         this.player.path = [];
@@ -890,6 +916,7 @@ export const combatMethods = {
     },
 
     processAction(targetX, targetY) {
+        this.spellCast = null;
         if (targetX < 0 || targetX >= this.mapWidth || targetY < 0 || targetY >= this.mapHeight) return false;
         // One tile per action, ever
         if (Math.max(Math.abs(targetX - this.player.x), Math.abs(targetY - this.player.y)) > 1) return false;
@@ -1166,6 +1193,7 @@ export const combatMethods = {
         }
 
         const prevX = this.player.x, prevY = this.player.y;
+        this.notePlayerStep(prevX, prevY, targetX, targetY);
         const swapAlly = this.allies.find(a => a.x === targetX && a.y === targetY);
         this.spawnFootstepDust(prevX, prevY);
         this.player.x = targetX;
@@ -1257,6 +1285,7 @@ export const combatMethods = {
 
     // [new] 
     postTurnSystems() {
+        this.player.turnNo = (this.player.turnNo || 0) + 1;
         if (this.player.skillCooldown > 0) this.player.skillCooldown--;
         if (this.player.skillCooldown2 > 0) this.player.skillCooldown2--;
         if (this.player.skillCooldown3 > 0) this.player.skillCooldown3--;
@@ -1279,6 +1308,7 @@ export const combatMethods = {
 
         this.processStatuses(this.player);
         if (this.player.hp <= 0) { this.updateStatsUI(); this.handleGameOver(); return; }
+        this.auraTick();
 
         for (let i = this.telegraphs.length - 1; i >= 0; i--) {
             const t = this.telegraphs[i];
@@ -1340,9 +1370,8 @@ export const combatMethods = {
                     return;
                 }
                 this.player.potions.hp--;
-                this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
                 sfx.playLoot();
-                this.spawnDamageNumber(this.player.x, this.player.y, `+${heal}`, '#34d399');
+                this.healPlayer(heal);
                 this.logMessage(`Drank a Health Potion. Restored ${heal} HP.`, 'log-combat-player');
                 this.failPotionBounty();
                 this.updateStatsUI();

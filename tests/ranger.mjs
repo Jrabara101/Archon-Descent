@@ -17,6 +17,7 @@ await run(() => {
     // Open 13x13 lit floor around the hero, no enemies, deterministic rolls
     window.__setup = (cls) => {
         g.startGame(cls); g.ui.closeAllModals(); g.transition = null;
+        g.loadout.passive = null; // Phase 2 base rules: no passive (Eagle Eye is covered in passives.mjs)
         g.enemies = []; g.allies = []; g.talents = []; g.relics = []; g.momentumReady = false; g.telegraphs = [];
         g.chests = []; g.shrines = []; g.captives = []; g.itemsOnGround = []; g.destructibles = [];
         const p = g.player;

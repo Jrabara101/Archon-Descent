@@ -240,14 +240,13 @@ export const SKILL_ACTIONS = {
                 const dmg = this.applyDamageToEnemy(enemy, Math.round(this.getPlayerAttack() * SKILL_TUNING.holyStrikeMult * ctx.power));
                 enemy.hp -= dmg;
                 const heal = Math.floor(dmg * 0.3);
-                this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
                 this.triggerHitFlash(enemy); this.triggerKnockback(enemy, this.player.x, this.player.y); this.resetGhostDelay(enemy);
                 this.spawnAttackSwipe(this.player.x, this.player.y, tx, ty);
                 this.fxSlash(this.player.x, this.player.y, tx, ty, '#facc15');
                 this.fxImpact(tx, ty, '#fde68a');
                 this.fxUplift(this.player.x, this.player.y, '#34d399', 5, 700);
                 this.spawnDamageNumber(tx, ty, `-${dmg}`, '#facc15');
-                this.spawnDamageNumber(this.player.x, this.player.y, `+${heal}`, '#34d399');
+                this.healPlayer(heal);
                 this.logMessage(`Holy Strike smites ${enemy.name}!`, 'log-combat-player');
                 hit = true;
             }
@@ -260,13 +259,12 @@ export const SKILL_ACTIONS = {
 
     lay_on_hands(ctx) {
         const layHeal = Math.round(this.player.maxHp * (this.talents.includes('sacred_vigor') ? SKILL_TUNING.sacredVigorPct : SKILL_TUNING.layOnHandsPct) / 100 * ctx.power);
-        this.player.hp = Math.min(this.player.maxHp, this.player.hp + layHeal);
         this.player.statuses = [];
+        this.healPlayer(layHeal);
         sfx.playLevelUp();
         this.spawnLevelUpParticles();
         this.fxCastCircle(this.player.x, this.player.y, '#facc15', 820);
         this.fxUplift(this.player.x, this.player.y, '#34d399', 12, 900);
-        this.spawnDamageNumber(this.player.x, this.player.y, `+${layHeal}`, '#34d399');
         this.logMessage('Lay on Hands! Wounds close, curses lift.', 'log-level');
         return true;
     },
@@ -274,9 +272,7 @@ export const SKILL_ACTIONS = {
     divine_judgment(ctx) {
         const healPct = this.talents.includes('sacred_vigor') ? 0.75 : 0.5;
         const heal = Math.ceil(this.player.maxHp * healPct * ctx.power);
-        this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
         this.player.statuses = [];
-        this.spawnDamageNumber(this.player.x, this.player.y, `+${heal}`, '#34d399');
         let hitCount = 0;
         for (let dy = -1; dy <= 1; dy++) {
             for (let dx = -1; dx <= 1; dx++) {
@@ -292,6 +288,7 @@ export const SKILL_ACTIONS = {
                 }
             }
         }
+        this.healPlayer(heal); // after the smite, so Retribution finds survivors
         sfx.playLevelUp(); this.triggerCameraShake(12, 250); this.spawnLevelUpParticles();
         this.fxSkyfall(this.player.x, this.player.y, '#fde68a', 620);
         this.fxCastCircle(this.player.x, this.player.y, '#facc15', 900);
@@ -310,8 +307,13 @@ export const SKILL_ACTIONS = {
             if (this.isFreeSpawnTile(sx, sy)) { spot = { x: sx, y: sy }; break; }
         }
         if (!spot) return false;
-        this.allies = this.allies.filter(a => !(a.type === 'summon' && a.raisedSingle));
-        this.allies.push({ x: spot.x, y: spot.y, visualX: spot.x, visualY: spot.y, icon: '💀', color: '#a78bfa', name: 'Raised Skeleton', type: 'summon', raisedSingle: true, turnsLeft: 60, atk: Math.round((SKILL_TUNING.skeletonBaseAtk + SKILL_TUNING.skeletonAtkShare * this.getPlayerAttack()) * ctx.power), hitFlash: 0, knockX: 0, knockY: 0 });
+        // Bone Lord (Necromancer passive) keeps +1 raised skeleton (+2 at Tier V); the oldest crumbles first
+        const keep = 1 + (this.hasPassive('bone_lord') ? (this.passiveT5('bone_lord') ? 2 : 1) : 0);
+        const raised = this.allies.filter(a => a.type === 'summon' && a.raisedSingle);
+        const drop = raised.slice(0, Math.max(0, raised.length - (keep - 1)));
+        this.allies = this.allies.filter(a => !drop.includes(a));
+        const boneLordAtk = this.hasPassive('bone_lord') ? this.passiveValue('bone_lord', 1) : 1;
+        this.allies.push({ x: spot.x, y: spot.y, visualX: spot.x, visualY: spot.y, icon: '💀', color: '#a78bfa', name: 'Raised Skeleton', type: 'summon', raisedSingle: true, turnsLeft: 60, atk: Math.round((SKILL_TUNING.skeletonBaseAtk + SKILL_TUNING.skeletonAtkShare * this.getPlayerAttack()) * ctx.power * boneLordAtk), hitFlash: 0, knockX: 0, knockY: 0 });
         sfx.playMagic();
         this.spawnLevelUpParticles();
         this.fxCastCircle(this.player.x, this.player.y, '#a78bfa', 700);

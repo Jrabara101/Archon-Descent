@@ -191,6 +191,7 @@ export const inputMethods = {
         if (!this.canAct()) return;
         this.player.path = [];
         this.logMessage('You hold your ground.', 'log-system');
+        this.spellCast = null;
         this.postTurnSystems();
     },
 

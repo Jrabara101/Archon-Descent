@@ -15,6 +15,7 @@ await page.evaluate(() => {
     const g = window.game;
     window.__setup = (cls) => {
         g.startGame(cls); g.ui.closeAllModals(); g.transition = null;
+        g.loadout.passive = null; // raw skill numbers: no passive (Aura of Light would add its regen)
         g.setStartingLevel(15); g.level = 7; g.enemies = []; g.allies = []; g.talents = []; g.relics = []; g.momentumReady = false;
         const p = g.player; p.skillCooldown = 0; p.skillCooldown2 = 0; p.ultimateCooldown = 0; p.mp = p.maxMp;
         const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];

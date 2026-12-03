@@ -33,7 +33,11 @@ export const skillMethods = {
 
     effectiveMpCost(id) {
         const s = SKILL_DB[id];
-        return s ? (s.mp || 0) : 0;
+        const base = s ? (s.mp || 0) : 0;
+        if (!base) return 0;
+        // Devotion (Paladin passive): cheaper skills
+        if (this.hasPassive('devotion')) return Math.ceil(base * (1 - (this.passiveT5('devotion') ? 0.4 : this.passiveValue('devotion', 0.25))));
+        return base;
     },
 
     // Each slot's max cooldown follows the skill in it: data cooldown, −1 at Tier III, −1 for Battle Rhythm (not the Ultimate)
@@ -45,7 +49,8 @@ export const skillMethods = {
             const [cdKey, maxKey] = SLOT_FIELDS[slot];
             const id = this.getSlotSkill(slot);
             const base = id ? SKILL_DB[id].cooldown : (slot === 'ult' ? 20 : 5);
-            const cut = (id ? tierCooldownCut(this.skillTier(id)) : 0) + (rhythm && slot !== 'ult' ? 1 : 0);
+            const flow = this.passiveT5('arcane_flow') ? 1 : 0; // Arcane Flow Tier V: −1 to all cooldowns
+            const cut = (id ? tierCooldownCut(this.skillTier(id)) : 0) + (rhythm && slot !== 'ult' ? 1 : 0) + flow;
             p[maxKey] = Math.max(1, base - cut);
             if (!(p[cdKey] > 0)) p[cdKey] = 0;
             if (p[cdKey] > p[maxKey]) p[cdKey] = p[maxKey];
@@ -65,9 +70,11 @@ export const skillMethods = {
         const cost = this.effectiveMpCost(id);
         if (p.mp < cost) { this.logMessage('Not enough mana!', 'log-system'); return false; }
         const tier = this.skillTier(id);
-        const fired = action.call(this, { tier, power: tierPower(tier), t5: tier >= 5, slot });
-        if (!fired) return false;
+        // MP is paid before the skill resolves so a spell kill (Arcane Flow) can refund into it
         p.mp -= cost;
+        this.spellCast = { id, cost, refunded: false };
+        const fired = action.call(this, { tier, power: tierPower(tier), t5: tier >= 5, slot });
+        if (!fired) { p.mp += cost; this.spellCast = null; return false; }
         p[cdKey] = p[maxKey];
         this.pulseSkillIcon(iconId);
         this.postTurnSystems();

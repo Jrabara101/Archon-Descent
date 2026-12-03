@@ -336,6 +336,8 @@ export const itemMethods = {
     pickupItem(lootIdx) {
         const item = this.itemsOnGround[lootIdx];
         if (item.isGold) {
+            // Cutpurse (Rogue passive): +25% gold
+            if (this.hasPassive('cutpurse')) item.amount = Math.round(item.amount * (1 + this.passiveValue('cutpurse', 0.25)));
             this.player.gold += item.amount;
             sfx.playLoot();
             this.itemsOnGround.splice(lootIdx, 1);
@@ -510,10 +512,11 @@ export const itemMethods = {
             def: (this.equipped.armor ? this.equipped.armor.statBonus : 0) + (this.equipped.shield ? this.equipped.shield.statBonus : 0),
         };
         const cry = p.battleCryTurns > 0 ? SKILL_TUNING.battleCryPct : 0;
+        const pas = this.passiveStatBuffs ? this.passiveStatBuffs() : { atkPct: 0, defPct: 0 };
         return derivePlayerStats({
             classType: p.classType, level: p.lvl,
             hub: { vitality: this.meta.vitality || 0, power: this.meta.power || 0 },
-            gear, modifiers: p.modifiers || [], buffs: { atkPct: cry, defPct: cry },
+            gear, modifiers: p.modifiers || [], buffs: { atkPct: cry + pas.atkPct, defPct: cry + pas.defPct },
         });
     },
 
