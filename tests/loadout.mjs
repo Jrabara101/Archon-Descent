@@ -63,6 +63,48 @@ r = await run(async () => {
 });
 check('trials use the starter kit, all tier 1', same({ passive: r.loadout.passive, actives: r.loadout.actives, ultimate: r.loadout.ultimate }, kitOf(r.cls)) && Object.values(r.loadout.tiers).every(t => t === 1), JSON.stringify(r));
 
+
+// ---------- Task 4: HUD belt and loadout step ----------
+const resetSkills = () => run(() => {
+    const g = window.game; localStorage.removeItem('archonDescent_autosave');
+    const raw = JSON.parse(JSON.stringify(g.meta)); delete raw.skills; delete raw.metaVersion; raw.lastLoadout = {};
+    localStorage.setItem('archonDescent_meta', JSON.stringify(raw)); g.meta = g.loadMeta(); g.settings.showHowToPlay = false;
+});
+await resetSkills();
+await run(() => { const g = window.game; g.startGame('warrior'); g.ui.closeAllModals(); g.transition = null; g.emitHud(); });
+await page.waitForSelector('.belt [data-slot="ability-3"]', { timeout: 5000 }).catch(() => {});
+r = await run(() => ({
+    order: [...document.querySelectorAll('.belt [data-slot]')].map(el => el.getAttribute('data-slot')),
+    s3: (document.querySelector('.belt [data-slot="ability-3"]') || {}).textContent || '',
+    ult: (document.querySelector('.belt [data-slot="ability-ult"]') || {}).textContent || '',
+}));
+check('belt shows passive, 1, 4, 6 and Ultimate in order', JSON.stringify(r.order) === JSON.stringify(['passive', 'ability-1', 'ability-2', 'ability-3', 'ability-ult']), JSON.stringify(r));
+check('locked slots show their unlock level', r.s3.includes('Lv 7') && r.ult.includes('Lv 10'), JSON.stringify(r));
+
+const openStep = async (cls) => {
+    await run((c) => { const g = window.game; g.ui.closeAllModals(); g.ui.navigate('classes'); }, cls);
+    await page.waitForSelector('.class-detail__go .btn--primary', { timeout: 5000 });
+    await page.click(`.slab[aria-label^="${cls === 'warrior' ? 'Warrior' : cls}"]`);
+    await page.click('.class-detail__go .btn--primary');
+    return page.waitForSelector('.loadout-step', { timeout: 3000 }).then(() => true).catch(() => false);
+};
+let shown = await openStep('warrior');
+r = await run(() => [...document.querySelectorAll('.loadout-step [data-skill]')].map(el => el.getAttribute('data-skill')).sort());
+check('loadout step lists the owned starter skills', shown && JSON.stringify(r) === JSON.stringify(['battle_cry', 'shield_slam', 'unbreakable']), JSON.stringify({ shown, r }));
+if (shown) await page.click('.loadout-step [data-begin]');
+r = await run(() => window.game.loadout && { passive: window.game.loadout.passive, actives: window.game.loadout.actives });
+check('Begin starts the run with that loadout', !!r && r.passive === 'unbreakable' && JSON.stringify(r.actives) === JSON.stringify(['shield_slam', 'battle_cry', null]), JSON.stringify(r));
+
+await run(() => { const g = window.game; g.meta.skills.bulwark = 1; g.meta.skills.whirlwind = 1; });
+shown = await openStep('warrior');
+if (shown) {
+    await page.click('.loadout-step [data-skill="bulwark"]');
+    await page.click('.loadout-step [data-skill="whirlwind"]');
+    await page.click('.loadout-step [data-begin]');
+}
+r = await run(() => ({ last: window.game.meta.lastLoadout.warrior, run: window.game.loadout }));
+check('a chosen passive and third active persist and apply', shown && r.last && r.last.passive === 'bulwark' && r.run.passive === 'bulwark' && r.run.actives[2] === 'whirlwind', JSON.stringify(r));
+
 check('no page errors', errors.length === 0, errors.join('\n'));
 await browser.close();
 console.log(failed ? `${failed} FAILED` : 'ALL PASS');

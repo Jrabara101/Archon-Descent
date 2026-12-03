@@ -15,6 +15,7 @@ import { runMethods } from './run.js';
 import { generationMethods } from './generation.js';
 import { combatMethods } from './combat.js';
 import { skillMethods } from './skills.js';
+import { SKILL_DB } from './skillData.js';
 import { itemMethods } from './items.js';
 import { renderMethods } from './render.js';
 import { inputMethods } from './input.js';
@@ -395,11 +396,16 @@ export class DungeonEngine {
             gold: p.gold, keys: p.keys || 0, haste: p.hasteTurns || 0,
             battleCry: p.battleCryTurns || 0,
             potions: { ...p.potions },
+            // One entry per slot: what is in it, its cooldown, and when it unlocks (spec 5.6)
             cooldowns: {
-                'ability-1': { cd: p.skillCooldown, max: p.maxSkillCooldown, locked: false },
-                'ability-2': { cd: p.skillCooldown2, max: p.maxSkillCooldown2, locked: false },
-                'ability-ult': { cd: p.ultimateCooldown, max: p.maxUltimateCooldown, locked: p.lvl < 10 },
+                'ability-1': this.slotHud(0, p.skillCooldown, p.maxSkillCooldown),
+                'ability-2': this.slotHud(1, p.skillCooldown2, p.maxSkillCooldown2),
+                'ability-3': this.slotHud(2, p.skillCooldown3 || 0, p.maxSkillCooldown3 || 1),
+                'ability-ult': this.slotHud('ult', p.ultimateCooldown, p.maxUltimateCooldown),
             },
+            passive: this.loadout && this.loadout.passive && SKILL_DB[this.loadout.passive]
+                ? { id: this.loadout.passive, name: SKILL_DB[this.loadout.passive].name, desc: SKILL_DB[this.loadout.passive].desc, tier: this.skillTier(this.loadout.passive) }
+                : null,
             statuses: (p.statuses || []).map(s => ({ type: s.type, turns: s.turns })),
             talents: this.talents.map(id => TALENT_DEFS[id] || { id, name: id, icon: '⚡', desc: '' }),
             relics: this.relics.map(id => RELIC_POOL.find(r => r.id === id)).filter(Boolean),

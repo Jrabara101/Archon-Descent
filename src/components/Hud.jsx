@@ -3,17 +3,48 @@ import { Pause, Backpack, X, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, 
 import { useStore } from '../bridge/store.js';
 import { getEngine, useMeta } from '../bridge/engine.js';
 import { Meter, ItemGlyph, GameIcon, itemStatLine, formatTime } from './ui.jsx';
-import { SKILL_ICON_ART } from '../game/skillArt.js';
+import { SKILL_ICON_ART, skillArtFor } from '../game/skillArt.js';
 import { CLASS_INFO } from '../game/data.js';
 
 const CD_RING = 2 * Math.PI * 19.5;
 const STATUS_LABEL = { burn: '🔥 Burning', poison: '☠️ Poisoned', chill: '❄️ Chilled', stun: '💫 Stunned' };
+
+function LockGlyph() {
+    return (
+        <svg className="lock-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor" />
+            <path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" strokeWidth="2" />
+        </svg>
+    );
+}
 
 function SkillIcon({ art, accent }) {
     return (
         <svg className="skill-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false" style={{ '--skill-accent': accent }}>
             <g className={`skill-art skill-motion-${art.motion}`} dangerouslySetInnerHTML={{ __html: art.svg }} />
         </svg>
+    );
+}
+
+function PassiveSlot({ passive, cls, accent }) {
+    const pulse = useStore(s => s.pulse.passive || 0);
+    const [fired, setFired] = useState(false);
+    useEffect(() => {
+        if (!pulse) return;
+        setFired(false);
+        const raf = requestAnimationFrame(() => setFired(true));
+        const t = setTimeout(() => setFired(false), 520);
+        return () => { cancelAnimationFrame(raf); clearTimeout(t); };
+    }, [pulse]);
+    if (!passive) return null;
+    const art = skillArtFor(passive.id, cls, passive.name);
+    const label = `Passive: ${passive.name}. ${passive.desc}`;
+    return (
+        <div className={`belt-slot belt-slot--passive svg-skill-slot skill-ready${fired ? ' skill-fired' : ''}`} data-slot="passive" style={{ '--skill-accent': accent }}
+            role="img" aria-label={label} title={label}>
+            <span className="hotkey" aria-hidden="true">P</span>
+            <span className="icon svg-icon-host"><SkillIcon art={art} accent={accent} /></span>
+        </div>
     );
 }
 
@@ -30,9 +61,18 @@ function SkillSlot({ id, hotkey, art, accent, cd, onUse }) {
     const frac = cd.locked ? 1 : Math.max(0, Math.min(1, cd.cd / (cd.max || 1)));
     const cooling = !cd.locked && cd.cd > 0;
     const state = cd.locked ? 'skill-locked' : cooling ? 'skill-cooling' : 'skill-ready';
-    const label = `${art.name}, key ${hotkey}${cd.locked ? ', unlocks at level 10' : cooling ? `, ready in ${cd.cd} turns` : ', ready'}`;
+    if (!art) {
+        const emptyLabel = cd.locked ? `Empty slot, key ${hotkey}, unlocks at level ${cd.unlock}` : `Empty slot, key ${hotkey}. Choose a third skill before your next run.`;
+        return (
+            <button className={`belt-slot belt-slot--empty${cd.locked ? ' skill-locked' : ''}`} data-slot={id} disabled aria-label={emptyLabel} title={emptyLabel}>
+                <span className="hotkey" aria-hidden="true">{hotkey}</span>
+                <span className="cooldown-overlay" aria-hidden="true">{cd.locked ? <><LockGlyph />Lv {cd.unlock}</> : 'Empty'}</span>
+            </button>
+        );
+    }
+    const label = `${art.name}, key ${hotkey}${cd.locked ? `, unlocks at level ${cd.unlock}` : cooling ? `, ready in ${cd.cd} turns` : ', ready'}`;
     return (
-        <button className={`belt-slot svg-skill-slot ${state}${fired ? ' skill-fired' : ''}`} style={{ '--skill-accent': accent }}
+        <button className={`belt-slot svg-skill-slot ${state}${fired ? ' skill-fired' : ''}`} data-slot={id} style={{ '--skill-accent': accent }}
             onClick={onUse} aria-label={label} title={label} disabled={cd.locked}>
             <span className="hotkey" aria-hidden="true">{hotkey}</span>
             <span className="icon svg-icon-host"><SkillIcon art={art} accent={accent} /></span>
@@ -42,7 +82,7 @@ function SkillSlot({ id, hotkey, art, accent, cd, onUse }) {
                     <circle className="cd-ring-fill" cx="22" cy="22" r="19.5" style={{ strokeDasharray: CD_RING, strokeDashoffset: CD_RING * (1 - frac) }} />
                 </svg>
             </div>
-            <span className="cooldown-overlay" aria-hidden="true">{cd.locked ? 'LV10' : cooling ? cd.cd : ''}</span>
+            <span className="cooldown-overlay" aria-hidden="true">{cd.locked ? <><LockGlyph />Lv {cd.unlock}</> : cooling ? cd.cd : ''}</span>
         </button>
     );
 }
@@ -51,14 +91,18 @@ function Belt({ hud }) {
     const engine = getEngine();
     const set = SKILL_ICON_ART[hud.classType];
     if (!set || !engine) return null;
+    // Belt order (spec 5.6): passive, then keys 1, 4, 6 and the Ultimate on 5
+    const artOf = id => { const cd = hud.cooldowns[id]; return cd && cd.skill ? skillArtFor(cd.skill, hud.classType, cd.name) : null; };
     const slots = [
-        { id: 'ability-1', hotkey: '1', art: set.icons[0], use: () => engine.canAct() && engine.useSkill() },
-        { id: 'ability-2', hotkey: '4', art: set.icons[1], use: () => engine.canAct() && engine.useSkill2() },
-        { id: 'ability-ult', hotkey: '5', art: set.icons[2], use: () => engine.canAct() && engine.useUltimate() },
+        { id: 'ability-1', hotkey: '1', use: () => engine.canAct() && engine.useSkill() },
+        { id: 'ability-2', hotkey: '4', use: () => engine.canAct() && engine.useSkill2() },
+        { id: 'ability-3', hotkey: '6', use: () => engine.canAct() && engine.useSkill3() },
+        { id: 'ability-ult', hotkey: '5', use: () => engine.canAct() && engine.useUltimate() },
     ];
     return (
         <div className="belt" role="toolbar" aria-label="Abilities and potions">
-            {slots.map(s => <SkillSlot key={s.id} id={s.id} hotkey={s.hotkey} art={s.art} accent={set.accent} cd={hud.cooldowns[s.id]} onUse={s.use} />)}
+            <PassiveSlot passive={hud.passive} cls={hud.classType} accent={set.accent} />
+            {slots.map(s => <SkillSlot key={s.id} id={s.id} hotkey={s.hotkey} art={artOf(s.id)} accent={set.accent} cd={hud.cooldowns[s.id]} onUse={s.use} />)}
             <span className="belt__gap" aria-hidden="true" />
             <button className="belt-slot belt-slot--potion belt-slot--hp" onClick={() => engine.canAct() && engine.usePotion('hp')} aria-label={`Health potion, key 2, ${hud.potions.hp} left`} disabled={hud.potions.hp <= 0}>
                 <span className="hotkey" aria-hidden="true">2</span><span className="potion" aria-hidden="true"><GameIcon iconKey="potion_hp" /></span><span className="count-badge num">{hud.potions.hp}</span>

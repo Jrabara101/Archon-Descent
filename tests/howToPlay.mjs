@@ -171,6 +171,7 @@ async function runDesktopUIChecks() {
         await page.getByRole('button', { name: /Begin the descent/i }).click();
         await page.getByRole('radio', { name: /Mage/i }).click();
         await page.getByRole('button', { name: /Begin descent/i }).click();
+        await page.locator('.loadout-step [data-begin]').click(); // Phase 3 loadout step
 
         const dialog = page.locator('.guide-modal');
         await dialog.waitFor({ state: 'visible', timeout: 5000 });
@@ -246,6 +247,7 @@ async function runDesktopUIChecks() {
         await dismissWhatsNew(page);
         await page.getByRole('button', { name: /New descent|Begin the descent/i }).click();
         await page.getByRole('button', { name: /Begin descent/i }).click();
+        await page.locator('.loadout-step [data-begin]').click(); // Phase 3 loadout step
         await page.waitForTimeout(300);
         const skippedOnNewRun = !(await dialog.isVisible().catch(() => false));
         record(
@@ -289,6 +291,7 @@ async function runDesktopUIChecks() {
         await page.getByRole('button', { name: /Back/i }).click();
         await page.getByRole('button', { name: /New descent|Begin the descent/i }).click();
         await page.getByRole('button', { name: /Begin descent/i }).click();
+        await page.locator('.loadout-step [data-begin]').click(); // Phase 3 loadout step
         await dialog.waitFor({ state: 'visible', timeout: 4000 });
         const reEnabledOpens = await dialog.isVisible();
         record(
@@ -316,6 +319,7 @@ async function runMobileViewportChecks(label, viewport) {
     try {
         await page.getByRole('button', { name: /Begin the descent/i }).click();
         await page.getByRole('button', { name: /Begin descent/i }).click();
+        await page.locator('.loadout-step [data-begin]').click(); // Phase 3 loadout step
         const dialog = page.locator('.guide-modal');
         await dialog.waitFor({ state: 'visible', timeout: 5000 });
         await page.waitForTimeout(280); // let 220ms modal-in transform animation settle

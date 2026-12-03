@@ -74,6 +74,12 @@ export const skillMethods = {
         return true;
     },
 
+    slotHud(slot, cd, max) {
+        const id = this.getSlotSkill(slot);
+        const s = id && SKILL_DB[id];
+        return { cd, max, locked: this.isSlotLocked(slot), unlock: this.getSlotUnlockLevel(slot), skill: id, name: s ? s.name : null, tier: id ? this.skillTier(id) : 0 };
+    },
+
     useSkill() { return this.useSlot(0); },
     useSkill2() { return this.useSlot(1); },
     useSkill3() { return this.useSlot(2); },

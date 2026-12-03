@@ -3,6 +3,7 @@ import { HelpCircle, Swords, X } from 'lucide-react';
 import { ui } from '../bridge/store.js';
 import { useMeta } from '../bridge/engine.js';
 import { PageShell, Modal, CLASS_ART, depthCode } from '../components/ui.jsx';
+import LoadoutStep from '../components/LoadoutStep.jsx';
 import { ALL_CLASSES, CLASS_INFO, CLASS_QUIZ, MUTATOR_POOL, MASTERY_KILL_THRESHOLD, PLAYER_COLORS } from '../game/data.js';
 
 const MODE_COPY = {
@@ -61,9 +62,13 @@ export default function ClassSelect({ params }) {
     const lastCls = meta && meta.runHistory && meta.runHistory[0] ? meta.runHistory[0].cls : 'warrior';
     const [selected, setSelected] = useState(ALL_CLASSES.includes(lastCls) ? lastCls : 'warrior');
     const [quiz, setQuiz] = useState(false);
+    const [loadoutFor, setLoadoutFor] = useState(null);
 
-    const start = cls => {
+    // Choosing a class opens the loadout step; Begin there starts the run
+    const start = cls => { if (engine) setLoadoutFor(cls); };
+    const launch = cls => {
         if (!engine) return;
+        setLoadoutFor(null);
         if (mode === 'bossrush') engine.startBossRush(cls);
         else if (mode === 'endless') engine.startEndless(cls);
         else engine.startGame(cls);
@@ -71,14 +76,14 @@ export default function ClassSelect({ params }) {
 
     useEffect(() => {
         const onKey = e => {
-            if (quiz || e.target.tagName === 'INPUT') return;
+            if (quiz || loadoutFor || e.target.tagName === 'INPUT') return;
             const i = ALL_CLASSES.indexOf(selected);
             if (e.key === 'ArrowRight') { e.preventDefault(); setSelected(ALL_CLASSES[(i + 1) % ALL_CLASSES.length]); }
             else if (e.key === 'ArrowLeft') { e.preventDefault(); setSelected(ALL_CLASSES[(i + ALL_CLASSES.length - 1) % ALL_CLASSES.length]); }
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
-    }, [selected, quiz]);
+    }, [selected, quiz, loadoutFor]);
 
     if (!engine) return null;
     const info = CLASS_INFO[selected];
@@ -141,6 +146,7 @@ export default function ClassSelect({ params }) {
                 </div>
             </section>
 
+            {loadoutFor && <LoadoutStep cls={loadoutFor} engine={engine} onBegin={() => launch(loadoutFor)} onBack={() => setLoadoutFor(null)} />}
             {quiz && <Quiz onClose={() => setQuiz(false)} onPick={cls => { setQuiz(false); setSelected(cls); }} />}
         </PageShell>
     );

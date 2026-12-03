@@ -79,7 +79,14 @@
 .belt-slot .potion { font-size: 1.5rem; }
 .belt-slot .count-badge { position: absolute; right: -5px; bottom: -5px; min-width: 1.25rem; height: 1.25rem; padding: 0 0.25rem; display: grid; place-items: center; background: var(--gold); color: #1c1917; font-size: 0.7rem; font-weight: 700; border-radius: 999px; z-index: 3; }
 .belt-slot .cooldown-overlay { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 700; font-size: 1.05rem; color: var(--text-strong); text-shadow: 0 0 4px #000, 0 0 8px #000; z-index: 4; pointer-events: none; }
-.belt-slot.skill-locked .cooldown-overlay { font-size: 0.68rem; color: var(--muted); }
+.belt-slot.skill-locked .cooldown-overlay { font-size: 0.68rem; color: var(--muted); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+.belt-slot .lock-glyph { width: 0.85rem; height: 0.85rem; }
+/* Passive: not a button, a quieter always-on tile */
+.belt-slot--passive { cursor: default; border-style: solid; border-color: color-mix(in srgb, var(--skill-accent, var(--muted)) 45%, var(--line-strong)); background: color-mix(in srgb, var(--skill-accent, #000) 10%, var(--surface)); }
+.belt-slot--passive .svg-icon-host { width: 26px; height: 26px; opacity: 0.9; }
+/* Empty Skill 3 slot */
+.belt-slot--empty { border-style: dashed; background: transparent; }
+.belt-slot--empty .cooldown-overlay { font-size: 0.62rem; font-weight: 600; color: var(--faint); text-shadow: none; }
 
 /* ================= Touch pad ================= */
 .pad {
@@ -211,10 +218,11 @@
 
 /* Touch layout: abilities on one row, potions under them, tucked into the bottom-right corner */
 .hud--touch .belt {
-    display: grid; grid-template-columns: repeat(3, auto); justify-content: end;
+    display: grid; grid-template-columns: repeat(4, auto); justify-content: end;
     width: auto; gap: 6px; padding: 0.4rem;
 }
-.hud--touch .belt-slot--hp { grid-column: 2; }
+.hud--touch .belt__gap { display: none; }
+.hud--touch .belt-slot--hp { grid-column: 3; }
 
 /* On narrow screens, keep run toasts clear of the vitals panel and the controls */
 @media (max-width: 720px) {

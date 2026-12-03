@@ -93,6 +93,7 @@ async function testLandscapeViewport(label, width, height) {
 
     // Start a run, dismiss How to Play, verify Dungeon HUD has zero overlaps
     await page.getByRole('button', { name: /Begin descent/i }).click();
+    await page.locator('.loadout-step [data-begin]').click(); // Phase 3 loadout step
     await page.waitForSelector('.hud', { timeout: 10000 });
     await page.waitForTimeout(250);
     await dismissHowToPlay(page);
@@ -165,7 +166,7 @@ async function testLandscapeViewport(label, width, height) {
         const allInside = [vitals, pad, minimap, belt, topActions].every(r => r && r.left >= 0 && r.top >= 0 && r.right <= vw + 1 && r.bottom <= vh + 1);
         const touchSizesOk =
             padBtns.length === 9 && padBtns.every(r => r.width >= 44 && r.height >= 44) &&
-            beltBtns.length === 5 && beltBtns.every(r => r.width >= 44 && r.height >= 44) &&
+            beltBtns.length === 7 && // passive, keys 1/4/6/5, two potions (Phase 3) beltBtns.every(r => r.width >= 44 && r.height >= 44) &&
             topBtns.length === 2 && topBtns.every(r => r.width >= 44 && r.height >= 44);
 
         return {
@@ -240,6 +241,7 @@ async function testPortraitNonRegression() {
     await page.getByRole('button', { name: /Begin the descent/i }).click();
     await page.waitForSelector('.class-page', { timeout: 10000 });
     await page.getByRole('button', { name: /Begin descent/i }).click();
+    await page.locator('.loadout-step [data-begin]').click(); // Phase 3 loadout step
     await page.waitForSelector('.hud', { timeout: 10000 });
     await dismissHowToPlay(page);
     await page.evaluate(() => { if (window.game) window.game.updateSettings({ touchControls: 'on' }); });
