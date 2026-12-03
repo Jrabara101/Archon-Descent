@@ -26,8 +26,8 @@ export const CLASS_GROWTH = {
 };
 
 // XP needed to go from `level` to `level + 1`. Constants fitted by tests/progression.balance.test.mjs.
-export const XP_A = 60;
-export const XP_P = 1.6;
+export const XP_A = 50;
+export const XP_P = 1.5;
 export function xpToNext(level) {
     if (level >= MAX_LEVEL) return Infinity;
     return Math.round(XP_A * Math.max(1, level) ** XP_P);
@@ -93,4 +93,66 @@ export function derivePlayerStats({ classType, level, hub = {}, gear = {}, modif
         out[stat] = Math.max(stat === 'def' ? 0 : 1, v);
     }
     return out;
+}
+
+// --- Depth scaling (spec 5.4). Constants fitted by tests/progression.balance.test.mjs ---
+
+// The level a player is expected to have at a depth: 1 per floor to depth 20, then 1 per 2 floors.
+// Enemies grow with this curve so their strength tracks the player's.
+export function paceCurve(depth) {
+    const d = Math.max(0, depth || 0);
+    return d <= 20 ? d : 20 + (d - 20) / 2;
+}
+
+// Added to an enemy type's base stats per pace level
+export const ENEMY_GROWTH = { hp: 26, atk: 4.2, def: 1.2, xp: 10 };
+export const ELITE_MULT = { hp: 1.7, atk: 1.35, xp: 2.2 };
+export const BOSS_MULT = { hp: 7, atk: 1.7, def: 1.3, xp: 8 };
+
+export function scaleEnemy(base, depth) {
+    const p = paceCurve(depth);
+    return {
+        hp: Math.round(base.hp + ENEMY_GROWTH.hp * p),
+        atk: Math.round(base.atk + ENEMY_GROWTH.atk * p),
+        def: Math.round(base.def + ENEMY_GROWTH.def * p),
+        xp: Math.round(base.xp + ENEMY_GROWTH.xp * p),
+    };
+}
+
+// Found-gear stat bonus; rarityMult is the item's existing rarity multiplier
+export function gearStatBonus(depth, rarityMult = 1) {
+    return Math.max(1, Math.round((2 + Math.max(0, depth || 0) * 1.5) * rarityMult));
+}
+
+// Hazards (traps, barrels, boss slams) keep the same share of a typical player's HP as at depth 1
+export function hazardScale(depth) {
+    return 1 + 0.09 * Math.max(0, paceCurve(depth) - 1);
+}
+
+// Measured from real floors by tests/measureFloors.mjs (2026-12-03)
+export const FLOOR_MODEL = {
+    enemiesPerFloor: 11,
+    killShare: 0.85,
+    avgBase(depth) {
+        if (depth <= 5) return { hp: 26, atk: 7, def: 1, xp: 26 };
+        if (depth <= 10) return { hp: 52, atk: 13, def: 3, xp: 47 };
+        if (depth <= 15) return { hp: 57, atk: 14, def: 3, xp: 86 };
+        return { hp: 72, atk: 16, def: 4, xp: 130 };
+    },
+    eliteChance: depth => Math.min(0.30, 0.06 + depth * 0.01),
+};
+
+// Simulated level on arrival at the end of `depth`. Merchant floors (depth % 4) have no enemies;
+// guardian floors (depth % 5) award the guardian's XP.
+export function paceLevelAtDepth(depth, { xpBonusPct = 0 } = {}) {
+    let lvl = 1, xp = 0;
+    for (let d = 1; d <= depth; d++) {
+        const e = scaleEnemy(FLOOR_MODEL.avgBase(d), d);
+        let gain = 0;
+        if (d % 5 === 0) gain = e.xp * BOSS_MULT.xp;
+        else if (d % 4 !== 0) gain = FLOOR_MODEL.enemiesPerFloor * FLOOR_MODEL.killShare * e.xp * (1 + FLOOR_MODEL.eliteChance(d) * (ELITE_MULT.xp - 1));
+        xp += gain * (1 + xpBonusPct / 100);
+        while (lvl < MAX_LEVEL && xp >= xpToNext(lvl)) { xp -= xpToNext(lvl); lvl++; }
+    }
+    return lvl;
 }
