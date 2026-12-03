@@ -102,10 +102,27 @@ export const inputMethods = {
             else if (e.key === '4') { e.preventDefault(); this.useSkill2(); }
             else if (e.key === '5') { e.preventDefault(); this.useUltimate(); }
             else if (e.key === ' ' || e.key === '.') { e.preventDefault(); this.waitTurn(); }
+            else if (e.code === 'KeyF' && this.player.classType === 'ranger') { e.preventDefault(); this.shootNearest(); }
         };
         document.addEventListener('keydown', this._onKeyDown);
         document.addEventListener('keyup', this._onKeyUp);
         window.addEventListener('blur', this._onBlur);
+
+        // Canvas point -> map tile (null when off the map)
+        const tileAt = (clientX, clientY) => {
+            const rect = this.canvas.getBoundingClientRect();
+            const mouseX = (clientX - rect.left) * (this.canvas.width / rect.width);
+            const mouseY = (clientY - rect.top) * (this.canvas.height / rect.height);
+            const camX = this.camX === null ? 0 : this.camX;
+            const camY = this.camY === null ? 0 : this.camY;
+            const x = Math.floor(mouseX / this.tileSize + camX), y = Math.floor(mouseY / this.tileSize + camY);
+            if (x < 0 || x >= this.mapWidth || y < 0 || y >= this.mapHeight) return null;
+            return { x, y };
+        };
+        // Hover feeds the Ranger's aim overlay (tiles in range, crosshairs on targets)
+        this.hoverTile = null;
+        this._onMouseMove = e => { this.hoverTile = this.map ? tileAt(e.clientX, e.clientY) : null; };
+        this._onMouseLeave = () => { this.hoverTile = null; };
 
         // Tap / click a visible tile to walk there along an A* path
         const handleTapMove = (clientX, clientY) => {
@@ -119,6 +136,15 @@ export const inputMethods = {
             const targetY = Math.floor(mouseY / this.tileSize + camY);
             if (targetX < 0 || targetX >= this.mapWidth || targetY < 0 || targetY >= this.mapHeight) return;
             if (this.map[targetY][targetX] === 0 || this.fog[targetY][targetX] === 0) return;
+            // Ranger: clicking or tapping an enemy in range shoots it instead of walking over
+            if (this.player.classType === 'ranger') {
+                const foe = this.enemies.find(en => en.x === targetX && en.y === targetY && !en.dying);
+                if (foe && this.canShootEnemy(foe)) {
+                    this.aimFlashUntil = Date.now() + 600;
+                    this.rangerShoot(foe);
+                    return;
+                }
+            }
             // Tapping an adjacent tile acts on it directly (attack, open, talk) instead of pathing
             const dx = targetX - this.player.x, dy = targetY - this.player.y;
             if (Math.max(Math.abs(dx), Math.abs(dy)) === 1) { this.executeTurn(dx, dy); return; }
@@ -134,6 +160,8 @@ export const inputMethods = {
         };
         this.canvas.addEventListener('click', this._onClick);
         this.canvas.addEventListener('touchend', this._onTouchEnd, { passive: false });
+        this.canvas.addEventListener('mousemove', this._onMouseMove);
+        this.canvas.addEventListener('mouseleave', this._onMouseLeave);
     },
 
     // Tiles a tap-to-walk route won't pass through on its way somewhere else: locked doors,
@@ -153,6 +181,8 @@ export const inputMethods = {
         window.removeEventListener('blur', this._onBlur);
         this.canvas.removeEventListener('click', this._onClick);
         this.canvas.removeEventListener('touchend', this._onTouchEnd);
+        this.canvas.removeEventListener('mousemove', this._onMouseMove);
+        this.canvas.removeEventListener('mouseleave', this._onMouseLeave);
     },
 
     // Spend a turn standing still (lets enemies come to you, ticks cooldowns).
@@ -215,6 +245,7 @@ export const inputMethods = {
             if (justPressed(2)) this.usePotion('mp');  // X / Square
             if (justPressed(3)) this.useSkill2();      // Y / Triangle
             if (justPressed(5)) this.useUltimate();    // RB / R1
+            if (justPressed(4) && this.player.classType === 'ranger') this.shootNearest(); // LB / L1
         }
 
         this._gpPrevButtons = gp.buttons.map(b => b.pressed);

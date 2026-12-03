@@ -112,6 +112,77 @@ r = await run(() => {
 });
 check('shootNearest picks the closer target', r.fired === true && r.near > 0 && r.far === 0, JSON.stringify(r));
 
+// ---------- Task 2: input ----------
+await run(() => {
+    const g = window.game;
+    // Screen position of a tile's centre, using the same maths as the tap handler
+    window.__tilePoint = (tx, ty) => {
+        const rect = g.canvas.getBoundingClientRect();
+        const camX = g.camX === null ? 0 : g.camX, camY = g.camY === null ? 0 : g.camY;
+        return { clientX: rect.left + (tx - camX + 0.5) * g.tileSize * rect.width / g.canvas.width,
+                 clientY: rect.top + (ty - camY + 0.5) * g.tileSize * rect.height / g.canvas.height };
+    };
+    window.__click = (tx, ty) => g.canvas.dispatchEvent(new MouseEvent('click', Object.assign({ bubbles: true }, window.__tilePoint(tx, ty))));
+});
+
+r = await run(() => {
+    const g = window.game; window.__setup('ranger'); const e = window.__dummy(3, 0);
+    window.__mid(() => window.__click(e.x, e.y));
+    return { lost: 100000 - e.hp, path: g.player.path.length };
+});
+check('click on an in-range enemy shoots', r.lost > 0 && r.path === 0, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; window.__setup('ranger'); const e = window.__dummy(6, 0);
+    window.__mid(() => window.__click(e.x, e.y));
+    return { lost: 100000 - e.hp, path: g.player.path.length };
+});
+check('click on an enemy 6 tiles away walks', r.lost === 0 && r.path > 0, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; window.__setup('warrior'); const e = window.__dummy(3, 0);
+    window.__mid(() => window.__click(e.x, e.y));
+    return { lost: 100000 - e.hp, path: g.player.path.length };
+});
+check('Warrior click on an enemy at 3 walks', r.lost === 0 && r.path > 0, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; window.__setup('ranger'); const far = window.__dummy(4, 0); const near = window.__dummy(-2, 0);
+    window.__mid(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', code: 'KeyF', bubbles: true })));
+    return { near: 100000 - near.hp, far: 100000 - far.hp };
+});
+check('F shoots the nearest target', r.near > 0 && r.far === 0, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; window.__setup('ranger');
+    const logs = []; const o = g.logMessage.bind(g); g.logMessage = (m, c) => { logs.push(m); return o(m, c); };
+    let turns;
+    try { turns = window.__countTurns(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', code: 'KeyF', bubbles: true }))); } finally { g.logMessage = o; }
+    return { turns, said: logs.includes('No target in range.') };
+});
+check('F with no target spends no turn', r.turns === 0 && r.said, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; window.__setup('ranger'); const e = window.__dummy(0, 3);
+    const orig = navigator.getGamepads;
+    const pad = { buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: i === 4 })), axes: [0, 0, 0, 0] };
+    navigator.getGamepads = () => [pad];
+    g._gpPrevButtons = [];
+    try { window.__mid(() => g.pollGamepad(performance.now())); } finally { navigator.getGamepads = orig; g._gpPrevButtons = []; }
+    return { lost: 100000 - e.hp };
+});
+check('LB shoots the nearest target', r.lost > 0, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const at = window.__setup('ranger');
+    const pt = window.__tilePoint(at.x + 2, at.y + 1);
+    g.canvas.dispatchEvent(new MouseEvent('mousemove', Object.assign({ bubbles: true }, pt)));
+    const hover = g.hoverTile && { x: g.hoverTile.x - at.x, y: g.hoverTile.y - at.y };
+    g.canvas.dispatchEvent(new MouseEvent('mouseleave', { bubbles: true }));
+    return { hover, after: g.hoverTile };
+});
+check('mousemove sets hoverTile, mouseleave clears it', r.hover && r.hover.x === 2 && r.hover.y === 1 && r.after === null, JSON.stringify(r));
+
 check('no page errors', errors.length === 0, errors.join('\n'));
 await browser.close();
 console.log(failed ? `${failed} FAILED` : 'ALL PASS');
