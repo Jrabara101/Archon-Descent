@@ -183,6 +183,32 @@ r = await run(() => {
 });
 check('Multishot: the 3 nearest in range at ATK×0.9, one turn', JSON.stringify(r.lost) === JSON.stringify([r.want, r.want, r.want, 0]) && r.turns === 1, JSON.stringify(r));
 
+// ---------- Final review fixes ----------
+r = await run(() => {
+    const g = window.game; const p = window.__setup('paladin', 'divine_shield');
+    window.__mid(() => g.useSkill());
+    // An archer looses an arrow while the shield is up; the shield runs out before it lands
+    const archer = window.__dummy(3, 0, { atk: 50, ai: 'ranged' });
+    const before = g.particles.length;
+    window.__mid(() => g.runEnemyAction(archer));
+    const shots = g.particles.slice(before).filter(q => q.type === 'projectile' && q.cb);
+    p.immuneTurns = 0;
+    const hp = p.hp; shots.forEach(q => { const cb = q.cb; q.cb = null; window.__mid(cb); });
+    return { shots: shots.length, lost: hp - p.hp };
+});
+check('final: an arrow fired during Divine Shield is still blocked when it lands', r.shots === 1 && r.lost === 0, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const p = window.__setup('paladin', 'consecration');
+    window.__mid(() => g.useSkill());
+    g.smokeClouds = [{ x: p.x, y: p.y, turns: 2 }];
+    g.saveAutosave();
+    g.zones = [{ x: 1, y: 1, r: 9, turns: 99, dmg: 999, source: 'other run' }]; g.smokeClouds = []; g.spellCast = { id: 'x', cost: 9 }; g.resetSlotCooldown = true;
+    g.resumeRun();
+    return { zones: g.zones.map(z => z.source), smoke: g.smokeClouds.length, spellCast: g.spellCast, reset: !!g.resetSlotCooldown };
+});
+check('final: resume restores the run\'s own zones and smoke, nothing from another run', JSON.stringify(r.zones) === '["Consecration"]' && r.smoke === 1 && !r.spellCast && !r.reset, JSON.stringify(r));
+
 check('no page errors', errors.length === 0, errors.join('\n'));
 await browser.close();
 console.log(failed ? `${failed} FAILED` : 'ALL PASS');

@@ -457,6 +457,7 @@ export const runMethods = {
             v: 3,
             level: this.level, player: this.player, inventory: this.inventory, equipped: this.equipped,
             loadout: this.loadout,
+            zones: this.zones || [], smokeClouds: this.smokeClouds || [],
             talents: this.talents, relics: this.relics, allies: this.allies, playerTraps: this.playerTraps,
             ambushTriggers: this.ambushTriggers, hordeTriggers: this.hordeTriggers, hordeState: this.hordeState,
             secretWalls: this.secretWalls, classLockedWalls: this.classLockedWalls, switchLinks: this.switchLinks, shaftLinks: this.shaftLinks, currents: this.currents,
@@ -556,6 +557,10 @@ export const runMethods = {
         const migratedStats = (data.v || 2) < 3 && this.migrateV2Player();
         // Saves from before Phase 3 carry no loadout: resume with the class's free kit at Tier I
         this.loadout = data.loadout || this.buildLoadout(this.player.classType, starterKit(this.player.classType), () => 1);
+        // Field effects belong to this run only; one-turn skill flags never survive a reload
+        this.zones = Array.isArray(data.zones) ? data.zones : [];
+        this.smokeClouds = Array.isArray(data.smokeClouds) ? data.smokeClouds : [];
+        this.spellCast = null; this.resetSlotCooldown = false;
         this.refreshSkillCooldowns();
 
         this.textures.setBiome(data.biome || 'catacombs');

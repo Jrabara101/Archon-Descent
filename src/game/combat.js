@@ -655,9 +655,12 @@ export const combatMethods = {
                 return;
             }
             if (dist === Math.floor(dist) || dist < 4) { // Roughly line of sight
-                // Shoot player
+                // Shoot player. Immunity is judged when the arrow is loosed, not when it lands,
+                // so a shield that expires mid-flight still blocks it.
+                const shieldedAtFire = this.player.immuneTurns > 0;
                 this.particles.push({ x: enemy.visualX * this.tileSize, y: enemy.visualY * this.tileSize, tx: this.player.visualX * this.tileSize, ty: this.player.visualY * this.tileSize, life: 1, decay: 0.1, type: 'projectile', color: '#d1d5db', trailTimer: 0, cb: () => {
                     if (this.gameOverHandled || !this.player) return;
+                    if (shieldedAtFire) { this.spawnDamageNumber(this.player.x, this.player.y, 'IMMUNE', '#fde68a'); return; }
                     if (this.tryAvoidAttack(enemy, false)) return;
                     this.lastAttacker = enemy.name;
                     const dmg = this.damagePlayer(computeHit(this.enemyAttackPower(enemy), this.getPlayerDefense()));
