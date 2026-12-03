@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pause, Backpack, X, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, ArrowUpLeft, ArrowUpRight, ArrowDownLeft, ArrowDownRight, Hourglass, Target } from 'lucide-react';
 import { useStore } from '../bridge/store.js';
 import { getEngine, useMeta } from '../bridge/engine.js';
-import { Meter, ItemGlyph, itemStatLine, formatTime } from './ui.jsx';
+import { Meter, ItemGlyph, GameIcon, itemStatLine, formatTime } from './ui.jsx';
 import { SKILL_ICON_ART } from '../game/skillArt.js';
 import { CLASS_INFO } from '../game/data.js';
 
@@ -61,10 +61,10 @@ function Belt({ hud }) {
             {slots.map(s => <SkillSlot key={s.id} id={s.id} hotkey={s.hotkey} art={s.art} accent={set.accent} cd={hud.cooldowns[s.id]} onUse={s.use} />)}
             <span className="belt__gap" aria-hidden="true" />
             <button className="belt-slot belt-slot--potion belt-slot--hp" onClick={() => engine.canAct() && engine.usePotion('hp')} aria-label={`Health potion, key 2, ${hud.potions.hp} left`} disabled={hud.potions.hp <= 0}>
-                <span className="hotkey" aria-hidden="true">2</span><span className="potion" aria-hidden="true">🍎</span><span className="count-badge num">{hud.potions.hp}</span>
+                <span className="hotkey" aria-hidden="true">2</span><span className="potion" aria-hidden="true"><GameIcon iconKey="potion_hp" /></span><span className="count-badge num">{hud.potions.hp}</span>
             </button>
             <button className="belt-slot belt-slot--potion" onClick={() => engine.canAct() && engine.usePotion('mp')} aria-label={`Mana potion, key 3, ${hud.potions.mp} left`} disabled={hud.potions.mp <= 0}>
-                <span className="hotkey" aria-hidden="true">3</span><span className="potion" aria-hidden="true">🧪</span><span className="count-badge num">{hud.potions.mp}</span>
+                <span className="hotkey" aria-hidden="true">3</span><span className="potion" aria-hidden="true"><GameIcon iconKey="potion_mp" /></span><span className="count-badge num">{hud.potions.mp}</span>
             </button>
         </div>
     );
@@ -108,7 +108,7 @@ function TopBar({ hud, onCharacter }) {
                 )}
             </div>
             <div className="topbar__actions">
-                <span className="topbar__gold num" aria-label={`${hud.gold} gold`}>🪙 {hud.gold}</span>
+                <span className="topbar__gold num" aria-label={`${hud.gold} gold`}><GameIcon iconKey="coin" /> {hud.gold}</span>
                 <button className="icon-btn" onClick={onCharacter} aria-label="Character and inventory (I)" title="Character and inventory (I)"><Backpack size={20} /></button>
                 <button className="icon-btn" onClick={() => engine && engine.togglePause()} aria-label="Pause (Esc)" title="Pause (Esc)"><Pause size={20} /></button>
             </div>

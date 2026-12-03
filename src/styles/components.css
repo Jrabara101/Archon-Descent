@@ -85,6 +85,9 @@
 .pip--on { background: var(--gold); box-shadow: 0 0 6px rgba(234, 179, 8, 0.5); }
 
 /* ---------- Item glyphs & rarity ---------- */
+/* Self-drawn SVG icons (src/game/iconArt.js) sized like the emoji they replace */
+.gicon { display: inline-block; width: 1.15em; height: 1.15em; vertical-align: -0.2em; flex: none; overflow: visible; }
+.glyph .gicon { width: 1.2em; height: 1.2em; vertical-align: middle; }
 .glyph {
     display: inline-grid; place-items: center;
     width: 2.5rem; height: 2.5rem; font-size: 1.35rem; line-height: 1;

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Monitor, Smartphone, Gamepad2, Swords, ShieldAlert, Backpack, Trophy } from 'lucide-react';
 import { useMeta } from '../bridge/engine.js';
-import { Modal } from './ui.jsx';
+import { Modal, GameIcon } from './ui.jsx';
 import { ALL_CLASSES, CLASS_INFO, PLAYER_COLORS } from '../game/data.js';
 import { SKILL_ICON_ART } from '../game/skillArt.js';
 import {
@@ -114,7 +114,7 @@ function ControlsTab({ platform, skillClass, onSelectClass }) {
                 <ul className="guide__potions">
                     {GUIDE_POTIONS.map(p => (
                         <li key={p.name} className="guide__potion">
-                            <span className="guide__potion-icon" aria-hidden="true">{p.icon}</span>
+                            <span className="guide__potion-icon" aria-hidden="true"><GameIcon glyph={p.icon} /></span>
                             <div className="guide__skill-info">
                                 <div className="guide__skill-title">
                                     <kbd className="kbd kbd--key">{platform === 'android' ? p.touchLabel : p.hotkey}</kbd>

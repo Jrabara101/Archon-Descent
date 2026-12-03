@@ -1,5 +1,5 @@
 import { useMeta } from '../bridge/engine.js';
-import { PageShell, Pips } from '../components/ui.jsx';
+import { PageShell, Pips, GameIcon } from '../components/ui.jsx';
 import { HUB_UPGRADES } from '../game/data.js';
 
 const TIER_COPY = [
@@ -27,7 +27,7 @@ export default function Hub() {
                     const affordable = meta.souls >= cost;
                     return (
                         <article key={u.id} className={`upgrade${maxed ? ' upgrade--max' : ''}`}>
-                            <span className="upgrade__icon" aria-hidden="true">{u.icon}</span>
+                            <span className="upgrade__icon" aria-hidden="true"><GameIcon glyph={u.icon} /></span>
                             <div className="upgrade__text">
                                 <h2 className="upgrade__name">{u.name}</h2>
                                 <p className="upgrade__desc">{u.desc}</p>
