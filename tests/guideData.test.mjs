@@ -81,3 +81,15 @@ test('Ranger shooting is documented (spec 5.13)', async () => {
     assert.ok(guide.CLASS_BASIC_ATTACKS.default);
     assert.equal(CLASS_INFO.ranger.blurb, 'Shoots from 4 tiles away. Sees furthest in the dark and pins whole corridors with a single arrow.');
 });
+
+test('skill key rows list the third active slot (Phase 3)', () => {
+    const pc = GUIDE_CONTROLS.pc.find(r => r.action === 'Class skills');
+    assert.deepEqual(pc.keys, ['1', '4', '6', '5']);
+    assert.match(pc.note, /Key 6 unlocks at Lv 7/);
+    assert.match(pc.note, /key 5 is your Lv 10 Ultimate/);
+    const android = GUIDE_CONTROLS.android.find(r => r.action === 'Class skills');
+    assert.match(android.note, /slots 1, 4, 6 and Ultimate 5/);
+    const pad = GUIDE_CONTROLS.gamepad.find(r => r.action.startsWith('Skills'));
+    assert.equal(pad.action, 'Skills (1 / 4 / 6 / Ult)');
+    assert.deepEqual(pad.keys, ['A', 'Y', 'LT', 'RB']);
+});
