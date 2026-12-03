@@ -409,7 +409,11 @@ export class DungeonEngine {
             passive: this.loadout && this.loadout.passive && SKILL_DB[this.loadout.passive]
                 ? { id: this.loadout.passive, name: SKILL_DB[this.loadout.passive].name, desc: SKILL_DB[this.loadout.passive].desc, tier: this.skillTier(this.loadout.passive) }
                 : null,
-            statuses: (p.statuses || []).map(s => ({ type: s.type, turns: s.turns })),
+            statuses: [
+                ...(p.statuses || []).map(s => ({ type: s.type, turns: s.turns })),
+                ...(p.immuneTurns > 0 ? [{ type: 'immune', turns: p.immuneTurns }] : []),
+                ...(p.boneShield > 0 ? [{ type: 'bone_armor', turns: p.boneShield }] : []),
+            ],
             talents: this.talents.map(id => TALENT_DEFS[id] || { id, name: id, icon: '⚡', desc: '' }),
             relics: this.relics.map(id => RELIC_POOL.find(r => r.id === id)).filter(Boolean),
             allies: this.allies.map(a => ({ name: a.name, icon: a.icon, turnsLeft: a.turnsLeft })),

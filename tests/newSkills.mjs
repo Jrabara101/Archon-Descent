@@ -114,6 +114,75 @@ r = await run(() => {
 });
 check('a searcher that cannot reach its tile gives up after 2 turns', r.seen[1] === 0 && r.seen[2] === 0 && r.aware === false, JSON.stringify(r));
 
+// ---------- Task 7: Paladin ----------
+r = await run(() => {
+    const g = window.game; window.__setup('paladin', 'consecration');
+    const e = window.__dummy(1, 1, { atk: 0, statuses: [{ type: 'stun', turns: 99 }] }); const out = window.__dummy(3, 0, { atk: 0, statuses: [{ type: 'stun', turns: 99 }] });
+    const per = window.__hit(0.5);
+    window.__mid(() => g.useSkill());
+    const afterCast = window.__lost(e);
+    for (let i = 0; i < 6; i++) window.__mid(() => g.postTurnSystems());
+    return { afterCast, total: window.__lost(e), per, out: window.__lost(out), zones: (g.zones || []).length };
+});
+check('Consecration: 3×3 zone, ATK×0.5 per turn for 5 turns', r.afterCast === r.per && r.total === r.per * 5 && r.out === 0 && r.zones === 0, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const p = window.__setup('paladin', 'divine_shield');
+    window.__mid(() => g.useSkill());
+    const hp = p.hp; const d1 = g.damagePlayer(100); g.applyStatus(p, 'burn', 3); g.postTurnSystems();
+    const during = hp - p.hp; p.statuses = [];
+    g.postTurnSystems(); const d3 = g.damagePlayer(100);
+    return { d1, during, d3, mp: p.maxMp - p.mp };
+});
+check('Divine Shield: no damage of any kind for 2 turns, 30 MP', r.d1 === 0 && r.during === 0 && r.d3 > 0 && r.mp === 30, JSON.stringify(r));
+
+// ---------- Task 7: Necromancer ----------
+r = await run(() => {
+    const g = window.game; const p = window.__setup('necromancer', 'curse_of_weakness');
+    const e = window.__dummy(3, 0, { atk: 100 });
+    const plain = window.__mid(() => g.applyDamageToEnemy(e, 100));
+    window.__mid(() => g.useSkill());
+    const cursed = g.hasStatus(e, 'cursed');
+    const taken = window.__mid(() => g.applyDamageToEnemy(e, 100));
+    e.x = p.x + 1; e.visualX = e.x; e.statuses = e.statuses.filter(s => s.type === 'cursed');
+    let h = p.hp; window.__mid(() => g.runEnemyAction(e)); const weak = h - p.hp;
+    e.statuses = []; p.hp = p.maxHp; h = p.hp; window.__mid(() => g.runEnemyAction(e)); const full = h - p.hp;
+    return { cursed, plain, taken, weak, full };
+});
+check('Curse of Weakness: cursed enemy takes +25%', r.cursed && r.plain === 100 && r.taken === 125, JSON.stringify(r));
+check('Curse of Weakness: cursed enemy deals -40%', r.full > 0 && Math.abs(r.weak - r.full * 0.6) <= 1, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const p = window.__setup('necromancer', 'bone_armor');
+    window.__mid(() => g.useSkill());
+    const shield = p.boneShield, want = Math.round(p.maxHp * 0.2);
+    const hp = p.hp; g.damagePlayer(shield + 10);
+    const lost = hp - p.hp, left = p.boneShield;
+    window.__setup('necromancer', 'bone_armor');
+    g.allies.push({ x: p.x + 2, y: p.y, visualX: p.x + 2, visualY: p.y, name: 'Raised Skeleton', type: 'summon', turnsLeft: 60, atk: 5, icon: '💀', hitFlash: 0, knockX: 0, knockY: 0 });
+    window.__mid(() => g.useSkill());
+    return { shield, want, lost, left, withSkel: g.player.boneShield, wantSkel: Math.round(g.player.maxHp * 0.25) };
+});
+check('Bone Armor: a shield of 20% max HP absorbs first', r.shield === r.want && r.lost === 10 && !r.left, JSON.stringify(r));
+check('Bone Armor: +5% per living skeleton', r.withSkel === r.wantSkel, JSON.stringify(r));
+
+// ---------- Task 7: Ranger ----------
+r = await run(() => {
+    const g = window.game; const p = window.__setup('ranger', 'disengage'); const start = { x: p.x, y: p.y };
+    const e = window.__dummy(0, 1, { atk: 0 }); window.__mid(() => g.useSkill());
+    return { moved: [p.x - start.x, p.y - start.y], chilled: g.hasStatus(e, 'chill') };
+});
+check('Disengage: leap 3 tiles away and chill the chaser', JSON.stringify(r.moved) === JSON.stringify([0, -3]) && r.chilled, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; window.__setup('ranger', 'multishot');
+    const ds = [[2, 0], [0, 3], [-3, 0], [4, 4]].map(([dx, dy]) => window.__dummy(dx, dy, { atk: 0 }));
+    const want = window.__hit(0.9); let turns = 0; const o = g.postTurnSystems.bind(g); g.postTurnSystems = () => { turns++; return o(); };
+    try { window.__mid(() => g.useSkill()); } finally { g.postTurnSystems = o; }
+    return { lost: ds.map(window.__lost), want, turns };
+});
+check('Multishot: the 3 nearest in range at ATK×0.9, one turn', JSON.stringify(r.lost) === JSON.stringify([r.want, r.want, r.want, 0]) && r.turns === 1, JSON.stringify(r));
+
 check('no page errors', errors.length === 0, errors.join('\n'));
 await browser.close();
 console.log(failed ? `${failed} FAILED` : 'ALL PASS');

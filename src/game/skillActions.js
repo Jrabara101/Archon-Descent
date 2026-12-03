@@ -572,4 +572,97 @@ export const SKILL_ACTIONS = {
         this.logMessage(caught.length ? `Smoke Bomb! ${caught.length} ${caught.length === 1 ? 'enemy loses' : 'enemies lose'} sight of you.` : 'Smoke Bomb!', 'log-combat-player');
         return true;
     },
+    consecration(ctx) {
+        const p = this.player;
+        if (!this.zones) this.zones = [];
+        const r = ctx.t5 ? 2 : 1;
+        this.zones.push({ x: p.x, y: p.y, r, turns: 5, dmg: this.getPlayerAttack() * 0.5 * ctx.power, source: 'Consecration' });
+        sfx.playLevelUp();
+        this.fxCastCircle(p.x, p.y, '#facc15', 760);
+        this.fxNova(p.x, p.y, '#fde68a', r + 0.8, 620);
+        this.logMessage('Consecration! The ground burns with holy light.', 'log-combat-player');
+        return true;
+    },
+
+    divine_shield(ctx) {
+        const p = this.player;
+        p.immuneTurns = Math.max(p.immuneTurns || 0, ctx.t5 ? 3 : 2);
+        sfx.playLevelUp();
+        this.fxNova(p.x, p.y, '#fde68a', 1.6, 700);
+        this.fxUplift(p.x, p.y, '#fde68a', 10, 820);
+        this.logMessage('Divine Shield! Nothing can harm you for a moment.', 'log-level');
+        return true;
+    },
+
+    curse_of_weakness(ctx) {
+        const target = nearestVisible(this, 7.01);
+        if (!target) { this.logMessage('No enemy within 7 tiles to curse.', 'log-system'); return false; }
+        const victims = [target];
+        if (ctx.t5) this.enemies.forEach(e => {
+            if (e !== target && !e.dying && Math.max(Math.abs(e.x - target.x), Math.abs(e.y - target.y)) <= 2) victims.push(e);
+        });
+        victims.forEach(e => {
+            this.applyStatus(e, 'cursed', 5);
+            e.aware = true;
+            this.fxUplift(e.x, e.y, '#7c3aed', 6, 700);
+            this.spawnDamageNumber(e.x, e.y, 'CURSED', '#c4b5fd');
+        });
+        sfx.playMagic();
+        this.fxBeam(this.player.x, this.player.y, target.x, target.y, '#7c3aed', 420);
+        this.logMessage(`Curse of Weakness grips ${victims.length === 1 ? target.name : `${victims.length} enemies`}!`, 'log-combat-magic');
+        return true;
+    },
+
+    bone_armor(ctx) {
+        const p = this.player;
+        const skeletons = this.allies.filter(a => a.type === 'summon' && (a.turnsLeft === undefined || a.turnsLeft > 0)).length;
+        const shield = Math.round(p.maxHp * (0.2 + 0.05 * skeletons) * ctx.power);
+        p.boneShield = shield; p.boneShieldMax = shield; p.boneShieldT5 = !!ctx.t5;
+        sfx.playMagic();
+        this.fxNova(p.x, p.y, '#e7e5e4', 1.4, 560);
+        this.fxUplift(p.x, p.y, '#d6d3d1', 8, 700);
+        this.spawnDamageNumber(p.x, p.y, `🦴 ${shield}`, '#e7e5e4');
+        this.logMessage(`Bone Armor forms around you (${shield}).`, 'log-combat-player');
+        return true;
+    },
+
+    disengage(ctx) {
+        const p = this.player;
+        const foe = nearestVisible(this, 99);
+        if (!foe) { this.logMessage('Nothing to leap away from.', 'log-system'); return false; }
+        const dx = Math.sign(p.x - foe.x), dy = Math.sign(p.y - foe.y);
+        let spot = null;
+        for (let k = 1; k <= 3; k++) {
+            const x = p.x + dx * k, y = p.y + dy * k;
+            if (!this.isFreeSpawnTile(x, y)) break; // a leap can't pass walls or bodies
+            spot = { x, y };
+        }
+        if (!spot) { this.logMessage('No room to leap.', 'log-system'); return false; }
+        const fromX = p.x, fromY = p.y;
+        p.x = spot.x; p.y = spot.y; p.path = [];
+        this.applyStatus(foe, 'chill', 2);
+        if (ctx.t5) p.freeShot = true;
+        sfx.playHit();
+        this.fxBeam(fromX, fromY, spot.x, spot.y, '#5eead4', 240);
+        this.fxImpact(foe.x, foe.y, '#bfdbfe', 340);
+        this.logMessage(`You leap clear and chill ${foe.name}.`, 'log-combat-player');
+        this.pickupAllAt(spot.x, spot.y);
+        return true;
+    },
+
+    multishot(ctx) {
+        const targets = this.getShootTargets().slice(0, ctx.t5 ? 5 : 3);
+        if (!targets.length) { this.logMessage('No target in range.', 'log-system'); return false; }
+        targets.forEach(t => {
+            const dmg = this.applyDamageToEnemy(t, this.getPlayerAttack() * 0.9 * ctx.power);
+            t.hp -= dmg; t.aware = true;
+            this.triggerHitFlash(t); this.triggerKnockback(t, this.player.x, this.player.y, 3); this.resetGhostDelay(t);
+            this.spawnArrowShot(this.player.x, this.player.y, t.x, t.y);
+            this.spawnDamageNumber(t.x, t.y, `-${dmg}`, '#14b8a6');
+        });
+        sfx.playHit(); this.triggerCameraShake(5, 120);
+        this.logMessage(`Multishot hits ${targets.length} ${targets.length === 1 ? 'enemy' : 'enemies'}!`, 'log-combat-player');
+        this.checkEnemyDeaths();
+        return true;
+    },
 };

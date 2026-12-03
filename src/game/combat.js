@@ -23,11 +23,14 @@ export const combatMethods = {
 
     // [old]
     damagePlayer(rawDmg) {
+        // Divine Shield / Lay on Hands Tier V: no damage of any kind
+        if (this.player.immuneTurns > 0) { this.spawnDamageNumber(this.player.x, this.player.y, 'IMMUNE', '#fde68a'); return 0; }
         let dmg = rawDmg * this.getIncomingDamageMultiplier();
         if (this.relics.includes('glass_cannon')) dmg *= 1.15;
         if (this.activeMutators && this.activeMutators.includes('glass')) dmg *= 1.3;
         if (this.relics.includes('stoneheart')) dmg *= 0.9;
         dmg = Math.max(1, Math.ceil(dmg));
+        dmg = this.absorbBoneShield(dmg);
         dmg = this.manaShieldSplit(dmg);
         this.player.hp -= dmg;
         if (this.player.hp <= 0 && this.relics.includes('phoenix_feather') && !this.phoenixUsed) {
@@ -58,6 +61,7 @@ export const combatMethods = {
             mult *= 0.7;
         }
         if (this.player && this.player.forgeDamageBonus) mult *= 1 + this.player.forgeDamageBonus;
+        if (this.hasStatus(enemy, 'cursed')) mult *= 1.25; // Curse of Weakness
         // Opportunist (Rogue passive): more damage to poisoned or stunned enemies
         if (this.hasPassive('opportunist') && (this.hasStatus(enemy, 'poison') || this.hasStatus(enemy, 'stun'))) {
             mult *= 1 + (this.passiveT5('opportunist') ? 0.35 : this.passiveValue('opportunist', 0.2));
@@ -475,6 +479,35 @@ export const combatMethods = {
         }
     },
 
+    // A cursed enemy deals 40% less (Curse of Weakness)
+    enemyAttackPower(enemy) {
+        return enemy.atk * (this.hasStatus(enemy, 'cursed') ? 0.6 : 1);
+    },
+
+    // Bone Armor soaks damage first; Tier V shatters outward for the full shield when it breaks
+    absorbBoneShield(dmg) {
+        const p = this.player;
+        if (!(p.boneShield > 0)) return dmg;
+        const soak = Math.min(p.boneShield, dmg);
+        p.boneShield -= soak;
+        if (p.boneShield <= 0) {
+            p.boneShield = 0;
+            this.logMessage('Your Bone Armor shatters!', 'log-combat-enemy');
+            this.fxNova(p.x, p.y, '#e7e5e4', 1.6, 480);
+            if (p.boneShieldT5) {
+                const blast = p.boneShieldMax || 0;
+                this.enemies.forEach(e => {
+                    if (e.dying || Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y)) !== 1) return;
+                    const d = this.applyDamageToEnemy(e, blast);
+                    e.hp -= d; this.triggerHitFlash(e); this.resetGhostDelay(e);
+                    this.spawnDamageNumber(e.x, e.y, `-${d}`, '#e7e5e4');
+                });
+                this.checkEnemyDeaths();
+            }
+        }
+        return dmg - soak;
+    },
+
     playerInSmoke() {
         const p = this.player;
         return !!(this.smokeClouds && this.smokeClouds.some(c => c.turns > 0 && Math.max(Math.abs(c.x - p.x), Math.abs(c.y - p.y)) <= 1));
@@ -482,6 +515,24 @@ export const combatMethods = {
 
     // Smoke clouds (and later zones) count down after the enemies have acted
     tickFieldEffects() {
+        const p = this.player;
+        if (p && p.immuneTurns > 0) p.immuneTurns--;
+        // Holy zones (Consecration) burn every enemy standing inside
+        if (this.zones && this.zones.length) {
+            this.zones.forEach(z => {
+                this.enemies.forEach(e => {
+                    if (e.dying || e.hp <= 0 || Math.abs(e.x - z.x) > z.r || Math.abs(e.y - z.y) > z.r) return;
+                    const d = this.applyDamageToEnemy(e, z.dmg);
+                    e.hp -= d; e.aware = true;
+                    this.triggerHitFlash(e); this.resetGhostDelay(e);
+                    this.spawnDamageNumber(e.x, e.y, `-${d}`, '#fde68a');
+                    if (e.hp <= 0) e.killedBy = z.source;
+                });
+                z.turns--;
+            });
+            this.zones = this.zones.filter(z => z.turns > 0);
+            this.checkEnemyDeaths();
+        }
         if (this.smokeClouds && this.smokeClouds.length) {
             this.smokeClouds.forEach(c => c.turns--);
             this.smokeClouds = this.smokeClouds.filter(c => c.turns > 0);
@@ -595,7 +646,7 @@ export const combatMethods = {
                     if (this.gameOverHandled || !this.player) return;
                     if (this.tryAvoidAttack(enemy, false)) return;
                     this.lastAttacker = enemy.name;
-                    const dmg = this.damagePlayer(computeHit(enemy.atk, this.getPlayerDefense()));
+                    const dmg = this.damagePlayer(computeHit(this.enemyAttackPower(enemy), this.getPlayerDefense()));
                     this.triggerHitFlash(this.player); this.triggerKnockback(this.player, enemy.x, enemy.y); this.resetGhostDelay(this.player);
                     this.spawnBloodParticles(this.player.x, this.player.y, '#fb7185');
                     this.spawnSparks(this.player.x, this.player.y);
@@ -639,7 +690,7 @@ export const combatMethods = {
         if (dist <= 1.5 && this.hasClearLine(enemy.x, enemy.y, this.player.x, this.player.y)) {
             if (this.tryAvoidAttack(enemy, true)) return;
             this.lastAttacker = enemy.name;
-            const dmg = this.damagePlayer(computeHit(enemy.atk, this.getPlayerDefense()));
+            const dmg = this.damagePlayer(computeHit(this.enemyAttackPower(enemy), this.getPlayerDefense()));
             if (this.talents.includes('thorns') || (this.equipped.shield && this.equipped.shield.uniqueEffect === 'thorns')) {
                 let thornsPct = 0.25;
                 // Shield Wall (warrior talent): reflection grows as your HP drops

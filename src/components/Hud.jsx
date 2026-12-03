@@ -7,7 +7,7 @@ import { SKILL_ICON_ART, skillArtFor } from '../game/skillArt.js';
 import { CLASS_INFO } from '../game/data.js';
 
 const CD_RING = 2 * Math.PI * 19.5;
-const STATUS_LABEL = { burn: '🔥 Burning', poison: '☠️ Poisoned', chill: '❄️ Chilled', stun: '💫 Stunned' };
+const STATUS_LABEL = { burn: '🔥 Burning', poison: '☠️ Poisoned', chill: '❄️ Chilled', stun: '💫 Stunned', immune: '✨ Immune', bone_armor: '🦴 Bone Armor', cursed: '🕸️ Cursed' };
 
 function LockGlyph() {
     return (

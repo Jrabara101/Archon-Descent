@@ -273,7 +273,7 @@ export const renderMethods = {
                                     this.ctx.fillText('⭐', ex+16+Math.cos(ang)*14, ey-6+Math.sin(ang)*6);
                                 }
                             } else {
-                                const icon = st.type === 'burn' ? '🔥' : st.type === 'poison' ? '☠️' : st.type === 'chill' ? '❄️' : '';
+                                const icon = st.type === 'burn' ? '🔥' : st.type === 'poison' ? '☠️' : st.type === 'chill' ? '❄️' : st.type === 'cursed' ? '🕸️' : '';
                                 if (icon) {
                                     this.ctx.font = '10px serif';
                                     this.ctx.fillText(icon, ex+10+iconOffset, ey-8);
@@ -356,7 +356,7 @@ export const renderMethods = {
         if (this.player.statuses && this.player.statuses.length > 0) {
             let iconOffset = 0;
             this.player.statuses.forEach(st => {
-                const icon = st.type === 'burn' ? '🔥' : st.type === 'poison' ? '☠️' : st.type === 'chill' ? '❄️' : '';
+                const icon = st.type === 'burn' ? '🔥' : st.type === 'poison' ? '☠️' : st.type === 'chill' ? '❄️' : st.type === 'cursed' ? '🕸️' : '';
                 if (icon) { this.ctx.font = '10px serif'; this.ctx.fillText(icon, px+10+iconOffset, py-8); iconOffset += 10; }
             });
         }
