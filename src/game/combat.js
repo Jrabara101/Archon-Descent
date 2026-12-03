@@ -175,10 +175,23 @@ export const combatMethods = {
 
         enemy.hp -= dmg;
         enemy.aware = true;
-        this.triggerHitFlash(enemy); this.triggerKnockback(enemy, this.player.x, this.player.y); this.resetGhostDelay(enemy);
-        this.spawnAttackSwipe(this.player.x, this.player.y, enemy.x, enemy.y);
+        const calm = !!(shot && this.settings && this.settings.reduceMotion); // Reduce Motion: no lean, shake or hit-stop from shots
+        this.triggerHitFlash(enemy); this.resetGhostDelay(enemy);
+        if (shot) {
+            // Light hit (spec 5.11): knockback 3; ranged = lean back 2px + arrow streak, point-blank = puff
+            this.triggerKnockback(enemy, this.player.x, this.player.y, 3);
+            if (shot === 'ranged') {
+                if (!calm) this.triggerKnockback(this.player, enemy.x, enemy.y, 2);
+                this.spawnArrowShot(this.player.x, this.player.y, enemy.x, enemy.y);
+            } else {
+                this.spawnPointBlankPuff(enemy.x, enemy.y);
+            }
+        } else {
+            this.triggerKnockback(enemy, this.player.x, this.player.y);
+            this.spawnAttackSwipe(this.player.x, this.player.y, enemy.x, enemy.y);
+        }
         sfx.playHit();
-        this.triggerCameraShake(isSneak ? 8 : (isCrit ? 6 : 4), isSneak ? 180 : (isCrit ? 140 : 100));
+        if (!calm) this.triggerCameraShake(isSneak ? 8 : (isCrit ? 6 : 4), isSneak ? 180 : (isCrit ? 140 : 100));
         this.spawnBloodParticles(enemy.x, enemy.y, '#fb7185');
 
         // Enchanted weapons have a chance to inflict their elemental status
@@ -197,7 +210,7 @@ export const combatMethods = {
             } else {
                 this.logMessage(`You strike ${enemy.name} for ${dmg}.`, 'log-combat-player');
             }
-            this.spawnDamageNumber(enemy.x, enemy.y, `-${dmg}`, '#fb7185');
+            this.spawnDamageNumber(enemy.x, enemy.y, `-${dmg}`, shot === 'pointblank' ? '#fda4af' : '#fb7185');
         } else {
             this.logMessage(`${enemy.name}'s ward absorbs your strike.`, 'log-system');
         }
@@ -226,7 +239,7 @@ export const combatMethods = {
             }
         }
 
-        if (enemy.hp <= 0) { this.hitStopTimer = 70; this.triggerCameraShake(10, 150); }
+        if (enemy.hp <= 0 && !calm) { this.hitStopTimer = 70; this.triggerCameraShake(10, 150); }
         this.checkEnemyDeaths();
 
         // Berserker's Fury talent: below 30% HP, chance to immediately strike again

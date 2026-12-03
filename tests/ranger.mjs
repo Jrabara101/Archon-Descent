@@ -183,6 +183,48 @@ r = await run(() => {
 });
 check('mousemove sets hoverTile, mouseleave clears it', r.hover && r.hover.x === 2 && r.hover.y === 1 && r.after === null, JSON.stringify(r));
 
+// ---------- Task 3: visuals ----------
+r = await run(() => {
+    const g = window.game; window.__setup('ranger'); g.settings.reduceMotion = false; const e = window.__dummy(3, 0);
+    const before = g.particles.length;
+    window.__mid(() => g.rangerShoot(e));
+    const fresh = g.particles.slice(before);
+    return { arrow: fresh.some(p => p.type === 'arrow'), swipe: fresh.some(p => p.type === 'swipe'),
+        knockX: g.player.knockX, knockY: g.player.knockY, enemyKnock: Math.hypot(e.knockX, e.knockY) };
+});
+check('ranged shot spawns an arrow, not a swipe', r.arrow && !r.swipe, JSON.stringify(r));
+check('ranged shot leans the Ranger back ~2px', r.knockX < -1.5 && r.knockX > -2.5 && Math.abs(r.knockY) < 0.01, JSON.stringify(r));
+check('light knockback (3) on the target', Math.abs(r.enemyKnock - 3) < 0.01, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; window.__setup('ranger'); const e = window.__dummy(1, 0);
+    const before = g.particles.length;
+    window.__mid(() => g.executeTurn(1, 0));
+    const fresh = g.particles.slice(before);
+    return { puff: fresh.some(p => p.type === 'puff'), arrow: fresh.some(p => p.type === 'arrow'),
+        dim: fresh.some(p => p.type === 'text' && p.color === '#fda4af') };
+});
+check('point-blank spawns a puff, no arrow, dimmer number', r.puff && !r.arrow && r.dim, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; window.__setup('ranger'); const e = window.__dummy(3, 0, { hp: 1, maxHp: 1 });
+    g.settings.reduceMotion = true; g.cameraShake.intensity = 0; g.hitStopTimer = 0;
+    try { window.__mid(() => g.rangerShoot(e)); } finally { g.settings.reduceMotion = false; }
+    return { knockX: g.player.knockX, knockY: g.player.knockY, shake: g.cameraShake.intensity, hitStop: g.hitStopTimer || 0 };
+});
+check('Reduce Motion: no lean, shake or hit-stop', r.knockX === 0 && r.knockY === 0 && r.shake === 0 && r.hitStop === 0, JSON.stringify(r));
+
+r = await run(async () => {
+    const g = window.game; const at = window.__setup('ranger'); window.__dummy(3, 1); window.__dummy(-2, -2);
+    g.hoverTile = { x: at.x + 3, y: at.y + 1 };
+    g.camX = null; g.camY = null;
+    await new Promise(res => setTimeout(res, 500));
+    return { targets: g.getShootTargets().length, hover: !!g.hoverTile };
+});
+const shot = (await import('node:path')).join((await import('node:os')).tmpdir(), 'ranger-aim.png');
+await page.screenshot({ path: shot }); console.log('screenshot:', shot);
+check('aim overlay frame renders (2 targets)', r.targets === 2 && r.hover, JSON.stringify(r));
+
 check('no page errors', errors.length === 0, errors.join('\n'));
 await browser.close();
 console.log(failed ? `${failed} FAILED` : 'ALL PASS');

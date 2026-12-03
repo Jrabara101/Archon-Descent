@@ -120,6 +120,8 @@ export const renderMethods = {
 
         this.renderAmbientMotes(ox, oy, startX, endX, startY, endY);
 
+        this.renderRangerAim(ox, oy);
+
         // Telegraphs - pulsing fill with a shrinking border to count down the strike
         this.telegraphs.forEach(t => {
             if(this.fog[t.y][t.x]>0) {
@@ -402,6 +404,17 @@ export const renderMethods = {
             } else if (p.type === 'projectile') {
                 this.ctx.fillStyle = p.color; this.ctx.globalAlpha = p.life;
                 this.ctx.beginPath(); this.ctx.arc(rx, ry, 6, 0, Math.PI*2); this.ctx.fill();
+            } else if (p.type === 'arrow') {
+                const ang = Math.atan2(p.ty - p.sy, p.tx - p.sx), len = 14;
+                this.ctx.strokeStyle = p.color; this.ctx.globalAlpha = 1; this.ctx.lineWidth = 2.5;
+                this.ctx.beginPath(); this.ctx.moveTo(rx - Math.cos(ang) * len, ry - Math.sin(ang) * len); this.ctx.lineTo(rx, ry); this.ctx.stroke();
+                this.ctx.fillStyle = '#ccfbf1';
+                this.ctx.beginPath(); this.ctx.moveTo(rx + Math.cos(ang) * 4, ry + Math.sin(ang) * 4);
+                this.ctx.lineTo(rx + Math.cos(ang + 2.5) * 5, ry + Math.sin(ang + 2.5) * 5); this.ctx.lineTo(rx + Math.cos(ang - 2.5) * 5, ry + Math.sin(ang - 2.5) * 5);
+                this.ctx.closePath(); this.ctx.fill(); this.ctx.lineWidth = 1;
+            } else if (p.type === 'puff') {
+                this.ctx.fillStyle = p.color; this.ctx.globalAlpha = Math.max(0, p.life) * 0.45;
+                this.ctx.beginPath(); this.ctx.arc(rx, ry, p.r, 0, Math.PI * 2); this.ctx.fill();
             } else if (p.type === 'converge') {
                 this.ctx.fillStyle = p.color; this.ctx.globalAlpha = p.life;
                 this.ctx.beginPath(); this.ctx.arc(rx, ry, 3, 0, Math.PI*2); this.ctx.fill();
@@ -543,15 +556,46 @@ export const renderMethods = {
         this.cameraShake.duration = duration;
     },
 
+    // Ranger aim overlay (spec 5.11): while hovering the map (or just after a tap shot), a faint teal
+    // outline on tiles in range with a clear line, and a crosshair on every enemy you can hit.
+    renderRangerAim(ox, oy) {
+        const p = this.player;
+        if (!p || p.classType !== 'ranger' || p.hp <= 0) return;
+        if (!this.hoverTile && !(this.aimFlashUntil && Date.now() < this.aimFlashUntil)) return;
+        const T = this.tileSize, R = 4, ctx = this.ctx;
+        ctx.save();
+        ctx.fillStyle = 'rgba(45, 212, 191, 0.12)'; ctx.strokeStyle = 'rgba(45, 212, 191, 0.35)'; ctx.lineWidth = 1;
+        for (let y = p.y - R; y <= p.y + R; y++) {
+            for (let x = p.x - R; x <= p.x + R; x++) {
+                if (y < 0 || y >= this.mapHeight || x < 0 || x >= this.mapWidth) continue;
+                if (x === p.x && y === p.y) continue;
+                if (this.map[y][x] === 0 || this.fog[y][x] !== 2) continue;
+                if (!this.hasClearLine(p.x, p.y, x, y)) continue;
+                ctx.fillRect(x * T + ox, y * T + oy, T, T);
+                ctx.strokeRect(x * T + ox + 0.5, y * T + oy + 0.5, T - 1, T - 1);
+            }
+        }
+        ctx.strokeStyle = '#5eead4'; ctx.lineWidth = 2;
+        for (const e of this.getShootTargets()) {
+            const cx = (e.visualX + 0.5) * T + ox, cy = (e.visualY + 0.5) * T + oy, r = T * 0.35;
+            ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(cx - r - 4, cy); ctx.lineTo(cx - r + 3, cy); ctx.moveTo(cx + r - 3, cy); ctx.lineTo(cx + r + 4, cy);
+            ctx.moveTo(cx, cy - r - 4); ctx.lineTo(cx, cy - r + 3); ctx.moveTo(cx, cy + r - 3); ctx.lineTo(cx, cy + r + 4);
+            ctx.stroke();
+        }
+        ctx.restore();
+    },
+
     // [old] 
     triggerHitFlash(entity) { entity.hitFlash = 1; if (entity.aware === false) entity.aware = true; },
 
     // [old] 
-    triggerKnockback(entity, fromX, fromY) {
+    triggerKnockback(entity, fromX, fromY, strength = 5) {
         const dx = entity.x - fromX, dy = entity.y - fromY;
         const dist = Math.hypot(dx, dy) || 1;
-        entity.knockX = (dx / dist) * 5;
-        entity.knockY = (dy / dist) * 5;
+        entity.knockX = (dx / dist) * strength;
+        entity.knockY = (dy / dist) * strength;
     },
 
     // [old] 
@@ -609,6 +653,19 @@ export const renderMethods = {
             const angle = Math.random() * Math.PI * 2; const spd = 1 + Math.random() * 4;
             this.particles.push({ x: cx, y: cy, vx: Math.cos(angle)*spd, vy: Math.sin(angle)*spd, z: 0, vz: Math.random()*3+1, gravity: 0.15, bounce: 0.4, friction: 0.9, life: 1, decay: 0.02+Math.random()*0.02, color: enemy.color, size: Math.random()*3+2, type: 'dust' });
         }
+    },
+
+    // Ranger shot (spec 5.11): a teal streak at ~25 ms per tile with a fading trail; sparks on arrival.
+    // Visual only: the hit was already resolved when the shot was taken.
+    spawnArrowShot(fromX, fromY, toX, toY) {
+        const T = this.tileSize, tiles = Math.max(1, Math.max(Math.abs(toX - fromX), Math.abs(toY - fromY)));
+        this.particles.push({ type: 'arrow', x: (fromX + 0.5) * T, y: (fromY + 0.5) * T, sx: (fromX + 0.5) * T, sy: (fromY + 0.5) * T,
+            tx: (toX + 0.5) * T, ty: (toY + 0.5) * T, hitX: toX, hitY: toY, t: 0, dur: 25 * tiles, life: 1, color: '#2dd4bf' });
+    },
+
+    // Point-blank shot: a short puff at the target, no flight
+    spawnPointBlankPuff(x, y) {
+        this.particles.push({ type: 'puff', x: (x + 0.5) * this.tileSize, y: (y + 0.5) * this.tileSize, r: 4, vr: 1.6, life: 0.8, decay: 0.08, color: '#99f6e4' });
     },
 
     // [old] 
@@ -801,6 +858,14 @@ export const renderMethods = {
                 const step = 8 * s;
                 if (dist < Math.max(5, step)) { p.life = 0; if(p.cb) p.cb(); }
                 else { p.x += (dx/dist)*step; p.y += (dy/dist)*step; }
+            } else if (p.type === 'arrow') {
+                p.t += dt;
+                const k = Math.min(1, p.t / p.dur);
+                p.x = p.sx + (p.tx - p.sx) * k; p.y = p.sy + (p.ty - p.sy) * k;
+                this.particles.push({ x: p.x, y: p.y, vx: 0, vy: 0, life: 0.5, decay: 0.09, color: p.color, size: 2, type: 'trail' });
+                if (k >= 1) { p.life = 0; this.spawnSparks(p.hitX, p.hitY); }
+            } else if (p.type === 'puff') {
+                p.r += p.vr * s; p.vr *= Math.pow(0.9, s); p.life -= p.decay * s;
             } else if (p.type === 'converge') {
                 const dx = p.tx - p.x, dy = p.ty - p.y;
                 const dist = Math.hypot(dx, dy);
