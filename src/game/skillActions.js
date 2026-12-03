@@ -31,7 +31,7 @@ export const SKILL_ACTIONS = {
             const tx = this.player.x + n.x; const ty = this.player.y + n.y;
             const enemy = this.enemies.find(e => e.x === tx && e.y === ty && !e.dying);
             if (enemy) {
-                this.applyStatus(enemy, 'stun', 2);
+                this.applyStatus(enemy, 'stun', ctx.t5 ? 3 : 2);
                 enemy.hp -= this.applyDamageToEnemy(enemy, this.getPlayerAttack() * ctx.power);
                 this.triggerHitFlash(enemy); this.triggerKnockback(enemy, this.player.x, this.player.y); this.resetGhostDelay(enemy);
                 this.spawnDamageNumber(tx, ty, 'SLAM!', '#facc15');
@@ -47,8 +47,9 @@ export const SKILL_ACTIONS = {
         return true;
     },
 
-    battle_cry() {
+    battle_cry(ctx) {
         this.player.battleCryTurns = 8;
+        if (ctx.t5) this.healPlayer(Math.round(this.player.maxHp * 0.15));
         sfx.playLevelUp();
         this.spawnLevelUpParticles();
         this.fxNova(this.player.x, this.player.y, '#ef4444', 2.6, 700);
@@ -60,9 +61,10 @@ export const SKILL_ACTIONS = {
 
     titans_wrath(ctx) {
         let hitCount = 0;
-        for (let dy = -2; dy <= 2; dy++) {
-            for (let dx = -2; dx <= 2; dx++) {
-                if (Math.abs(dx) + Math.abs(dy) > 2) continue;
+        const R = ctx.t5 ? 3 : 2;
+        for (let dy = -R; dy <= R; dy++) {
+            for (let dx = -R; dx <= R; dx++) {
+                if (Math.abs(dx) + Math.abs(dy) > R) continue;
                 const tx = this.player.x + dx, ty = this.player.y + dy;
                 const enemy = this.enemies.find(e => e.x === tx && e.y === ty && !e.dying);
                 if (enemy) {
@@ -98,6 +100,14 @@ export const SKILL_ACTIONS = {
             const fireballDmg = this.applyDamageToEnemy(target, this.getPlayerAttack() * SKILL_TUNING.fireballMult * ctx.power);
             target.hp -= fireballDmg;
             this.applyStatus(target, 'burn', 3, { source: 'Fireball' });
+            if (ctx.t5) this.enemies.forEach(o => {
+                // Tier V: the blast splashes the 8 tiles around the target for half damage
+                if (o === target || o.dying || Math.max(Math.abs(o.x - target.x), Math.abs(o.y - target.y)) !== 1) return;
+                const sd = this.applyDamageToEnemy(o, this.getPlayerAttack() * SKILL_TUNING.fireballMult * ctx.power * 0.5);
+                o.hp -= sd; o.aware = true;
+                this.triggerHitFlash(o); this.resetGhostDelay(o);
+                this.spawnDamageNumber(o.x, o.y, `-${sd}`, '#fb923c');
+            });
             this.triggerHitFlash(target); this.triggerKnockback(target, this.player.x, this.player.y); this.resetGhostDelay(target);
             this.spawnBloodParticles(target.x, target.y, '#f97316');
             this.spawnSparks(target.x, target.y);
@@ -118,6 +128,7 @@ export const SKILL_ACTIONS = {
                 const dmg = this.applyDamageToEnemy(enemy, this.getPlayerAttack() * SKILL_TUNING.frostNovaMult * ctx.power);
                 enemy.hp -= dmg;
                 this.applyStatus(enemy, 'chill', 4);
+                if (ctx.t5) this.applyStatus(enemy, 'stun', 1); // freeze
                 this.triggerHitFlash(enemy); this.resetGhostDelay(enemy);
                 this.spawnDamageNumber(enemy.x, enemy.y, `-${dmg}`, '#60a5fa');
                 this.fxImpact(enemy.x, enemy.y, '#bfdbfe', 340);
@@ -136,10 +147,12 @@ export const SKILL_ACTIONS = {
         const target = nearestVisible(this, 8);
         if (!target) return false;
         sfx.playMagic(); this.triggerCameraShake(16, 300); this.hitStopTimer = 100;
-        const cx = target.x, cy = target.y;
         let hitCount = 0;
+        const struck = new Set();
+        const strike = (cx, cy) => {
         this.enemies.forEach(e => {
-            if (e.dying || Math.hypot(e.x - cx, e.y - cy) > 2) return;
+            if (e.dying || struck.has(e) || Math.hypot(e.x - cx, e.y - cy) > 2) return;
+            struck.add(e);
             const dmg = this.applyDamageToEnemy(e, Math.floor(this.getPlayerAttack() * 2.5 * ctx.power));
             e.hp -= dmg;
             this.applyStatus(e, 'burn', 4, { source: 'Meteor Storm' });
@@ -152,13 +165,20 @@ export const SKILL_ACTIONS = {
         // Scattered secondary strikes around the epicentre.
         [[-1, -1], [1, -1], [-1, 1], [1, 1], [2, 0], [-2, 0]].forEach(([ox, oy], i) =>
             setTimeout(() => this.fxSkyfall(cx + ox, cy + oy, '#fb923c', 460), 120 + i * 90));
+        };
+        strike(target.x, target.y);
+        // Tier V: a second meteor falls on the next-nearest enemy the first one missed
+        if (ctx.t5) {
+            const second = nearestVisible(this, 8, e => !struck.has(e));
+            if (second) strike(second.x, second.y);
+        }
         this.logMessage(`METEOR STORM! ${hitCount} enemies burning!`, 'log-combat-magic');
         this.checkEnemyDeaths();
         return true;
     },
 
     // ---------------- Rogue ----------------
-    shadowstep() {
+    shadowstep(ctx) {
         const options = [];
         for (let y = this.player.y - 3; y <= this.player.y + 3; y++) {
             for (let x = this.player.x - 3; x <= this.player.x + 3; x++) {
@@ -178,6 +198,7 @@ export const SKILL_ACTIONS = {
         this.fxBeam(fromX, fromY, choice.x, choice.y, '#34d399', 360);
         this.fxNova(choice.x, choice.y, '#34d399', 1.4, 460);
         this.logMessage(`Shadowstep!`, 'log-combat-player');
+        if (ctx.t5) this.player.sneakReady = true; // Tier V: the next hit is a sneak attack
         this.pickupAllAt(choice.x, choice.y);
         return true;
     },
@@ -190,7 +211,7 @@ export const SKILL_ACTIONS = {
             if (enemy) {
                 const dmg = this.applyDamageToEnemy(enemy, Math.round(this.getPlayerAttack() * SKILL_TUNING.poisonBladeMult * ctx.power));
                 enemy.hp -= dmg;
-                this.applyStatus(enemy, 'poison', 5, { source: 'Poison Blade' });
+                this.applyStatus(enemy, 'poison', 5, { source: 'Poison Blade', spreads: !!ctx.t5 });
                 this.triggerHitFlash(enemy); this.triggerKnockback(enemy, this.player.x, this.player.y); this.resetGhostDelay(enemy);
                 this.spawnDamageNumber(enemy.x, enemy.y, `-${dmg}`, '#84cc16');
                 this.fxSlash(this.player.x, this.player.y, enemy.x, enemy.y, '#84cc16');
@@ -222,6 +243,7 @@ export const SKILL_ACTIONS = {
         this.fxSlash(spot.x, spot.y, target.x, target.y, '#fb7185', 380);
         this.fxImpact(target.x, target.y, '#fb7185', 520);
         this.fxNova(target.x, target.y, '#fb7185', 2, 620);
+        if (ctx.t5 && target.hp <= 0) this.resetSlotCooldown = true; // Tier V: a kill resets the cooldown
         this.spawnDamageNumber(target.x, target.y, 'DEATH MARK!', '#facc15');
         this.spawnDamageNumber(target.x, target.y, `-${dmg}`, '#fb7185');
         this.logMessage(`Death Mark obliterates ${target.name}!`, 'log-combat-player');
@@ -239,7 +261,7 @@ export const SKILL_ACTIONS = {
             if (enemy) {
                 const dmg = this.applyDamageToEnemy(enemy, Math.round(this.getPlayerAttack() * SKILL_TUNING.holyStrikeMult * ctx.power));
                 enemy.hp -= dmg;
-                const heal = Math.floor(dmg * 0.3);
+                const heal = Math.floor(dmg * (ctx.t5 ? 0.5 : 0.3));
                 this.triggerHitFlash(enemy); this.triggerKnockback(enemy, this.player.x, this.player.y); this.resetGhostDelay(enemy);
                 this.spawnAttackSwipe(this.player.x, this.player.y, tx, ty);
                 this.fxSlash(this.player.x, this.player.y, tx, ty, '#facc15');
@@ -261,6 +283,7 @@ export const SKILL_ACTIONS = {
         const layHeal = Math.round(this.player.maxHp * (this.talents.includes('sacred_vigor') ? SKILL_TUNING.sacredVigorPct : SKILL_TUNING.layOnHandsPct) / 100 * ctx.power);
         this.player.statuses = [];
         this.healPlayer(layHeal);
+        if (ctx.t5) this.player.immuneTurns = Math.max(this.player.immuneTurns || 0, 3);
         sfx.playLevelUp();
         this.spawnLevelUpParticles();
         this.fxCastCircle(this.player.x, this.player.y, '#facc15', 820);
@@ -274,8 +297,9 @@ export const SKILL_ACTIONS = {
         const heal = Math.ceil(this.player.maxHp * healPct * ctx.power);
         this.player.statuses = [];
         let hitCount = 0;
-        for (let dy = -1; dy <= 1; dy++) {
-            for (let dx = -1; dx <= 1; dx++) {
+        const R = ctx.t5 ? 2 : 1;
+        for (let dy = -R; dy <= R; dy++) {
+            for (let dx = -R; dx <= R; dx++) {
                 const tx = this.player.x + dx, ty = this.player.y + dy;
                 const enemy = this.enemies.find(e => e.x === tx && e.y === ty && !e.dying);
                 if (enemy) {
@@ -313,7 +337,7 @@ export const SKILL_ACTIONS = {
         const drop = raised.slice(0, Math.max(0, raised.length - (keep - 1)));
         this.allies = this.allies.filter(a => !drop.includes(a));
         const boneLordAtk = this.hasPassive('bone_lord') ? this.passiveValue('bone_lord', 1) : 1;
-        this.allies.push({ x: spot.x, y: spot.y, visualX: spot.x, visualY: spot.y, icon: '💀', color: '#a78bfa', name: 'Raised Skeleton', type: 'summon', raisedSingle: true, turnsLeft: 60, atk: Math.round((SKILL_TUNING.skeletonBaseAtk + SKILL_TUNING.skeletonAtkShare * this.getPlayerAttack()) * ctx.power * boneLordAtk), hitFlash: 0, knockX: 0, knockY: 0 });
+        this.allies.push({ x: spot.x, y: spot.y, visualX: spot.x, visualY: spot.y, icon: '💀', color: '#a78bfa', name: 'Raised Skeleton', type: 'summon', raisedSingle: true, turnsLeft: ctx.t5 ? 9999 : 60, permanent: !!ctx.t5, atk: Math.round((SKILL_TUNING.skeletonBaseAtk + SKILL_TUNING.skeletonAtkShare * this.getPlayerAttack()) * ctx.power * boneLordAtk), hitFlash: 0, knockX: 0, knockY: 0 });
         sfx.playMagic();
         this.spawnLevelUpParticles();
         this.fxCastCircle(this.player.x, this.player.y, '#a78bfa', 700);
@@ -334,7 +358,7 @@ export const SKILL_ACTIONS = {
             if (!target || target.hp <= 0 || target.dying) return;
             const dmg = this.applyDamageToEnemy(target, Math.round(this.getPlayerAttack() * SKILL_TUNING.drainLifeMult * ctx.power));
             target.hp -= dmg;
-            const heal = Math.floor(dmg * 0.4);
+            const heal = Math.floor(dmg * (ctx.t5 ? 0.7 : 0.4));
             this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
             this.triggerHitFlash(target); this.triggerKnockback(target, this.player.x, this.player.y); this.resetGhostDelay(target);
             this.spawnBloodParticles(target.x, target.y, '#7c3aed');
@@ -353,7 +377,8 @@ export const SKILL_ACTIONS = {
     army_of_the_dead(ctx) {
         this.allies = this.allies.filter(a => a.type !== 'summon');
         let count = 0;
-        for (let tries = 0; tries < 30 && count < 3; tries++) {
+        const want = ctx.t5 ? 5 : 3;
+        for (let tries = 0; tries < 40 && count < want; tries++) {
             const dx = Math.floor(Math.random() * 5) - 2, dy = Math.floor(Math.random() * 5) - 2;
             const sx = this.player.x + dx, sy = this.player.y + dy;
             if (this.isFreeSpawnTile(sx, sy)) {
@@ -384,6 +409,7 @@ export const SKILL_ACTIONS = {
             if (hitEnemy) {
                 const dmg = this.applyDamageToEnemy(hitEnemy, Math.round(this.getPlayerAttack() * SKILL_TUNING.piercingShotMult * ctx.power));
                 hitEnemy.hp -= dmg;
+                if (ctx.t5 && !hitAny) this.applyStatus(hitEnemy, 'stun', 2); // Tier V: pins the first enemy
                 this.triggerHitFlash(hitEnemy); this.resetGhostDelay(hitEnemy);
                 this.spawnDamageNumber(hitEnemy.x, hitEnemy.y, `-${dmg}`, '#14b8a6');
                 this.fxImpact(hitEnemy.x, hitEnemy.y, '#14b8a6');
@@ -399,7 +425,14 @@ export const SKILL_ACTIONS = {
 
     snare_trap(ctx) {
         if (this.map[this.player.y][this.player.x] !== 1) return false;
-        this.playerTraps.push({ x: this.player.x, y: this.player.y, dmg: Math.round(this.getPlayerAttack() * SKILL_TUNING.snareTrapMult * ctx.power) });
+        const trapDmg = Math.round(this.getPlayerAttack() * SKILL_TUNING.snareTrapMult * ctx.power);
+        this.playerTraps.push({ x: this.player.x, y: this.player.y, dmg: trapDmg });
+        if (ctx.t5) {
+            // Tier V: a second trap on a free floor tile next to you
+            const spot = AROUND.map(n => ({ x: this.player.x + n.x, y: this.player.y + n.y }))
+                .find(s => this.isFreeSpawnTile(s.x, s.y) && !this.playerTraps.some(t => t.x === s.x && t.y === s.y));
+            if (spot) this.playerTraps.push({ x: spot.x, y: spot.y, dmg: trapDmg });
+        }
         sfx.playHit();
         this.spawnShards(this.player.x, this.player.y, '#78350f');
         this.fxNova(this.player.x, this.player.y, '#a16207', 1.2, 480);
@@ -415,6 +448,7 @@ export const SKILL_ACTIONS = {
         targets.forEach((t, i) => {
             const dmg = this.applyDamageToEnemy(t, Math.floor(this.getPlayerAttack() * 1.4 * ctx.power));
             t.hp -= dmg;
+            if (ctx.t5) this.applyStatus(t, 'chill', 2);
             this.triggerHitFlash(t); this.resetGhostDelay(t);
             this.spawnDamageNumber(t.x, t.y, `-${dmg}`, '#14b8a6');
             setTimeout(() => this.fxSkyfall(t.x, t.y, '#14b8a6', 440), i * 70);

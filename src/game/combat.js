@@ -145,7 +145,9 @@ export const combatMethods = {
     combatRound(enemyIdx, isBonus = false, opts = {}) {
         const enemy = this.enemies[enemyIdx];
         const shot = opts.shot;
-        const isSneak = !isBonus && enemy.aware === false; // unaware target: guaranteed critical strike
+        // Unaware target (or Shadowstep Tier V's next hit): guaranteed critical strike
+        const isSneak = !isBonus && (enemy.aware === false || !!this.player.sneakReady);
+        if (isSneak) this.player.sneakReady = false;
         // Enemy DEF is applied once, inside applyDamageToEnemy
         let rawDmg = this.getPlayerAttack();
         if (shot === 'pointblank') rawDmg = Math.round(rawDmg * RANGER_SHOT.pointBlankMult);
@@ -283,6 +285,7 @@ export const combatMethods = {
                 this.player.xp += enemy.xpReward;
                 this.recordKill(enemy);
                 if (this.onKillPassives(enemy)) blasted = true;
+                this.spreadPoisonOnDeath(enemy);
 
                 // On-kill relic and talent effects
                 const siphon = this.relics.includes('soul_siphon');
@@ -477,6 +480,17 @@ export const combatMethods = {
             delete enemy.search;
             if (this.fog[enemy.y] && this.fog[enemy.y][enemy.x] === 2) this.logMessage(`${enemy.name} gives up the search.`, 'log-system');
         }
+    },
+
+    // Poison Blade Tier V: a poisoned enemy's death passes the poison to its neighbours
+    spreadPoisonOnDeath(enemy) {
+        const s = enemy.statuses && enemy.statuses.find(st => st.type === 'poison' && st.spreads);
+        if (!s) return;
+        this.enemies.forEach(o => {
+            if (o === enemy || o.dying || o.hp <= 0 || Math.max(Math.abs(o.x - enemy.x), Math.abs(o.y - enemy.y)) !== 1) return;
+            this.applyStatus(o, 'poison', 5, { source: s.source, spreads: true });
+            this.fxUplift(o.x, o.y, '#84cc16', 4, 600);
+        });
     },
 
     // A cursed enemy deals 40% less (Curse of Weakness)
@@ -927,6 +941,8 @@ export const combatMethods = {
         if (idx === -1) return false;
         this.player.path = [];
         this.combatRound(idx, false, { shot: 'ranged' });
+        // Disengage Tier V: the shot after the leap doesn't use the turn
+        if (this.player.freeShot) { this.player.freeShot = false; this.updateStatsUI(); return true; }
         this.postTurnSystems();
         return true;
     },

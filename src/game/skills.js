@@ -67,7 +67,10 @@ export const skillMethods = {
         if (!action) return false;
         const [cdKey, maxKey, iconId] = SLOT_FIELDS[slot];
         if (p[cdKey] > 0) return false;
-        const cost = this.effectiveMpCost(id);
+        let cost = this.effectiveMpCost(id);
+        // Blink Tier V: the next spell is free
+        const freeSpell = !!(p.freeSpell && cost > 0 && id !== 'blink');
+        if (freeSpell) cost = 0;
         if (p.mp < cost) { this.logMessage('Not enough mana!', 'log-system'); return false; }
         const tier = this.skillTier(id);
         // MP is paid before the skill resolves so a spell kill (Arcane Flow) can refund into it
@@ -75,7 +78,9 @@ export const skillMethods = {
         this.spellCast = { id, cost, refunded: false };
         const fired = action.call(this, { tier, power: tierPower(tier), t5: tier >= 5, slot });
         if (!fired) { p.mp += cost; this.spellCast = null; return false; }
+        if (freeSpell) p.freeSpell = false;
         p[cdKey] = p[maxKey];
+        if (this.resetSlotCooldown) { p[cdKey] = 0; this.resetSlotCooldown = false; } // Death Mark Tier V
         this.pulseSkillIcon(iconId);
         this.postTurnSystems();
         return true;
