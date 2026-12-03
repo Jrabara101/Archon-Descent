@@ -442,7 +442,7 @@ export const runMethods = {
     // --- Mid-run autosave/resume: normal/daily descents only ---
     serializeRun() {
         return {
-            v: 2,
+            v: 3,
             level: this.level, player: this.player, inventory: this.inventory, equipped: this.equipped,
             talents: this.talents, relics: this.relics, allies: this.allies, playerTraps: this.playerTraps,
             ambushTriggers: this.ambushTriggers, hordeTriggers: this.hordeTriggers, hordeState: this.hordeState,
@@ -481,6 +481,22 @@ export const runMethods = {
     },
 
     hasAutosave() { return !!this.getAutosaveSummary(); },
+
+    // v2 saves stored flat baseAtk/baseDef and folded talents into maxHp/maxMp. Rebuild the player on the
+    // derived-stat system: modifiers from stat talents, XP restarted on the new curve (spec 5.10).
+    // Blood Altar / Curse effects from a v2 run are not reconstructed (accepted in the plan).
+    migrateV2Player() {
+        const p = this.player;
+        delete p.baseAtk; delete p.baseDef;
+        p.modifiers = [];
+        p.lvl = Math.max(1, Math.min(MAX_LEVEL, p.lvl || 1));
+        for (const id of this.talents) this.applyStatTalent(id);
+        p.xp = 0; p.xpNeeded = xpToNext(Math.min(p.lvl, MAX_LEVEL - 1));
+        this.refreshPlayerStats();
+        p.hp = Math.max(1, Math.min(p.hp, p.maxHp)); p.mp = Math.max(0, Math.min(p.mp, p.maxMp));
+        p.ghostHp = p.hp;
+        return true;
+    },
 
     resumeRun() {
         let raw;
@@ -524,6 +540,7 @@ export const runMethods = {
         this.lastTimerSecs = -1;
         this.phoenixUsed = !!data.phoenixUsed; this.luckyCounter = data.luckyCounter || 0; this.momentumReady = !!data.momentumReady;
         this.seenRelicSynergies = data.seenRelicSynergies || [];
+        const migratedStats = (data.v || 2) < 3 && this.migrateV2Player();
 
         this.textures.setBiome(data.biome || 'catacombs');
         this.particles = [];
@@ -547,6 +564,7 @@ export const runMethods = {
         sfx.playVictory();
         music.start(); music.setBiome(this.textures.currentBiome); music.setTarget(0);
         this.logMessage('Resumed your expedition.', 'log-system');
+        if (migratedStats) this.logMessage('Your saved run was updated to the new stat system.', 'log-system');
 
         // A level-up choice left unanswered when the game closed is offered again.
         // Saves from before this counter existed: infer it from levels vs talents owned.
