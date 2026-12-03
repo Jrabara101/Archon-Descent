@@ -97,7 +97,7 @@ export const skillMethods = {
                 const tx = this.player.x + n.x; const ty = this.player.y + n.y;
                 const enemy = this.enemies.find(e => e.x === tx && e.y === ty && !e.dying);
                 if (enemy) {
-                    const dmg = this.applyDamageToEnemy(enemy, this.getPlayerAttack() + 6);
+                    const dmg = this.applyDamageToEnemy(enemy, Math.round(this.getPlayerAttack() * SKILL_TUNING.holyStrikeMult));
                     enemy.hp -= dmg;
                     const heal = Math.floor(dmg * 0.3);
                     this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
@@ -131,7 +131,7 @@ export const skillMethods = {
                     this.player.mp -= 25;
                     this.player.skillCooldown = this.player.maxSkillCooldown;
                     this.allies = this.allies.filter(a => !(a.type === 'summon' && a.raisedSingle));
-                    this.allies.push({ x: spot.x, y: spot.y, visualX: spot.x, visualY: spot.y, icon: '💀', color: '#a78bfa', name: 'Raised Skeleton', type: 'summon', raisedSingle: true, turnsLeft: 60, atk: 6 + this.player.lvl, hitFlash: 0, knockX: 0, knockY: 0 });
+                    this.allies.push({ x: spot.x, y: spot.y, visualX: spot.x, visualY: spot.y, icon: '💀', color: '#a78bfa', name: 'Raised Skeleton', type: 'summon', raisedSingle: true, turnsLeft: 60, atk: Math.round(SKILL_TUNING.skeletonBaseAtk + SKILL_TUNING.skeletonAtkShare * this.getPlayerAttack()), hitFlash: 0, knockX: 0, knockY: 0 });
                     sfx.playMagic();
                     this.spawnLevelUpParticles();
                     this.fxCastCircle(this.player.x, this.player.y, '#a78bfa', 700);
@@ -161,7 +161,7 @@ export const skillMethods = {
                     tx = cell.x; ty = cell.y;
                     const hitEnemy = this.enemies.find(e => !e.dying && e.x === tx && e.y === ty);
                     if (hitEnemy) {
-                        const dmg = this.applyDamageToEnemy(hitEnemy, this.getPlayerAttack() + 6);
+                        const dmg = this.applyDamageToEnemy(hitEnemy, Math.round(this.getPlayerAttack() * SKILL_TUNING.piercingShotMult));
                         hitEnemy.hp -= dmg;
                         this.triggerHitFlash(hitEnemy); this.resetGhostDelay(hitEnemy);
                         this.spawnDamageNumber(hitEnemy.x, hitEnemy.y, `-${dmg}`, '#14b8a6');
@@ -226,7 +226,7 @@ export const skillMethods = {
                 if (hit) return;
                 const enemy = this.enemies.find(e => e.x === this.player.x + n.x && e.y === this.player.y + n.y && !e.dying);
                 if (enemy) {
-                    const dmg = this.applyDamageToEnemy(enemy, this.getPlayerAttack() + 5);
+                    const dmg = this.applyDamageToEnemy(enemy, Math.round(this.getPlayerAttack() * SKILL_TUNING.poisonBladeMult));
                     enemy.hp -= dmg;
                     this.applyStatus(enemy, 'poison', 5, { source: 'Poison Blade' });
                     this.triggerHitFlash(enemy); this.triggerKnockback(enemy, this.player.x, this.player.y); this.resetGhostDelay(enemy);
@@ -247,7 +247,7 @@ export const skillMethods = {
         } else if (this.player.classType === 'paladin') {
             if (this.player.mp >= 20) {
                 this.player.mp -= 20;
-                const layHeal = this.talents.includes('sacred_vigor') ? 53 : 35;
+                const layHeal = Math.round(this.player.maxHp * (this.talents.includes('sacred_vigor') ? SKILL_TUNING.sacredVigorPct : SKILL_TUNING.layOnHandsPct) / 100);
                 this.player.hp = Math.min(this.player.maxHp, this.player.hp + layHeal);
                 this.player.statuses = [];
                 this.player.skillCooldown2 = this.player.maxSkillCooldown2;
@@ -278,7 +278,7 @@ export const skillMethods = {
                     this.particles.push({ x: this.player.visualX * this.tileSize, y: this.player.visualY * this.tileSize, tx: target.x * this.tileSize, ty: target.y * this.tileSize, life: 1, decay: 0.1, type: 'projectile', color: '#7c3aed', trailTimer: 0, cb: () => {
                         if (!this.player || this.player.hp <= 0 || this.gameOverHandled) return;
                         if (!target || target.hp <= 0 || target.dying) return;
-                        const dmg = this.applyDamageToEnemy(target, this.getPlayerAttack() + 10);
+                        const dmg = this.applyDamageToEnemy(target, Math.round(this.getPlayerAttack() * SKILL_TUNING.drainLifeMult));
                         target.hp -= dmg;
                         const heal = Math.floor(dmg * 0.4);
                         this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
@@ -298,7 +298,7 @@ export const skillMethods = {
             }
         } else if (this.player.classType === 'ranger') {
             if (this.map[this.player.y][this.player.x] === 1) {
-                this.playerTraps.push({ x: this.player.x, y: this.player.y, dmg: this.getPlayerAttack() + 8 });
+                this.playerTraps.push({ x: this.player.x, y: this.player.y, dmg: Math.round(this.getPlayerAttack() * SKILL_TUNING.snareTrapMult) });
                 this.player.skillCooldown2 = this.player.maxSkillCooldown2;
                 sfx.playHit();
                 this.spawnShards(this.player.x, this.player.y, '#78350f');
@@ -383,7 +383,7 @@ export const skillMethods = {
                     this.player.x = spot.x; this.player.y = spot.y;
                     this.fxBeam(markFromX, markFromY, spot.x, spot.y, '#34d399', 320);
                     this.player.ultimateCooldown = this.player.maxUltimateCooldown;
-                    const dmg = this.applyDamageToEnemy(target, (this.getPlayerAttack() + 15) * 3);
+                    const dmg = this.applyDamageToEnemy(target, Math.round(this.getPlayerAttack() * SKILL_TUNING.deathMarkMult));
                     target.hp -= dmg;
                     this.triggerHitFlash(target); this.resetGhostDelay(target);
                     sfx.playMagic(); this.triggerCameraShake(14, 250); this.hitStopTimer = 100;
@@ -440,7 +440,7 @@ export const skillMethods = {
                 const dx = Math.floor(Math.random() * 5) - 2, dy = Math.floor(Math.random() * 5) - 2;
                 const sx = this.player.x + dx, sy = this.player.y + dy;
                 if (this.isFreeSpawnTile(sx, sy)) {
-                    this.allies.push({ x: sx, y: sy, visualX: sx, visualY: sy, icon: '💀', color: '#a78bfa', name: 'Raised Skeleton', type: 'summon', turnsLeft: 60, atk: 6 + this.player.lvl, hitFlash: 0, knockX: 0, knockY: 0 });
+                    this.allies.push({ x: sx, y: sy, visualX: sx, visualY: sy, icon: '💀', color: '#a78bfa', name: 'Raised Skeleton', type: 'summon', turnsLeft: 60, atk: Math.round(SKILL_TUNING.skeletonBaseAtk + SKILL_TUNING.skeletonAtkShare * this.getPlayerAttack()), hitFlash: 0, knockX: 0, knockY: 0 });
                     setTimeout(() => { this.fxNova(sx, sy, '#a78bfa', 1.2, 520); this.fxUplift(sx, sy, '#a78bfa', 8, 820); }, count * 110);
                     count++;
                 }

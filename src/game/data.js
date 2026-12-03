@@ -323,6 +323,16 @@ export const SKILL_TUNING = {
     battleCryPct: 25, // Battle Cry: +% ATK and DEF
     fireballMult: 2,   // × full ATK (weapon included)
     frostNovaMult: 0.8, // × full ATK (weapon included)
+    holyStrikeMult: 1.4,
+    layOnHandsPct: 30,   // % of max HP
+    sacredVigorPct: 45,  // Lay on Hands with the Sacred Vigor talent
+    poisonBladeMult: 1.3,
+    drainLifeMult: 1.5,
+    piercingShotMult: 1.3,
+    snareTrapMult: 1.4,
+    deathMarkMult: 3.3,
+    skeletonBaseAtk: 6,    // raised skeleton ATK = base + share × Necromancer ATK
+    skeletonAtkShare: 0.4,
 };
 
 export const HUB_UPGRADES = [

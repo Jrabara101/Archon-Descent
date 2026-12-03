@@ -54,32 +54,32 @@ export const GUIDE_POTIONS = [
 export const CLASS_SKILL_GUIDES = {
     warrior: [
         { slotIndex: 0, hotkey: '1', name: 'Shield Slam', mpCost: 0, cooldown: 5, desc: 'Strikes and stuns all orthogonally adjacent enemies for 2 turns.' },
-        { slotIndex: 1, hotkey: '4', name: 'Battle Cry', mpCost: 0, cooldown: 10, desc: 'Bolsters +4 ATK and +4 DEF for 8 turns.' },
+        { slotIndex: 1, hotkey: '4', name: 'Battle Cry', mpCost: 0, cooldown: 10, desc: 'Bolsters ATK and DEF by 25% for 8 turns.' },
         { slotIndex: 2, hotkey: '5', name: "Titan's Wrath", mpCost: 0, cooldown: 20, unlockLevel: 10, desc: 'Crushes all foes within 2 tiles for 2× ATK, stuns for 2 turns, and triggers Battle Cry.' },
     ],
     mage: [
-        { slotIndex: 0, hotkey: '1', name: 'Fireball', mpCost: 20, cooldown: 3, desc: 'Launches a bolt at the nearest visible foe (up to 7 tiles) for 2× base ATK + 3-turn Burn.' },
+        { slotIndex: 0, hotkey: '1', name: 'Fireball', mpCost: 20, cooldown: 3, desc: 'Launches a bolt at the nearest visible foe (up to 7 tiles) for 2× ATK and a 3-turn Burn.' },
         { slotIndex: 1, hotkey: '4', name: 'Frost Nova', mpCost: 15, cooldown: 6, desc: 'Damages and chills all 8 surrounding tiles for 4 turns, slowing enemies.' },
-        { slotIndex: 2, hotkey: '5', name: 'Meteor Storm', mpCost: 35, cooldown: 20, unlockLevel: 10, desc: 'Blasts the nearest visible foe and everyone within 2 tiles for 2.5× ATK + 4-turn Burn.' },
+        { slotIndex: 2, hotkey: '5', name: 'Meteor Storm', mpCost: 35, cooldown: 20, unlockLevel: 10, desc: 'Blasts the nearest visible foe and everyone within 2 tiles for 2.5× ATK and a 4-turn Burn.' },
     ],
     rogue: [
         { slotIndex: 0, hotkey: '1', name: 'Shadowstep', mpCost: 0, cooldown: 4, desc: 'Blinks up to 3 tiles to a clear visible floor tile and grabs loot there.' },
-        { slotIndex: 1, hotkey: '4', name: 'Poison Blade', mpCost: 0, cooldown: 7, desc: 'Strikes an adjacent foe for ATK+5 and inflicts 5 turns of Poison.' },
-        { slotIndex: 2, hotkey: '5', name: 'Death Mark', mpCost: 0, cooldown: 20, unlockLevel: 10, desc: 'Teleports beside the lowest-HP visible foe (up to 10 tiles) for a 3× (ATK+15) strike.' },
+        { slotIndex: 1, hotkey: '4', name: 'Poison Blade', mpCost: 0, cooldown: 7, desc: 'Strikes an adjacent foe for 1.3× ATK and inflicts 5 turns of Poison.' },
+        { slotIndex: 2, hotkey: '5', name: 'Death Mark', mpCost: 0, cooldown: 20, unlockLevel: 10, desc: 'Teleports beside the lowest-HP visible foe (up to 10 tiles) for a 3.3× ATK strike.' },
     ],
     paladin: [
-        { slotIndex: 0, hotkey: '1', name: 'Holy Strike', mpCost: 0, cooldown: 4, desc: 'Smites an adjacent foe for ATK+6 and heals you for 30% of the damage dealt.' },
-        { slotIndex: 1, hotkey: '4', name: 'Lay on Hands', mpCost: 20, cooldown: 9, desc: 'Restores 35 HP (53 with Sacred Vigor) and cleanses all status ailments.' },
+        { slotIndex: 0, hotkey: '1', name: 'Holy Strike', mpCost: 0, cooldown: 4, desc: 'Smites an adjacent foe for 1.4× ATK and heals you for 30% of the damage dealt.' },
+        { slotIndex: 1, hotkey: '4', name: 'Lay on Hands', mpCost: 20, cooldown: 9, desc: 'Restores 30% of max HP (45% with Sacred Vigor) and cleanses all status ailments.' },
         { slotIndex: 2, hotkey: '5', name: 'Divine Judgment', mpCost: 30, cooldown: 20, unlockLevel: 10, desc: 'Heals 50% Max HP, lifts curses, and smites all adjacent foes for 1.8× ATK.' },
     ],
     necromancer: [
         { slotIndex: 0, hotkey: '1', name: 'Raise Skeleton', mpCost: 25, cooldown: 6, desc: 'Summons a skeletal companion that fights beside you for 60 turns.' },
-        { slotIndex: 1, hotkey: '4', name: 'Drain Life', mpCost: 20, cooldown: 4, desc: 'Ranged bolt (up to 7 tiles) dealing ATK+10 and healing you for 40% of damage dealt.' },
+        { slotIndex: 1, hotkey: '4', name: 'Drain Life', mpCost: 20, cooldown: 4, desc: 'Ranged bolt (up to 7 tiles) dealing 1.5× ATK and healing you for 40% of damage dealt.' },
         { slotIndex: 2, hotkey: '5', name: 'Army of the Dead', mpCost: 40, cooldown: 20, unlockLevel: 10, desc: 'Raises up to 3 skeleton companions at once to overwhelm the room for 60 turns.' },
     ],
     ranger: [
-        { slotIndex: 0, hotkey: '1', name: 'Piercing Shot', mpCost: 0, cooldown: 4, desc: 'Fires across your sightline, piercing every enemy in a line for ATK+6.' },
-        { slotIndex: 1, hotkey: '4', name: 'Snare Trap', mpCost: 0, cooldown: 6, desc: 'Plants a floor trap underfoot that deals ATK+8 and stuns the enemy that steps on it.' },
+        { slotIndex: 0, hotkey: '1', name: 'Piercing Shot', mpCost: 0, cooldown: 4, desc: 'Fires across your sightline, piercing every enemy in a line for 1.3× ATK.' },
+        { slotIndex: 1, hotkey: '4', name: 'Snare Trap', mpCost: 0, cooldown: 6, desc: 'Plants a floor trap underfoot that deals 1.4× ATK and stuns the enemy that steps on it.' },
         { slotIndex: 2, hotkey: '5', name: 'Rain of Arrows', mpCost: 0, cooldown: 20, unlockLevel: 10, desc: 'Rains arrows on every visible enemy in range for 1.4× ATK.' },
     ],
 };

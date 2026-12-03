@@ -58,3 +58,12 @@ test('Android controls do not claim Android Back pauses or closes panels', () =>
         .join(' ');
     assert.doesNotMatch(androidText, /Android Back/i);
 });
+
+test('skill guide text matches the v2.3 multiplier and %-heal numbers', () => {
+    const all = Object.values(CLASS_SKILL_GUIDES).flat();
+    const lay = all.find(s => s.name === 'Lay on Hands');
+    assert.match(lay.desc, /30% of max HP/);
+    for (const s of all) assert.doesNotMatch(s.desc, /ATK\s*\+\s*\d/, `${s.name} still uses a flat ATK bonus`);
+    assert.doesNotMatch(all.find(s => s.name === 'Battle Cry').desc, /\+4/);
+    assert.doesNotMatch(all.find(s => s.name === 'Fireball').desc, /base ATK/);
+});
