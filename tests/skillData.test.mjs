@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { SKILL_DB, TIER_COSTS, tierPower, tierCooldownCut, passiveScale, skillsForClass, starterKit, sanitizeLoadout, ownedTier } from '../src/game/skillData.js';
+import { ALL_CLASSES } from '../src/game/data.js';
+
+test('48 skills, 8 per class: 3 passives, 4 actives, 1 ultimate, one starter passive', () => {
+    assert.equal(Object.keys(SKILL_DB).length, 48);
+    for (const cls of ALL_CLASSES) {
+        assert.equal(skillsForClass(cls, 'passive').length, 3, cls);
+        assert.equal(skillsForClass(cls, 'active').length, 4, cls);
+        assert.equal(skillsForClass(cls, 'ultimate').length, 1, cls);
+        assert.equal(skillsForClass(cls, 'passive').filter(s => s.starter).length, 1, cls);
+    }
+    for (const [id, s] of Object.entries(SKILL_DB)) {
+        assert.equal(s.id, id);
+        assert.ok(s.name && s.desc && s.t5, id);
+    }
+});
+
+test('new actives match the spec numbers', () => {
+    const want = {
+        whirlwind: [7, 15], charge: [6, 10], chain_lightning: [5, 25], blink: [6, 15],
+        fan_of_knives: [6, 15], smoke_bomb: [9, 10], consecration: [8, 25], divine_shield: [12, 30],
+        curse_of_weakness: [7, 15], bone_armor: [10, 20], disengage: [6, 10], multishot: [5, 15],
+    };
+    for (const [id, [cd, mp]] of Object.entries(want)) {
+        assert.equal(SKILL_DB[id].cooldown, cd, id);
+        assert.equal(SKILL_DB[id].mp, mp, id);
+        assert.equal(SKILL_DB[id].price, 200, id);
+    }
+    assert.equal(SKILL_DB.bulwark.price, 150);
+    assert.equal(SKILL_DB.fireball.cooldown, 3); assert.equal(SKILL_DB.fireball.mp, 20);
+    assert.equal(SKILL_DB.battle_cry.cooldown, 10);
+});
+
+test('tier helpers', () => {
+    assert.deepEqual(TIER_COSTS, [0, 0, 40, 75, 125, 200]);
+    assert.deepEqual([1, 2, 3, 4, 5].map(tierPower), [1, 1.2, 1.2, 1.4, 1.4]);
+    assert.deepEqual([1, 2, 3, 4, 5].map(tierCooldownCut), [0, 0, 1, 1, 1]);
+    assert.deepEqual([1, 2, 3, 4, 5].map(passiveScale), [1, 1, 1.2, 1.2, 1.2]);
+});
+
+test('starter kit and loadout sanitizing', () => {
+    assert.deepEqual(starterKit('ranger'), { passive: 'eagle_eye', actives: ['piercing_shot', 'snare_trap', null], ultimate: 'rain_of_arrows' });
+    const owned = { unbreakable: 1, bulwark: 1, shield_slam: 1, battle_cry: 1, whirlwind: 1, titans_wrath: 1, fireball: 1 };
+    const out = sanitizeLoadout('warrior', { passive: 'shield_slam', actives: ['charge', 'fireball', 'battle_cry', 'battle_cry'] }, owned);
+    assert.deepEqual(out, { passive: 'unbreakable', actives: ['battle_cry', null, null], ultimate: 'titans_wrath' });
+    assert.deepEqual(sanitizeLoadout('warrior', { passive: 'bulwark', actives: ['whirlwind', 'shield_slam'] }, owned),
+        { passive: 'bulwark', actives: ['whirlwind', 'shield_slam', null], ultimate: 'titans_wrath' });
+    assert.deepEqual(sanitizeLoadout('warrior', null, owned), { passive: 'unbreakable', actives: ['shield_slam', 'battle_cry', null], ultimate: 'titans_wrath' });
+    assert.equal(ownedTier({ skills: { fireball: 3 } }, 'fireball'), 3);
+    assert.equal(ownedTier({}, 'fireball'), 0);
+});
