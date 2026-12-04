@@ -6,7 +6,7 @@ import {
     BOUNTY_POOL, BESTIARY_DB, ACHIEVEMENTS_DB, LORE_DB, TRIALS_DB, STORY_BEATS, RELIC_POOL,
     HUB_UPGRADES, ALL_CLASSES, MASTERY_KILL_THRESHOLD, BOSS_ACT_LORE, todayKey, hashStr
 } from './data.js';
-import { starterKit } from './skillData.js';
+import { starterKit, SKILL_DB, TIER_COSTS, MAX_TIER, ownedTier } from './skillData.js';
 
 const META_KEY = 'archonDescent_meta';
 const SETTINGS_KEY = 'archonDescent_settings';
@@ -205,6 +205,36 @@ export const metaMethods = {
         if (rank >= u.max || this.meta.souls < cost) { sfx.playHurt(); return false; }
         this.meta.souls -= cost;
         this.meta[u.id] = rank + 1;
+        this.saveMeta();
+        sfx.playLevelUp();
+        return true;
+    },
+
+    // --- Skill shop (spec 5.8, 5.9). Tiers bought here apply from the next run on. ---
+    skillShopCost(id) {
+        const s = SKILL_DB[id];
+        if (!s) return null;
+        const tier = ownedTier(this.meta, id);
+        if (tier <= 0) return s.price;
+        return tier < MAX_TIER ? TIER_COSTS[tier + 1] : null;
+    },
+
+    buySkill(id) {
+        const s = SKILL_DB[id];
+        if (!s || ownedTier(this.meta, id) > 0 || this.meta.souls < s.price) { sfx.playHurt(); return false; }
+        this.meta.souls -= s.price;
+        this.meta.skills = { ...(this.meta.skills || {}), [id]: 1 };
+        this.saveMeta();
+        sfx.playLevelUp();
+        return true;
+    },
+
+    upgradeSkill(id) {
+        const tier = ownedTier(this.meta, id);
+        const cost = SKILL_DB[id] && tier > 0 ? this.skillShopCost(id) : null;
+        if (cost === null || this.meta.souls < cost) { sfx.playHurt(); return false; }
+        this.meta.souls -= cost;
+        this.meta.skills = { ...this.meta.skills, [id]: tier + 1 };
         this.saveMeta();
         sfx.playLevelUp();
         return true;

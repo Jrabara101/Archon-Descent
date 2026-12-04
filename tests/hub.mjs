@@ -76,6 +76,41 @@ r = await run(() => {
 check('souls: depth ×5 (+lvl ×2 + gold ×0.05)', r.normal === 82 && r.trial === 0, JSON.stringify(r));
 check('Boss Rush souls: 60 + lvl ×5, ascension ×1.5 per tier', r.rush0 === 110 && r.rush2 === 220, JSON.stringify(r));
 
+// ---------- Task 3: skill shop and tiers ----------
+r = await run(() => {
+    const g = window.game;
+    if (!g.buySkill) return { missing: true };
+    const m = g.meta; const tierOf = id => m.skills[id] || 0;
+    const out = {};
+    m.skills.whirlwind = 0; m.souls = 200;
+    out.price = g.skillShopCost('whirlwind');
+    out.bought = g.buySkill('whirlwind'); out.afterBuy = [m.souls, tierOf('whirlwind')];
+    m.souls = 40; out.upCost = g.skillShopCost('whirlwind');
+    out.upgraded = g.upgradeSkill('whirlwind'); out.afterUp = [m.souls, tierOf('whirlwind')];
+    // refusals
+    m.skills.charge = 0; m.souls = 199; out.poor = [g.buySkill('charge'), m.souls, tierOf('charge')];
+    m.souls = 999; out.unowned = [g.upgradeSkill('charge'), m.souls, tierOf('charge')];
+    m.skills.whirlwind = 5; out.maxed = [g.upgradeSkill('whirlwind'), m.souls, tierOf('whirlwind'), g.skillShopCost('whirlwind')];
+    out.rebuy = [g.buySkill('shield_slam'), m.souls, tierOf('shield_slam')];
+    out.badId = [g.buySkill('nope'), g.upgradeSkill('nope'), m.souls];
+    return out;
+});
+check('buy a skill: costs its price, owned at Tier I', r.price === 200 && r.bought === true && r.afterBuy[0] === 0 && r.afterBuy[1] === 1, JSON.stringify(r));
+check('upgrade a skill: Tier II costs 40', r.upCost === 40 && r.upgraded === true && r.afterUp[0] === 0 && r.afterUp[1] === 2, JSON.stringify(r));
+check('refusals spend nothing: too poor, unowned, maxed, starter re-buy, unknown id',
+    JSON.stringify(r.poor) === '[false,199,0]' && JSON.stringify(r.unowned) === '[false,999,0]' &&
+    JSON.stringify(r.maxed) === '[false,999,5,null]' && JSON.stringify(r.rebuy) === '[false,999,1]' && JSON.stringify(r.badId) === '[false,false,999]', JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game;
+    if (!g.upgradeSkill) return { missing: true };
+    g.meta.skills.shield_slam = 1; g.meta.lastLoadout = {}; window.__start('warrior');
+    const before = g.loadout.tiers.shield_slam;
+    g.meta.souls = 999; const ok = g.upgradeSkill('shield_slam');
+    return { ok, before, during: g.loadout.tiers.shield_slam, owned: g.meta.skills.shield_slam };
+});
+check("upgrading in the hub doesn't change a run in progress", r.ok === true && r.before === 1 && r.during === 1 && r.owned === 2, JSON.stringify(r));
+
 check('no page errors', errors.length === 0, errors.join('\n'));
 await browser.close();
 console.log(failed ? `${failed} FAILED` : 'ALL PASS');

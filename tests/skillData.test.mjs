@@ -51,3 +51,15 @@ test('starter kit and loadout sanitizing', () => {
     assert.equal(ownedTier({ skills: { fireball: 3 } }, 'fireball'), 3);
     assert.equal(ownedTier({}, 'fireball'), 0);
 });
+
+test('nextTierText describes what the next tier changes (Phase 4 hub preview)', async () => {
+    const { nextTierText } = await import('../src/game/skillData.js');
+    assert.equal(nextTierText('whirlwind', 0), 'Unlock: ' + SKILL_DB.whirlwind.desc);
+    assert.equal(nextTierText('whirlwind', 1), 'Tier II: +20% power');
+    assert.equal(nextTierText('whirlwind', 2), 'Tier III: −1 cooldown');
+    assert.equal(nextTierText('whirlwind', 3), 'Tier IV: +40% power in total');
+    assert.equal(nextTierText('whirlwind', 4), 'Tier V: ' + SKILL_DB.whirlwind.t5);
+    assert.equal(nextTierText('whirlwind', 5), null);
+    assert.equal(nextTierText('bulwark', 2), 'Tier III: +20% to its numbers');
+    assert.equal(nextTierText('eagle_eye', 2), 'Tier III: +10% crit');
+});

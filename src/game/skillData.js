@@ -91,6 +91,22 @@ export function starterKit(cls) {
     };
 }
 
+// Hub preview (spec 5.9): what buying or upgrading this skill changes next. `tier` is the current tier.
+const ROMAN_TIER = ['', 'I', 'II', 'III', 'IV', 'V'];
+export function nextTierText(id, tier) {
+    const s = SKILL_DB[id];
+    if (!s || tier >= MAX_TIER) return null;
+    const next = tier + 1;
+    if (next === 1) return 'Unlock: ' + s.desc;
+    if (next === 2) return 'Tier II: +20% power';
+    if (next === 3) {
+        if (id === 'eagle_eye') return 'Tier III: +10% crit';
+        return s.kind === 'passive' ? 'Tier III: +20% to its numbers' : 'Tier III: −1 cooldown';
+    }
+    if (next === 4) return 'Tier IV: +40% power in total';
+    return `Tier ${ROMAN_TIER[next]}: ${s.t5}`;
+}
+
 export function ownedTier(meta, id) {
     return (meta && meta.skills && meta.skills[id]) || 0;
 }
