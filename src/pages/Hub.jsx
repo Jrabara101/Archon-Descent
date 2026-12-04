@@ -32,7 +32,7 @@ function StatUpgrades({ meta, engine }) {
                                 <p className="upgrade__desc">{u.desc}</p>
                                 <Pips value={rank} max={u.max} label={`${u.name} rank`} />
                             </div>
-                            <button className="btn btn--gold" disabled={maxed || !affordable} onClick={() => engine.buyHubUpgrade(u.id)}>
+                            <button className="btn btn--gold" aria-disabled={maxed || !affordable} onClick={() => { if (!maxed && affordable) engine.buyHubUpgrade(u.id); }}>
                                 {maxed ? 'Maxed' : affordable ? `Buy · ${cost}` : `Need ${cost}`}
                             </button>
                         </article>
@@ -47,10 +47,14 @@ function SkillCard({ s, cls, meta, engine, onPreview, active }) {
     const tier = ownedTier(meta, s.id);
     const cost = engine.skillShopCost(s.id);
     const affordable = cost !== null && meta.souls >= cost;
+    // aria-disabled (not disabled) keeps the button focusable: keyboard users can still reach and read
+    // a skill they can't afford, and focus isn't dropped to <body> when a purchase empties the purse.
+    const descId = `hub-next-${s.id}`;
+    const next = nextTierText(s.id, tier);
     let action;
-    if (tier >= MAX_TIER) action = <button className="btn btn--ghost" disabled>Max</button>;
-    else if (tier <= 0) action = <button className="btn btn--gold" data-buy disabled={!affordable} onClick={() => engine.buySkill(s.id)}>{affordable ? `Buy · ${cost}` : `Need ${cost}`}</button>;
-    else action = <button className="btn btn--gold" data-upgrade-skill disabled={!affordable} onClick={() => engine.upgradeSkill(s.id)}>{affordable ? `Upgrade · ${cost}` : `Need ${cost}`}</button>;
+    if (tier >= MAX_TIER) action = <button className="btn btn--ghost" aria-disabled="true" aria-describedby={descId}>Max</button>;
+    else if (tier <= 0) action = <button className="btn btn--gold" data-buy aria-disabled={!affordable} aria-describedby={descId} onClick={() => { if (affordable) engine.buySkill(s.id); }}>{affordable ? `Buy · ${cost}` : `Need ${cost}`}</button>;
+    else action = <button className="btn btn--gold" data-upgrade-skill aria-disabled={!affordable} aria-describedby={descId} onClick={() => { if (affordable) engine.upgradeSkill(s.id); }}>{affordable ? `Upgrade · ${cost}` : `Need ${cost}`}</button>;
     return (
         <article className={`skill-card${tier <= 0 ? ' skill-card--locked' : ''}${tier >= MAX_TIER ? ' skill-card--max' : ''}${active ? ' skill-card--focus' : ''}`}
             data-skill={s.id} data-kind={s.kind} onMouseEnter={() => onPreview(s.id)} onFocus={() => onPreview(s.id)}>
@@ -63,6 +67,7 @@ function SkillCard({ s, cls, meta, engine, onPreview, active }) {
                     <span className="muted">{tier > 0 ? `Tier ${ROMAN[tier]}` : 'Not owned'}</span>
                 </span>
             </div>
+            <span id={descId} className="sr-only">{next ? `${next}${cost !== null ? `, ${cost} souls` : ''}` : 'Fully upgraded'}</span>
             {action}
         </article>
     );
@@ -112,7 +117,7 @@ function SkillShop({ meta, engine }) {
                         </div>
                     ))}
                 </div>
-                <aside className="hub-preview" aria-live="polite">
+                <aside className="hub-preview" aria-label="Next tier preview">
                     <SkillGlyph id={shown} cls={cls} className="hub-preview__icon" />
                     <h3 className="hub-preview__name">{ps.name}</h3>
                     <p className="hub-preview__tier">{pTier > 0 ? `Tier ${ROMAN[pTier]} of V` : 'Not owned'}</p>

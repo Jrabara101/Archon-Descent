@@ -73,6 +73,51 @@ if (process.argv.includes('--shots')) {
     await page.screenshot({ path: process.argv[process.argv.indexOf('--shots') + 1] + '/hub-desktop.png', fullPage: true });
 }
 
+// ---------- Final review fixes ----------
+// I1: Class Select bars show the real level-1 stats including every hub rank
+await page.setViewportSize({ width: 1280, height: 800 });
+await run(() => { const g = window.game; Object.assign(g.meta, { vitality: 2, power: 3, ironSkin: 3, arcaneWell: 2 }); g.trialMode = false; g.saveMeta(); g.ui.closeAllModals(); g.ui.navigate('classes'); });
+await page.waitForSelector('.class-detail__stats', { timeout: 5000 });
+await page.click('.slab[aria-label^="Warrior"]').catch(() => {});
+r = await run(async () => {
+    const { derivePlayerStats } = await import('/src/game/progression.js');
+    const want = derivePlayerStats({ classType: 'warrior', level: 1, hub: { vitality: 2, power: 3, ironSkin: 3, arcaneWell: 2 } });
+    const bars = Object.fromEntries([...document.querySelectorAll('.class-detail__stats .statbar')].map(b => [b.querySelector('.statbar__label').textContent, Number(b.querySelector('.statbar__val').textContent)]));
+    return { bars, want: { HP: want.maxHp, MP: want.maxMp, ATK: want.atk, DEF: want.def } };
+});
+check('Class Select bars match derived level-1 stats with hub ranks', JSON.stringify(r.bars) === JSON.stringify(r.want), JSON.stringify(r));
+await run(() => { const g = window.game; Object.assign(g.meta, { vitality: 0, power: 0, ironSkin: 0, arcaneWell: 0 }); g.saveMeta(); });
+
+// I2: keyboard reaches an unaffordable skill and the preview follows; focus survives a purchase
+await run(() => { const g = window.game; g.meta.souls = 0; g.meta.skills.blink = 0; g.meta.skills.charge = 0; g.saveMeta(); });
+await openHub();
+await page.click('.hub-skills [role=tab][data-class="mage"]');
+await page.mouse.move(1, 1); // keep the pointer off the cards so hover doesn't steer the preview
+await page.focus('.hub-skills [role=tab][data-class="mage"]');
+let seen = false;
+for (let i = 0; i < 40 && !seen; i++) {
+    await page.keyboard.press('Tab');
+    seen = await run(() => { const a = document.activeElement; return !!(a && a.closest && a.closest('.skill-card[data-skill="blink"]')); });
+}
+r = await run(() => (document.querySelector('.hub-preview') || {}).textContent || '');
+check('keyboard: Tab reaches an unaffordable skill and the preview shows it', seen && /Unlock: Teleport 3 tiles/.test(r), JSON.stringify({ seen, r }));
+
+await run(() => { const g = window.game; g.meta.souls = 200; g.saveMeta(); });
+await page.click('.hub-skills [role=tab][data-class="warrior"]');
+await page.focus('.skill-card[data-skill="charge"] [data-buy]');
+await page.keyboard.press('Enter');
+r = await run(() => { const a = document.activeElement; return { owned: window.game.meta.skills.charge, onBody: a === document.body, inCard: !!(a && a.closest && a.closest('.skill-card[data-skill="charge"]')) }; });
+check('focus stays on the card after a purchase leaves you short', r.owned === 1 && !r.onBody && r.inCard, JSON.stringify(r));
+
+// I3: the preview is not a live region; each action button describes its next tier
+r = await run(() => {
+    const live = document.querySelector('.hub-preview').getAttribute('aria-live');
+    const btn = document.querySelector('.skill-card[data-skill="whirlwind"] .btn');
+    const ids = (btn.getAttribute('aria-describedby') || '').split(' ').filter(Boolean);
+    return { live, desc: ids.map(id => (document.getElementById(id) || {}).textContent || '').join(' ') };
+});
+check('preview is not aria-live; buttons carry a short next-tier description', !r.live && /Unlock|Tier/.test(r.desc), JSON.stringify(r));
+
 check('no page errors', errors.length === 0, errors.join('\n'));
 await browser.close();
 console.log(failed ? `${failed} FAILED` : 'ALL PASS');

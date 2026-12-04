@@ -12,7 +12,7 @@
     transition: background var(--dur) ease, border-color var(--dur) ease, color var(--dur) ease;
 }
 .btn:hover:not(:disabled) { --btn-bg: var(--surface-3); --btn-line: var(--muted); }
-.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn:disabled, .btn[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
 .btn--primary {
     --btn-bg: var(--cyan); --btn-fg: #04121c; --btn-line: var(--cyan);
     clip-path: polygon(0 0, calc(100% - var(--notch)) 0, 100% var(--notch), 100% 100%, 0 100%);
