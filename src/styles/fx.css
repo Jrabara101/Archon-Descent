@@ -11,6 +11,14 @@
 .fx-trail { opacity: 0.4; }
 .fx-trail * { animation-delay: 60ms !important; }
 
+/* Passive signals on the hero (spec 5.11) */
+.fx-passive { transform-box: fill-box; transform-origin: center; animation: fx-passive var(--fx-ms, 520ms) ease-out forwards; }
+@keyframes fx-passive { 0% { transform: scale(0.6); opacity: 0; } 25% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); opacity: 0; } }
+.fx-passive-shape--hex { animation-name: fx-passive-flicker; }
+@keyframes fx-passive-flicker { 0%, 40%, 70% { opacity: 1; } 20%, 55% { opacity: 0.3; } 100% { opacity: 0; } }
+.fx-passive-shape--wisp { animation-name: fx-passive-rise; }
+@keyframes fx-passive-rise { from { transform: translateY(-14px); opacity: 1; } to { transform: translateY(6px); opacity: 0; } }
+
 /* Tier V signatures */
 .fx-stars { animation: fx-stars var(--fx-ms, 520ms) linear forwards; }
 .fx-stars__star { transform: rotate(calc(var(--i) * 120deg)) translateX(9px); }

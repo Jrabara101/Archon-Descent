@@ -84,6 +84,7 @@ export const skillMethods = {
         finally { this.fxMods = null; }
         if (!fired) { p.mp += cost; this.spellCast = null; return false; }
         if (freeSpell) p.freeSpell = false;
+        if (cost > 0 && this.hasPassive('devotion')) this.passiveSignal('devotion'); // the cheaper cast is Devotion's doing
         p[cdKey] = p[maxKey];
         if (this.resetSlotCooldown) { p[cdKey] = 0; this.resetSlotCooldown = false; } // Death Mark Tier V
         this.pulseSkillIcon(iconId);

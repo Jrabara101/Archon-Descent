@@ -208,6 +208,43 @@ r = await run(() => {
 });
 check('a passive trigger floats its label (BLOCK)', r.includes('BLOCK'), JSON.stringify(r));
 
+// ---------- Phase 5 Task 4: a visible signal on the hero for every passive (spec 5.11) ----------
+r = await run(async () => {
+    const { PASSIVE_FX } = await import('/src/game/passives.js');
+    const { SKILL_DB } = await import('/src/game/skillData.js');
+    const want = Object.keys(SKILL_DB).filter(k => SKILL_DB[k].kind === 'passive');
+    return { missing: want.filter(k => !(PASSIVE_FX && PASSIVE_FX[k] && PASSIVE_FX[k].color)), n: want.length };
+});
+check('PASSIVE_FX: a look and colour for all 18 passives', r.n === 18 && r.missing.length === 0, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game, out = {};
+    const shown = id => g.fxWorld.querySelectorAll(`.fx-passive.fx-passive--${id}`).length;
+    const kill = (e, v = 0.99) => window.__rand(v, () => { e.hp = 0; g.checkEnemyDeaths(); });
+    window.__setup('warrior', 'bulwark'); g.cancelVisuals(); window.__meleeLoss(0); out.bulwark = shown('bulwark');
+    window.__setup('rogue', 'evasion'); g.cancelVisuals(); window.__meleeLoss(0); out.evasion = shown('evasion');
+    window.__setup('mage', 'mana_shield'); g.cancelVisuals(); g.damagePlayer(20); out.mana_shield = shown('mana_shield');
+    window.__setup('necromancer', 'soul_harvest'); g.cancelVisuals(); g.player.mp = 0; kill(window.__dummy(1, 0, { hp: 1 })); out.soul_harvest = shown('soul_harvest');
+    window.__setup('warrior', 'unbreakable'); g.cancelVisuals(); g.player.hp = Math.floor(g.player.maxHp * 0.2); g.waitTurn(); out.unbreakable = shown('unbreakable');
+    window.__setup('paladin', 'aura_of_light'); g.cancelVisuals(); g.player.hp = Math.floor(g.player.maxHp * 0.5); g.waitTurn(); out.aura_of_light = shown('aura_of_light');
+    window.__setup('rogue', 'cutpurse'); g.cancelVisuals(); kill(window.__dummy(1, 0, { hp: 1 }), 0); out.cutpurse = shown('cutpurse');
+    window.__setup('mage', 'arcane_flow'); g.cancelVisuals(); g.player.mp = 0; g.spellCast = { id: 'fireball', cost: 20, refunded: false }; kill(window.__dummy(1, 0, { hp: 1 })); g.spellCast = null; out.arcane_flow = shown('arcane_flow');
+    return out;
+});
+check('8 passives each show their own effect on the hero when they trigger', Object.values(r).every(n => n >= 1), JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game;
+    window.__setup('paladin', 'aura_of_light'); g.cancelVisuals();
+    let n = 0; const add = g.addWorldFX;
+    g.addWorldFX = (m, l) => { if (m.includes('fx-passive--aura_of_light')) n++; return add.call(g, m, l); };
+    const seq = [];
+    for (let i = 0; i < 4; i++) { g.player.hp = Math.floor(g.player.maxHp * 0.5); g.waitTurn(); seq.push(n); }
+    g.addWorldFX = add;
+    return seq;
+});
+check('an always-on aura signals at most once every 3 turns', JSON.stringify(r) === '[1,1,1,2]', JSON.stringify(r));
+
 check('no page errors', errors.length === 0, errors.join('\n'));
 await browser.close();
 console.log(failed ? `${failed} FAILED` : 'ALL PASS');

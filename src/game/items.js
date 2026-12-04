@@ -337,7 +337,7 @@ export const itemMethods = {
         const item = this.itemsOnGround[lootIdx];
         if (item.isGold) {
             // Cutpurse (Rogue passive): +25% gold
-            if (this.hasPassive('cutpurse')) item.amount = Math.round(item.amount * (1 + this.passiveValue('cutpurse', 0.25)));
+            if (this.hasPassive('cutpurse')) { item.amount = Math.round(item.amount * (1 + this.passiveValue('cutpurse', 0.25))); this.passiveSignal('cutpurse'); }
             this.player.gold += item.amount;
             sfx.playLoot();
             this.itemsOnGround.splice(lootIdx, 1);

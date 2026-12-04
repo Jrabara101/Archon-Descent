@@ -65,6 +65,7 @@ export const combatMethods = {
         // Opportunist (Rogue passive): more damage to poisoned or stunned enemies
         if (this.hasPassive('opportunist') && (this.hasStatus(enemy, 'poison') || this.hasStatus(enemy, 'stun'))) {
             mult *= 1 + (this.passiveT5('opportunist') ? 0.35 : this.passiveValue('opportunist', 0.2));
+            this.passiveSignal('opportunist');
         }
         // Ratio mitigation by the enemy's DEF, ±10% spread, rounded once (spec 5.2)
         return computeHit(rawDmg, enemy.def, { mult });
@@ -77,6 +78,7 @@ export const combatMethods = {
         // Elemental Attunement (Mage passive): burn and chill on enemies last longer
         if (entity !== this.player && (type === 'burn' || type === 'chill') && this.hasPassive('elemental_attunement')) {
             turns += Math.ceil(this.passiveValue('elemental_attunement', 2));
+            this.passiveSignal('elemental_attunement');
         }
         const cleanOpts = { ...opts };
         if (cleanOpts.source === undefined) delete cleanOpts.source;
@@ -156,7 +158,7 @@ export const combatMethods = {
         if (shot === 'ranged' && this.player.kiteReady && this.hasPassive('kiting')) {
             rawDmg *= 1 + (this.passiveT5('kiting') ? 0.5 : this.passiveValue('kiting', 0.3));
             this.player.kiteReady = false;
-            this.passiveSignal('KITE', '#5eead4');
+            this.passiveSignal('kiting', 'KITE');
         }
         let forcedCrit = false;
         if (this.momentumReady) {
@@ -176,7 +178,10 @@ export const combatMethods = {
             }
             if (forcedCrit || Math.random() < this.getCritChance() / 100) {
                 isCrit = true; rawDmg = Math.ceil(rawDmg * 2);
+                if (shot === 'ranged' && this.hasPassive('steady_aim') && this.stoodStill()) this.passiveSignal('steady_aim');
             }
+            // Eagle Eye: a shot from beyond the longbow's base range
+            if (shot === 'ranged' && this.hasPassive('eagle_eye') && Math.max(Math.abs(enemy.x - this.player.x), Math.abs(enemy.y - this.player.y)) > RANGER_SHOT.range) this.passiveSignal('eagle_eye');
         }
         let dmg = this.applyDamageToEnemy(enemy, rawDmg);
         const heal = (amount, color) => {
@@ -1429,6 +1434,7 @@ export const combatMethods = {
         this.processStatuses(this.player);
         if (this.player.hp <= 0) { this.worldPhase = false; this.updateStatsUI(); this.handleGameOver(); return; }
         this.auraTick();
+        this.passiveTurnSignals();
 
         for (let i = this.telegraphs.length - 1; i >= 0; i--) {
             const t = this.telegraphs[i];

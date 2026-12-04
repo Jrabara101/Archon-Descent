@@ -342,6 +342,7 @@ export const SKILL_ACTIONS = {
         const drop = raised.slice(0, Math.max(0, raised.length - (keep - 1)));
         this.allies = this.allies.filter(a => !drop.includes(a));
         const boneLordAtk = this.hasPassive('bone_lord') ? this.passiveValue('bone_lord', 1) : 1;
+        if (this.hasPassive('bone_lord')) this.passiveSignal('bone_lord');
         this.allies.push({ x: spot.x, y: spot.y, visualX: spot.x, visualY: spot.y, icon: '💀', color: '#a78bfa', name: 'Raised Skeleton', type: 'summon', raisedSingle: true, turnsLeft: ctx.t5 ? 9999 : 60, permanent: !!ctx.t5, atk: Math.round((SKILL_TUNING.skeletonBaseAtk + SKILL_TUNING.skeletonAtkShare * this.getPlayerAttack()) * ctx.power * boneLordAtk), hitFlash: 0, knockX: 0, knockY: 0 });
         sfx.playMagic();
         this.spawnLevelUpParticles();
