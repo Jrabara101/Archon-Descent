@@ -40,7 +40,7 @@ export default function Hub() {
                     );
                 })}
             </div>
-            <p className="page__note">Souls come from every run: deeper floors, higher levels and more gold earn more, and each active mutator adds 15%.</p>
+            <p className="page__note">Souls come from every run: 5 for each floor you reach, plus more for your level and gold. Each active mutator adds 15%.</p>
         </PageShell>
     );
 }

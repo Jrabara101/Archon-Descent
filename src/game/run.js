@@ -269,10 +269,20 @@ export const runMethods = {
         this.generateLevel();
     },
 
+    // Soul income (spec 5.9): 5 per floor reached. Archon Trials are cosmetic-only and never touch the Souls economy.
+    computeRunSouls({ depth, lvl, gold, mutatorBonus = 1 }) {
+        if (this.trialMode) return 0;
+        return Math.floor((depth * 5 + lvl * 2 + gold * 0.05) * mutatorBonus);
+    },
+
+    computeBossRushSouls(lvl, ascensionTier = 0) {
+        return Math.floor((60 + lvl * 5) * (1 + ascensionTier * 0.5));
+    },
+
     finishBossRush() {
         if (!this.meta.stats) this.meta.stats = {};
         this.meta.stats.bossRushCleared = true;
-        const soulsEarned = Math.floor((60 + (this.player.lvl || 1) * 3) * (1 + (this.ascensionTier || 0) * 0.5));
+        const soulsEarned = this.computeBossRushSouls(this.player.lvl || 1, this.ascensionTier || 0);
         this.meta.souls += soulsEarned;
         this.meta.stats.totalSoulsEarned = (this.meta.stats.totalSoulsEarned || 0) + soulsEarned;
         this.recordRunHistory('bossrush', 0);
@@ -338,8 +348,7 @@ export const runMethods = {
         const isEndless = this.endlessMode;
         const scoreDepth = isEndless ? this.endlessWave : this.level;
         const mutatorBonus = 1 + (this.activeMutators ? this.activeMutators.length * 0.15 : 0);
-        // Archon Trials are cosmetic-only and never touch the Souls economy
-        const soulsEarned = this.trialMode ? 0 : Math.floor((scoreDepth * 3 + (this.player.lvl || 1) * 2 + (this.player.gold || 0) * 0.05) * mutatorBonus);
+        const soulsEarned = this.computeRunSouls({ depth: scoreDepth, lvl: this.player.lvl || 1, gold: this.player.gold || 0, mutatorBonus });
         this.meta.souls += soulsEarned;
         if (!this.meta.stats) this.meta.stats = {};
         this.meta.stats.totalSoulsEarned = (this.meta.stats.totalSoulsEarned || 0) + soulsEarned;

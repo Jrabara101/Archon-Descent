@@ -64,6 +64,18 @@ r = await run(() => {
 });
 check('a pre-Phase-4 profile (no new fields) gives finite stats and costs', Object.values(r.s).every(Number.isFinite) && r.costs.every(Number.isFinite), JSON.stringify(r));
 
+// ---------- Task 2: soul income ----------
+r = await run(() => {
+    const g = window.game;
+    if (!g.computeRunSouls) return { missing: true };
+    g.trialMode = false;
+    const normal = g.computeRunSouls({ depth: 10, lvl: 11, gold: 200, mutatorBonus: 1 });
+    g.trialMode = true; const trial = g.computeRunSouls({ depth: 10, lvl: 11, gold: 200, mutatorBonus: 1 }); g.trialMode = false;
+    return { normal, trial, rush0: g.computeBossRushSouls(10, 0), rush2: g.computeBossRushSouls(10, 2) };
+});
+check('souls: depth ×5 (+lvl ×2 + gold ×0.05)', r.normal === 82 && r.trial === 0, JSON.stringify(r));
+check('Boss Rush souls: 60 + lvl ×5, ascension ×1.5 per tier', r.rush0 === 110 && r.rush2 === 220, JSON.stringify(r));
+
 check('no page errors', errors.length === 0, errors.join('\n'));
 await browser.close();
 console.log(failed ? `${failed} FAILED` : 'ALL PASS');
