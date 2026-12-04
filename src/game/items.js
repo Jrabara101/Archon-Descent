@@ -285,7 +285,7 @@ export const itemMethods = {
     // [old] 
     dropGoldAt(x, y, amount) {
         const relicBonus = (this.relics && this.relics.includes('scavenger')) ? 0.3 : 0;
-        const finalAmount = Math.floor(amount * (1 + (this.meta ? this.meta.fortune * 0.05 : 0) + relicBonus));
+        const finalAmount = Math.floor(amount * (1 + this.hubRank('fortune') * 0.05 + relicBonus));
         this.itemsOnGround.push({ isGold: true, amount: finalAmount, x, y, icon: '🪙', name: 'Gold Coins', popZ: 0, popVz: 3.5 + Math.random() });
     },
 
@@ -356,8 +356,7 @@ export const itemMethods = {
                 this.saveMeta();
             }
             const xpGain = 10 + this.level * 2;
-            this.player.xp += xpGain;
-            this.logMessage(`Lore Scrap recovered. (+${xpGain} XP)`, 'log-level');
+            this.logMessage(`Lore Scrap recovered. (+${this.grantXp(xpGain)} XP)`, 'log-level');
             this.showLoreToast(`📜 ${LORE_DB[item.loreIdx]}`);
             this.checkLevelUp();
             this.updateStatsUI();
@@ -515,7 +514,7 @@ export const itemMethods = {
         const pas = this.passiveStatBuffs ? this.passiveStatBuffs() : { atkPct: 0, defPct: 0 };
         return derivePlayerStats({
             classType: p.classType, level: p.lvl,
-            hub: { vitality: this.meta.vitality || 0, power: this.meta.power || 0 },
+            hub: { vitality: this.hubRank('vitality'), power: this.hubRank('power'), ironSkin: this.hubRank('ironSkin'), arcaneWell: this.hubRank('arcaneWell') },
             gear, modifiers: p.modifiers || [], buffs: { atkPct: cry + pas.atkPct, defPct: cry + pas.defPct },
         });
     },

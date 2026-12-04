@@ -65,6 +65,8 @@ export function computeHit(atk, def, { mult = 1, rng = Math.random, variance = t
 export const HUB_PER_RANK = {
     vitality: { stat: 'maxHp', value: 15 },
     power: { stat: 'atk', value: 3 },
+    ironSkin: { stat: 'def', value: 3 },
+    arcaneWell: { stat: 'maxMp', value: 10 },
 };
 
 export function sumModifiers(mods, stat) {

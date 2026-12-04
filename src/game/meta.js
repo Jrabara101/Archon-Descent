@@ -25,6 +25,7 @@ function metaDefaults() {
     return {
         metaVersion: 2, skills: starterSkills(), lastLoadout: {},
         souls: 0, vitality: 0, power: 0, fortune: 0,
+        ironSkin: 0, arcaneWell: 0, scholar: 0, awakening: 0, provisioner: 0,
         bestiary: {}, lore: [], runHistory: [], dailyBest: null,
         achievements: {}, stats: {}, titles: [],
         classKills: {}, bestDepthByClass: {}, deathsBy: {}, loadoutPresets: {}, tutorialsSeen: []
@@ -169,7 +170,7 @@ export const metaMethods = {
             const gold = 40 + this.level * 6;
             const xp = 15 + this.level * 3;
             this.dropGoldAt(this.player.x, this.player.y, gold);
-            this.player.xp += xp;
+            this.grantXp(xp);
             this.bumpStat('bountiesCompleted', 1);
             this.logMessage(`Bounty complete: ${def.name}! +${gold} gold, +${xp} XP.`, 'log-loot');
             this.checkLevelUp();
@@ -180,6 +181,20 @@ export const metaMethods = {
     },
 
     // --- Archon Hub ---
+    // Every hub rank is read through here: Archon Trials ignore the hub (spec 5.6), old profiles read 0
+    hubRank(id) {
+        if (this.trialMode || !this.meta) return 0;
+        const v = Number(this.meta[id]);
+        return Number.isFinite(v) && v > 0 ? v : 0;
+    },
+
+    // XP from every source, with Scholar's Insight applied. Returns the amount granted.
+    grantXp(amount) {
+        const xp = Math.round(amount * (1 + 0.05 * this.hubRank('scholar')));
+        this.player.xp += xp;
+        return xp;
+    },
+
     getHubUpgradeCost(u) { return u.baseCost * ((this.meta[u.id] || 0) + 1); },
 
     buyHubUpgrade(id) {

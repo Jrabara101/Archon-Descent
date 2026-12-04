@@ -21,7 +21,7 @@ export const skillMethods = {
 
     // Early Awakening (Phase 4 hub rank) lowers Skill 3 and Ultimate by 1 level per rank, max 3
     getSlotUnlockLevel(slot) {
-        const awakening = Math.min(3, (this.meta && this.meta.awakening) || 0);
+        const awakening = Math.min(3, this.hubRank('awakening'));
         if (slot === 2) return 7 - awakening;
         if (slot === 'ult') return 10 - awakening;
         return 1;

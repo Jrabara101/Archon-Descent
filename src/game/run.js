@@ -63,7 +63,7 @@ export const runMethods = {
             ultimateCooldown: 0, maxUltimateCooldown: 20,
             battleCryTurns: 0, hasteTurns: 0,
             statuses: [],
-            potions: { hp: 1, mp: 1 },
+            potions: { hp: 1 + this.hubRank('provisioner'), mp: 1 },
             keys: 0,
             hitFlash: 0, knockX: 0, knockY: 0, ghostHp: 100, ghostDelay: 0
         };

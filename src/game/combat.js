@@ -282,8 +282,7 @@ export const combatMethods = {
             if (enemy.hp <= 0 && !enemy.dying) {
                 enemy.dying = true;
                 enemy.deathTimer = 1.0;
-                this.logMessage(`Vanquished ${enemy.name}! (+${enemy.xpReward} XP)`, 'log-level');
-                this.player.xp += enemy.xpReward;
+                this.logMessage(`Vanquished ${enemy.name}! (+${this.grantXp(enemy.xpReward)} XP)`, 'log-level');
                 this.recordKill(enemy);
                 if (this.onKillPassives(enemy)) blasted = true;
                 this.spreadPoisonOnDeath(enemy);
@@ -1207,8 +1206,7 @@ export const combatMethods = {
                         this.logMessage('Coins bubble back up — threefold!', 'log-loot');
                     } else {
                         const xp = 8 + this.level * 2;
-                        this.player.xp += xp;
-                        this.logMessage(`The well hums softly. (+${xp} XP)`, 'log-system');
+                        this.logMessage(`The well hums softly. (+${this.grantXp(xp)} XP)`, 'log-system');
                         this.checkLevelUp();
                     }
                     sfx.playLoot();

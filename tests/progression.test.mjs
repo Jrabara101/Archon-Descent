@@ -80,3 +80,10 @@ test('minions are weaker than normal enemies at the same depth', async () => {
     assert.ok(scaleMinion(base, 18).atk < scaleEnemy(base, 18).atk);
     assert.ok(GEAR_RARITY_MULT.common < GEAR_RARITY_MULT.rare && GEAR_RARITY_MULT.rare < GEAR_RARITY_MULT.epic && GEAR_RARITY_MULT.epic < GEAR_RARITY_MULT.legendary);
 });
+
+test('Iron Skin and Arcane Well ranks feed derived DEF and max MP (Phase 4)', () => {
+    const base = derivePlayerStats({ classType: 'warrior', level: 5, hub: {} });
+    const up = derivePlayerStats({ classType: 'warrior', level: 5, hub: { ironSkin: 2, arcaneWell: 3 } });
+    assert.equal(up.def - base.def, 6);
+    assert.equal(up.maxMp - base.maxMp, 30);
+});

@@ -341,7 +341,12 @@ export const SKILL_TUNING = {
 export const HUB_UPGRADES = [
     { id: 'vitality', name: 'Titan Physiology', desc: '+15 Max HP per rank', icon: '❤️', max: 10, baseCost: 20 },
     { id: 'power', name: 'Ancestral Strength', desc: '+3 ATK per rank', icon: '💪', max: 10, baseCost: 25 },
-    { id: 'fortune', name: "Fortune's Favor", desc: '+5% Gold Found per rank', icon: '🪙', max: 10, baseCost: 20 }
+    { id: 'fortune', name: "Fortune's Favor", desc: '+5% Gold Found per rank', icon: '🪙', max: 10, baseCost: 20 },
+    { id: 'ironSkin', name: 'Iron Skin', desc: '+3 DEF per rank', icon: '🛡️', max: 10, baseCost: 25 },
+    { id: 'arcaneWell', name: 'Arcane Well', desc: '+10 Max MP per rank', icon: '🔮', max: 10, baseCost: 20 },
+    { id: 'scholar', name: "Scholar's Insight", desc: '+5% XP per rank', icon: '📜', max: 10, baseCost: 30 },
+    { id: 'awakening', name: 'Early Awakening', desc: 'Skill 3 and Ultimate unlock 1 level sooner per rank', icon: '⚡', max: 3, baseCost: 150 },
+    { id: 'provisioner', name: 'Provisioner', desc: '+1 starting Health Potion per rank', icon: '🧪', max: 3, baseCost: 60 }
 ];
 
 // Seeded RNG helpers (daily challenge)
