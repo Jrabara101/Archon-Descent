@@ -70,7 +70,7 @@ const LIST = [
 export const SKILL_DB = Object.fromEntries(LIST.map(s => [s.id, s]));
 
 // Souls to reach each tier (index = tier). Tier I is owning the skill.
-export const TIER_COSTS = [0, 0, 40, 75, 125, 200];
+export const TIER_COSTS = [0, 0, 20, 35, 55, 90];
 export const MAX_TIER = 5;
 
 export const tierPower = tier => (tier >= 4 ? 1.4 : tier >= 2 ? 1.2 : 1);

@@ -34,10 +34,22 @@ test('new actives match the spec numbers', () => {
 });
 
 test('tier helpers', () => {
-    assert.deepEqual(TIER_COSTS, [0, 0, 40, 75, 125, 200]);
+    assert.deepEqual(TIER_COSTS, [0, 0, 20, 35, 55, 90]);
     assert.deepEqual([1, 2, 3, 4, 5].map(tierPower), [1, 1.2, 1.2, 1.4, 1.4]);
     assert.deepEqual([1, 2, 3, 4, 5].map(tierCooldownCut), [0, 0, 1, 1, 1]);
     assert.deepEqual([1, 2, 3, 4, 5].map(passiveScale), [1, 1, 1.2, 1.2, 1.2]);
+});
+
+test('full class soul cost stays on the ~25-run target (~94 souls/depth-10 run)', () => {
+    const tierSumPerSkill = TIER_COSTS.reduce((a, b) => a + b, 0);
+    for (const cls of ALL_CLASSES) {
+        const skills = skillsForClass(cls);
+        const unlocks = skills.reduce((a, s) => a + s.price, 0);
+        const total = unlocks + skills.length * tierSumPerSkill;
+        assert.equal(total, 2300, cls);
+        const runsAt94 = total / 94;
+        assert.ok(runsAt94 >= 22 && runsAt94 <= 27, `${cls}: ${runsAt94.toFixed(1)} runs`);
+    }
 });
 
 test('starter kit and loadout sanitizing', () => {

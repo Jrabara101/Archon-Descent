@@ -85,7 +85,7 @@ r = await run(() => {
     m.skills.whirlwind = 0; m.souls = 200;
     out.price = g.skillShopCost('whirlwind');
     out.bought = g.buySkill('whirlwind'); out.afterBuy = [m.souls, tierOf('whirlwind')];
-    m.souls = 40; out.upCost = g.skillShopCost('whirlwind');
+    m.souls = 20; out.upCost = g.skillShopCost('whirlwind');
     out.upgraded = g.upgradeSkill('whirlwind'); out.afterUp = [m.souls, tierOf('whirlwind')];
     // refusals
     m.skills.charge = 0; m.souls = 199; out.poor = [g.buySkill('charge'), m.souls, tierOf('charge')];
@@ -96,7 +96,7 @@ r = await run(() => {
     return out;
 });
 check('buy a skill: costs its price, owned at Tier I', r.price === 200 && r.bought === true && r.afterBuy[0] === 0 && r.afterBuy[1] === 1, JSON.stringify(r));
-check('upgrade a skill: Tier II costs 40', r.upCost === 40 && r.upgraded === true && r.afterUp[0] === 0 && r.afterUp[1] === 2, JSON.stringify(r));
+check('upgrade a skill: Tier II costs 20', r.upCost === 20 && r.upgraded === true && r.afterUp[0] === 0 && r.afterUp[1] === 2, JSON.stringify(r));
 check('refusals spend nothing: too poor, unowned, maxed, starter re-buy, unknown id',
     JSON.stringify(r.poor) === '[false,199,0]' && JSON.stringify(r.unowned) === '[false,999,0]' &&
     JSON.stringify(r.maxed) === '[false,999,5,null]' && JSON.stringify(r.rebuy) === '[false,999,1]' && JSON.stringify(r.badId) === '[false,false,999]', JSON.stringify(r));
