@@ -2,22 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Swords } from 'lucide-react';
 import { Modal } from './ui.jsx';
 import { SKILL_DB, skillsForClass, sanitizeLoadout } from '../game/skillData.js';
-import { SKILL_ICON_ART, skillArtFor } from '../game/skillArt.js';
+import SkillGlyph from './SkillGlyph.jsx';
 import { CLASS_INFO } from '../game/data.js';
 
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
 const SLOT_KEYS = ['1', '4', '6'];
-
-function SkillGlyph({ id, cls }) {
-    const s = SKILL_DB[id];
-    const art = skillArtFor(id, cls, s.name);
-    const accent = (SKILL_ICON_ART[cls] || {}).accent;
-    return (
-        <svg className="skill-svg loadout-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" style={{ '--skill-accent': accent }}>
-            <g className="skill-art" dangerouslySetInnerHTML={{ __html: art.svg }} />
-        </svg>
-    );
-}
 
 // Pre-run step (spec 5.6): pick 1 passive and up to 3 actives from the skills this profile owns.
 // The pick is remembered per class and locked for the run.
