@@ -122,7 +122,7 @@ export const passiveMethods = {
                 this.logMessage(`Cutpurse: you lift a ${type === 'hp' ? 'Health' : 'Mana'} Potion from ${enemy.name}.`, 'log-loot');
             }
         }
-        if (this.hasPassive('arcane_flow') && this.spellCast && this.spellCast.cost > 0 && !this.spellCast.refunded) {
+        if (this.hasPassive('arcane_flow') && !this.worldPhase && this.spellCast && this.spellCast.cost > 0 && !this.spellCast.refunded) {
             this.spellCast.refunded = true;
             const refund = Math.floor(this.spellCast.cost * this.passiveValue('arcane_flow', 0.5));
             p.mp = Math.min(p.maxMp, p.mp + refund);

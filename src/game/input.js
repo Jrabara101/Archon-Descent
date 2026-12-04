@@ -192,6 +192,7 @@ export const inputMethods = {
         this.player.path = [];
         this.logMessage('You hold your ground.', 'log-system');
         this.spellCast = null;
+        this.player.freeShot = false;
         this.postTurnSystems();
     },
 

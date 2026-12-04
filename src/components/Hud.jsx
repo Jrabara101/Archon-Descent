@@ -126,7 +126,7 @@ function Vitals({ hud }) {
             <Meter label="XP" value={hud.xp} max={hud.xpNeeded} tone="xp" compact showText={false} />
             {(hud.statuses.length > 0 || hud.haste > 0 || hud.battleCry > 0 || hud.keys > 0) && (
                 <div className="vitals__chips">
-                    {hud.statuses.map(s => <span key={s.type} className={`chip chip--${s.type}`}>{STATUS_LABEL[s.type] || s.type} {s.turns}</span>)}
+                    {hud.statuses.map(s => <span key={s.type} className={`chip chip--${s.type}`}>{STATUS_LABEL[s.type] || s.type} {s.text ?? s.turns}</span>)}
                     {hud.haste > 0 && <span className="chip chip--haste">⚡ Haste {hud.haste}</span>}
                     {hud.battleCry > 0 && <span className="chip chip--buff">📯 Battle Cry {hud.battleCry}</span>}
                     {hud.keys > 0 && <span className="chip chip--gold">🗝️ ×{hud.keys}</span>}

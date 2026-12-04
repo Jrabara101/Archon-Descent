@@ -57,7 +57,7 @@ const LIST = [
     A('bone_armor', 'necromancer', 'Bone Armor', 'A shield absorbing 20% max HP, +5% per living skeleton.', 'Explodes when it breaks.', 10, 20, true),
     U('army_of_the_dead', 'necromancer', 'Army of the Dead', 'Raises up to 3 skeleton companions at once for 60 turns.', '5 skeletons.', 40),
     // --- Ranger ---
-    P('eagle_eye', 'ranger', 'Eagle Eye', 'Basic shot range 5 instead of 4.', 'Range 6.', true),
+    P('eagle_eye', 'ranger', 'Eagle Eye', 'Basic shot range 5 instead of 4. Tier III+: +10% crit.', 'Range 6.', true),
     P('kiting', 'ranger', 'Kiting', 'After stepping away from an enemy, the next shot deals +30%.', '+50%.'),
     P('steady_aim', 'ranger', 'Steady Aim', "+20% crit chance if you didn't move last turn.", 'Crits pierce.'),
     A('piercing_shot', 'ranger', 'Piercing Shot', 'Fires across your sightline, piercing every enemy in a line for 1.3× ATK.', '2-turn stun on the first enemy hit.', 4, 0),
@@ -109,6 +109,8 @@ export function sanitizeLoadout(cls, loadout, owned) {
         if (actives.length >= 3) break;
         if (ok(id, 'active') && !actives.includes(id)) actives.push(id);
     }
+    // A run never starts with no skills: an empty pick falls back to the free kit
+    if (!actives.length) kit.actives.forEach(id => { if (id && has(id)) actives.push(id); });
     while (actives.length < 3) actives.push(null);
     return { passive, actives, ultimate: kit.ultimate };
 }

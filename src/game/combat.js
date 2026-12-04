@@ -147,7 +147,8 @@ export const combatMethods = {
         const shot = opts.shot;
         // Unaware target (or Shadowstep Tier V's next hit): guaranteed critical strike
         const isSneak = !isBonus && (enemy.aware === false || !!this.player.sneakReady);
-        if (isSneak) this.player.sneakReady = false;
+        // Shadowstep V's charge is only spent when it was what made the hit a sneak attack
+        if (isSneak && enemy.aware !== false) this.player.sneakReady = false;
         // Enemy DEF is applied once, inside applyDamageToEnemy
         let rawDmg = this.getPlayerAttack();
         if (shot === 'pointblank') rawDmg = Math.round(rawDmg * RANGER_SHOT.pointBlankMult);
@@ -376,7 +377,7 @@ export const combatMethods = {
             const dmg = this.damagePlayer(this.hazardDamage(18));
             this.triggerHitFlash(this.player); this.resetGhostDelay(this.player);
             this.spawnDamageNumber(this.player.x, this.player.y, `-${dmg}`, '#fb7185');
-            this.logMessage(`Caught in the blast for ${dmg}!`, 'log-combat-enemy');
+            if (dmg > 0) this.logMessage(`Caught in the blast for ${dmg}!`, 'log-combat-enemy');
         }
 
         this.enemies.forEach(e => {
@@ -462,6 +463,9 @@ export const combatMethods = {
     // A tile it cannot reach counts as reached, so a searcher never gets stuck.
     stepSearch(enemy) {
         const s = enemy.search;
+        // Same movement rules as a normal step: diagonal debt, chill stumbles, snare traps
+        if (enemy.diagDebt >= 10) { enemy.diagDebt -= 10; return; }
+        if (this.hasStatus(enemy, 'chill') && Math.random() < 0.4) return;
         let walked = false;
         if (enemy.x !== s.x || enemy.y !== s.y) {
             const blockers = this.enemies.filter(e => !e.dying && e !== enemy).concat(this.allies);
@@ -472,8 +476,11 @@ export const combatMethods = {
             );
             const next = path[0];
             if (next && !(next.x === this.player.x && next.y === this.player.y) && !this.allies.some(a => a.x === next.x && a.y === next.y)) {
+                const isDiag = next.x !== enemy.x && next.y !== enemy.y;
                 enemy.x = next.x; enemy.y = next.y;
+                if (isDiag) enemy.diagDebt = (enemy.diagDebt || 0) + 4;
                 walked = true;
+                this.checkPlayerTrapTrigger(enemy);
             }
         }
         if (!walked && --s.wait <= 0) {
@@ -668,7 +675,7 @@ export const combatMethods = {
                     this.spawnBloodParticles(this.player.x, this.player.y, '#fb7185');
                     this.spawnSparks(this.player.x, this.player.y);
                     this.spawnDamageNumber(this.player.x, this.player.y, `-${dmg}`, '#fb7185');
-                    this.logMessage(`${enemy.name} ${enemy.codexKey === 'siren' ? 'sings at' : 'shoots'} you for ${dmg}!`, 'log-combat-enemy');
+                    if (dmg > 0) this.logMessage(`${enemy.name} ${enemy.codexKey === 'siren' ? 'sings at' : 'shoots'} you for ${dmg}!`, 'log-combat-enemy');
                     if (enemy.codexKey === 'siren' && Math.random() < 0.35) this.applyStatus(this.player, 'chill', 2);
                     if (enemy.affixes && enemy.affixes.includes('vampiric')) {
                         const heal = Math.floor(dmg * 0.3);
@@ -721,7 +728,7 @@ export const combatMethods = {
             sfx.playHurt(); this.triggerCameraShake(8, 200);
             this.spawnBloodParticles(this.player.x, this.player.y, '#fb7185');
             this.spawnDamageNumber(this.player.x, this.player.y, `-${dmg}`, '#fb7185');
-            this.logMessage(`${enemy.name} hits you for ${dmg}!`, 'log-combat-enemy');
+            this.logMessage(dmg > 0 ? `${enemy.name} hits you for ${dmg}!` : `${enemy.name}'s blow can't touch you.`, 'log-combat-enemy');
             if (enemy.codexKey === 'drowned_husk' && Math.random() < 0.3) {
                 this.applyStatus(this.player, 'chill', 2);
                 this.logMessage('Freezing water seeps into your armor.', 'log-combat-enemy');
@@ -945,7 +952,7 @@ export const combatMethods = {
         this.player.path = [];
         this.combatRound(idx, false, { shot: 'ranged' });
         // Disengage Tier V: the shot after the leap doesn't use the turn
-        if (this.player.freeShot) { this.player.freeShot = false; this.updateStatsUI(); return true; }
+        if (this.player.freeShot) { this.player.freeShot = false; this.updateStatsUI(); this.saveAutosave(); return true; }
         this.postTurnSystems();
         return true;
     },
@@ -1028,6 +1035,7 @@ export const combatMethods = {
 
     processAction(targetX, targetY) {
         this.spellCast = null;
+        if (this.player) this.player.freeShot = false; // Disengage V's free shot lasts one action
         if (targetX < 0 || targetX >= this.mapWidth || targetY < 0 || targetY >= this.mapHeight) return false;
         // One tile per action, ever
         if (Math.max(Math.abs(targetX - this.player.x), Math.abs(targetY - this.player.y)) > 1) return false;
@@ -1396,6 +1404,8 @@ export const combatMethods = {
 
     // [new] 
     postTurnSystems() {
+        // Kills from here on (enemy phase, DoTs, allies, zones) are the world's, not the last spell's
+        this.worldPhase = true;
         this.player.turnNo = (this.player.turnNo || 0) + 1;
         if (this.player.skillCooldown > 0) this.player.skillCooldown--;
         if (this.player.skillCooldown2 > 0) this.player.skillCooldown2--;
@@ -1418,7 +1428,7 @@ export const combatMethods = {
         });
 
         this.processStatuses(this.player);
-        if (this.player.hp <= 0) { this.updateStatsUI(); this.handleGameOver(); return; }
+        if (this.player.hp <= 0) { this.worldPhase = false; this.updateStatsUI(); this.handleGameOver(); return; }
         this.auraTick();
 
         for (let i = this.telegraphs.length - 1; i >= 0; i--) {
@@ -1430,7 +1440,7 @@ export const combatMethods = {
                     this.lastAttacker = t.source || 'a telegraphed blast';
                     const dmg = this.damagePlayer(computeHit(t.dmg, this.getPlayerDefense()));
                     this.triggerHitFlash(this.player); this.resetGhostDelay(this.player);
-                    this.logMessage(`Struck by a telegraphed attack for ${dmg}!`, 'log-combat-enemy');
+                    if (dmg > 0) this.logMessage(`Struck by a telegraphed attack for ${dmg}!`, 'log-combat-enemy');
                     sfx.playHurt();
                     this.triggerCameraShake(8, 200);
                     this.spawnDamageNumber(this.player.x, this.player.y, `-${dmg}`, '#fb7185');
@@ -1463,6 +1473,7 @@ export const combatMethods = {
         const musicCombat = this.enemies.some(e => !e.dying && e.aware && Math.hypot(e.x - this.player.x, e.y - this.player.y) <= 10);
         music.setTarget(musicCombat ? 1 : 0);
 
+        this.worldPhase = false;
         if (this.player.hp <= 0) this.handleGameOver();
         this.saveAutosave();
     },
@@ -1470,6 +1481,7 @@ export const combatMethods = {
     // [old] 
     usePotion(type) {
         if (!this.player || this.player.hp <= 0 || this.transition || this.paused || this.isMenuOverlayOpen()) return;
+        this.spellCast = null; // a potion closes Arcane Flow's refund window
         if (this.activeMutators && this.activeMutators.includes('iron_will')) {
             this.logMessage('Iron Will forbids potions.', 'log-system');
             return;

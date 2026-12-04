@@ -62,6 +62,7 @@ export const skillMethods = {
         const p = this.player;
         if (!p || this.transition || this.paused || this.isMenuOverlayOpen()) return false;
         if (this.isSlotLocked(slot)) return false;
+        p.freeShot = false; // pressing a skill key spends Disengage V's free shot window
         const id = this.getSlotSkill(slot);
         const action = id && SKILL_ACTIONS[id];
         if (!action) return false;

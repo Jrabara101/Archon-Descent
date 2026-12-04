@@ -371,6 +371,8 @@ export class DungeonEngine {
         if (this.talents.includes('piercing_focus')) crit += 10;
         // Steady Aim (Ranger passive): +20% crit when you didn't walk last turn
         if (this.hasPassive && this.hasPassive('steady_aim') && this.stoodStill()) crit += this.passiveValue('steady_aim', 20);
+        // Eagle Eye Tier III+: a range bonus can't grow by 20%, so the tier sharpens the eye instead
+        if (this.passiveTier && this.passiveTier('eagle_eye') >= 3) crit += 10;
         return Math.min(60, crit);
     }
 
@@ -412,7 +414,7 @@ export class DungeonEngine {
             statuses: [
                 ...(p.statuses || []).map(s => ({ type: s.type, turns: s.turns })),
                 ...(p.immuneTurns > 0 ? [{ type: 'immune', turns: p.immuneTurns }] : []),
-                ...(p.boneShield > 0 ? [{ type: 'bone_armor', turns: p.boneShield }] : []),
+                ...(p.boneShield > 0 ? [{ type: 'bone_armor', text: `${p.boneShield} HP` }] : []),
             ],
             talents: this.talents.map(id => TALENT_DEFS[id] || { id, name: id, icon: '⚡', desc: '' }),
             relics: this.relics.map(id => RELIC_POOL.find(r => r.id === id)).filter(Boolean),

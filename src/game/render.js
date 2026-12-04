@@ -655,7 +655,7 @@ export const renderMethods = {
     spawnLevelUpParticles() { for(let i=0;i<40;i++) this.particles.push({x:(this.player.x+0.5)*this.tileSize,y:(this.player.y+0.5)*this.tileSize,vx:(Math.random()-0.5)*6,vy:-Math.random()*5-2,life:1.2,decay:0.03,color:'#eab308',size:Math.random()*4+2,type:'dust'}); },
 
     // [old] 
-    spawnDamageNumber(x, y, text, color) { this.particles.push({x:(x+0.5)*this.tileSize+(Math.random()-0.5)*10,y:y*this.tileSize,vx:(Math.random()-0.5)*1.4,vy:-1.4,life:1,decay:0.025,color,text,type:'text',scale:1.8}); },
+    spawnDamageNumber(x, y, text, color) { if (text === '-0') return; /* a fully blocked hit shows IMMUNE or nothing */ this.particles.push({x:(x+0.5)*this.tileSize+(Math.random()-0.5)*10,y:y*this.tileSize,vx:(Math.random()-0.5)*1.4,vy:-1.4,life:1,decay:0.025,color,text,type:'text',scale:1.8}); },
 
     // [old] 
     spawnSparks(x, y) {

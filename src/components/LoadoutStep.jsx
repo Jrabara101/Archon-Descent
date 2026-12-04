@@ -47,7 +47,7 @@ export default function LoadoutStep({ cls, engine, onBegin, onBack }) {
         <Modal title={`${CLASS_INFO[cls].name} loadout`} wide className="loadout-step"
             actions={<>
                 <button className="btn btn--ghost" onClick={onBack}><ArrowLeft size={16} aria-hidden="true" /> Back</button>
-                <button className="btn btn--primary" data-begin data-autofocus onClick={begin}><Swords size={16} aria-hidden="true" /> Begin</button>
+                <button className="btn btn--primary" data-begin data-autofocus onClick={begin} disabled={!actives.length} title={actives.length ? undefined : 'Pick at least one skill'}><Swords size={16} aria-hidden="true" /> Begin</button>
             </>}>
             <p className="modal__lede">Choose 1 passive and up to 3 skills. Your picks stay fixed for this run.</p>
 
