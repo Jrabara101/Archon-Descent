@@ -38,6 +38,7 @@ export const SKILL_ACTIONS = {
                 this.triggerHitFlash(enemy); this.triggerKnockback(enemy, this.player.x, this.player.y, KNOCK.heavy); this.resetGhostDelay(enemy);
                 this.spawnDamageNumber(tx, ty, 'SLAM!', '#facc15');
                 this.fxImpact(tx, ty, '#facc15');
+                if (ctx.t5) this.fxCrack(tx, ty, n.x, n.y); // Tier V: the floor cracks gold
                 hit = true;
             }
         });
@@ -173,7 +174,7 @@ export const SKILL_ACTIONS = {
         // Tier V: a second meteor falls on the next-nearest enemy the first one missed
         if (ctx.t5) {
             const second = nearestVisible(this, 8, e => !struck.has(e));
-            if (second) strike(second.x, second.y);
+            if (second) { strike(second.x, second.y); this.fxMeteorRing(second.x, second.y); }
         }
         this.logMessage(`METEOR STORM! ${hitCount} enemies burning!`, 'log-combat-magic');
         this.checkEnemyDeaths();
@@ -319,6 +320,7 @@ export const SKILL_ACTIONS = {
         sfx.playLevelUp(); this.triggerCameraShake(12, 250); this.spawnLevelUpParticles();
         this.fxSkyfall(this.player.x, this.player.y, '#fde68a', 620);
         this.fxCastCircle(this.player.x, this.player.y, '#facc15', 820);
+        if (ctx.t5) [[0, 0], [-2, -2], [2, -2], [-2, 2], [2, 2]].forEach(([dx, dy]) => this.fxPillar(this.player.x + dx, this.player.y + dy, '#fde68a', 520)); // Tier V: light pillars
         this.fxUplift(this.player.x, this.player.y, '#34d399', 14, 900);
         this.logMessage(`DIVINE JUDGMENT! Healed and smote ${hitCount} foes!`, 'log-level');
         this.checkEnemyDeaths();
@@ -597,7 +599,7 @@ export const SKILL_ACTIONS = {
         if (!this.smokeClouds) this.smokeClouds = [];
         this.smokeClouds.push({ x: p.x, y: p.y, turns: 2 });
         sfx.playMagic();
-        this.skillFx('smoke_bomb', ctx, { at: { x: p.x, y: p.y } });
+        this.skillFx('smoke_bomb', ctx, { at: { x: p.x, y: p.y }, caught: caught.map(e => ({ x: e.x, y: e.y })) });
         this.logMessage(caught.length ? `Smoke Bomb! ${caught.length} ${caught.length === 1 ? 'enemy loses' : 'enemies lose'} sight of you.` : 'Smoke Bomb!', 'log-combat-player');
         return true;
     },

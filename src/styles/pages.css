@@ -287,6 +287,7 @@
 .skill-card--focus, .skill-card:focus-within { border-color: var(--gold); }
 .skill-card--locked .skill-card__icon { opacity: 0.5; filter: grayscale(0.6); }
 .skill-card--max { border-color: rgba(234, 179, 8, 0.55); }
+.skill-card--max .skill-card__icon { border-radius: 0.5rem; box-shadow: 0 0 0 2px rgb(234, 179, 8), 0 0 10px rgba(234, 179, 8, 0.4); } /* Tier V gold border (spec 5.11) */
 .skill-card .skill-card__icon { width: 2.4rem; height: 2.4rem; }
 .skill-card__text { display: grid; gap: 0.3rem; min-width: 0; }
 .skill-card__name { font-size: var(--fs-md); color: var(--text-strong); }

@@ -3,6 +3,22 @@
     overflow: visible;
 }
 
+/* Tier V: a gold border on the belt slot (spec 5.11) */
+.belt-slot.skill-slot--t5 { border-color: rgb(234, 179, 8); box-shadow: 0 0 0 1px rgb(234, 179, 8), 0 0 10px rgba(234, 179, 8, 0.45); }
+
+/* Tier visuals: II brighter, III trails */
+.fx--bright { filter: brightness(1.35) saturate(1.2); }
+.fx-trail { opacity: 0.4; }
+.fx-trail * { animation-delay: 60ms !important; }
+
+/* Tier V signatures */
+.fx-stars { animation: fx-stars var(--fx-ms, 520ms) linear forwards; }
+.fx-stars__star { transform: rotate(calc(var(--i) * 120deg)) translateX(9px); }
+@keyframes fx-stars { 0% { transform: rotate(0deg) scale(0.6); opacity: 1; } 75% { opacity: 1; } 100% { transform: rotate(300deg) scale(1); opacity: 0; } }
+.fx-crack { fill: none; stroke-width: 2.5; stroke-dasharray: 1; stroke-dashoffset: 1; filter: drop-shadow(0 0 3px #facc15); animation: fx-draw var(--fx-ms, 460ms) ease-out forwards; }
+.fx-pillar { opacity: 0; transform-box: fill-box; transform-origin: bottom; animation: fx-pillar var(--fx-ms, 440ms) ease-out forwards; }
+@keyframes fx-pillar { 0% { transform: scaleY(0.1); opacity: 0.85; } 40% { transform: scaleY(1); opacity: 0.7; } 100% { transform: scaleY(1); opacity: 0; } }
+
 .belt-slot .svg-icon-host {
     display: block;
     width: 30px;

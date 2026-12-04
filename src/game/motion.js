@@ -10,9 +10,13 @@ export const KNOCK = { light: 3, medium: 5, heavy: 9 };
 export const motionMethods = {
     calmMotion() { return !!(this.settings && this.settings.reduceMotion); },
 
+    // Size multiplier of the tier currently drawing (1 outside a cast)
+    fxK() { return (this.fxMods && this.fxMods.scale) || 1; },
+
     // Impact hit-stop, 50-110 ms; none under Reduce Motion
     hitStop(ms) {
         if (this.calmMotion()) return;
+        if (this.fxMods && this.fxMods.big) ms += 20; // Tier IV+: heavier impacts
         this.hitStopTimer = Math.max(50, Math.min(110, ms));
     },
 
@@ -36,11 +40,14 @@ export const motionMethods = {
         let end = 0;
         for (const step of steps || []) {
             const at = Math.max(0, step.at || 0);
+            const mods = this.fxMods; // a delayed step keeps the tier it was cast at
             end = Math.max(end, at + Math.max(0, step.dur || 0));
             const id = setTimeout(() => {
                 this.fxTimers.delete(id);
+                const prev = this.fxMods; this.fxMods = mods;
                 try { if (step.run) step.run(); }
                 catch (e) { if (!this.fxErrorLogged) { this.fxErrorLogged = true; console.warn('[fx] timeline step failed', e); } }
+                finally { this.fxMods = prev; }
             }, at);
             this.fxTimers.add(id);
         }
@@ -92,7 +99,7 @@ export const motionMethods = {
 
     // ---- SVG primitives for the recipes (all live on the world FX layer, all CSS-animated) ----
     fxSpin(x, y, color, ms = 360) {
-        const { cx, cy } = this.tileCenter(x, y), r = this.tileSize * 1.25;
+        const { cx, cy } = this.tileCenter(x, y), r = this.tileSize * 1.25 * this.fxK();
         this.addWorldFX(`<g transform="translate(${cx} ${cy})"><g class="fx-spin" style="--fx-ms:${ms}ms">
             <path stroke="${color}" d="M${r} 0 A ${r} ${r} 0 0 1 ${-r * 0.5} ${r * 0.87}"/>
             <path stroke="${color}" d="M${-r} 0 A ${r} ${r} 0 0 1 ${r * 0.5} ${-r * 0.87}"/></g></g>`, ms + 60);
@@ -113,7 +120,7 @@ export const motionMethods = {
     },
     fxPop(x, y, color, radiusTiles = 1, ms = 360) {
         const { cx, cy } = this.tileCenter(x, y);
-        this.addWorldFX(`<circle class="fx-pop" cx="${cx}" cy="${cy}" r="${radiusTiles * this.tileSize}" stroke="${color}" style="--fx-ms:${ms}ms"/>`, ms + 60);
+        this.addWorldFX(`<circle class="fx-pop" cx="${cx}" cy="${cy}" r="${radiusTiles * this.tileSize * this.fxK()}" stroke="${color}" style="--fx-ms:${ms}ms"/>`, ms + 60);
     },
     fxKnives(x, y, reach, color, ms = 420) {
         const { cx, cy } = this.tileCenter(x, y), d = reach * this.tileSize;
@@ -129,13 +136,13 @@ export const motionMethods = {
         this.addWorldFX(`<circle class="fx-bomb" cx="${cx}" cy="${cy}" r="${this.tileSize * 0.18}" fill="${color}" style="--fx-ms:${ms}ms; --fx-rise:${-this.tileSize}px"/>`, ms + 60);
     },
     fxGlyph(x, y, radiusTiles, color, ms = 460) {
-        const { cx, cy } = this.tileCenter(x, y), r = radiusTiles * this.tileSize;
+        const { cx, cy } = this.tileCenter(x, y), r = radiusTiles * this.tileSize * this.fxK();
         this.addWorldFX(`<g transform="translate(${cx} ${cy})"><g class="fx-glyph" style="--fx-ms:${ms}ms" stroke="${color}">
             <circle r="${r}"/><rect x="${-r * 0.7}" y="${-r * 0.7}" width="${r * 1.4}" height="${r * 1.4}"/>
             <rect x="${-r * 0.7}" y="${-r * 0.7}" width="${r * 1.4}" height="${r * 1.4}" transform="rotate(45)"/></g></g>`, ms + 60);
     },
     fxSigil(x, y, color, ms = 420) {
-        const { cx, cy } = this.tileCenter(x, y), r = this.tileSize * 0.55;
+        const { cx, cy } = this.tileCenter(x, y), r = this.tileSize * 0.55 * this.fxK();
         const pt = i => `${cx + Math.sin(i * Math.PI * 4 / 5) * r},${cy + 6 - Math.cos(i * Math.PI * 4 / 5) * r}`;
         this.addWorldFX(`<path class="fx-sigil" pathLength="1" stroke="${color}" style="--fx-ms:${ms}ms"
             d="M${pt(0)} L${pt(1)} L${pt(2)} L${pt(3)} L${pt(4)} Z"/>`, ms + 60);
@@ -148,6 +155,30 @@ export const motionMethods = {
         this.addWorldFX(`<path class="fx-leap" pathLength="1" stroke="${color}" style="--fx-ms:${ms}ms"
             d="M${a.cx} ${a.cy} Q ${mx} ${my} ${b.cx} ${b.cy}"/>`, ms + 60);
         return ms;
+    },
+    // Tier V: three stars circling a stunned head
+    fxStars(x, y, ms = 520) {
+        const { cx, cy } = this.tileCenter(x, y);
+        let stars = '';
+        for (let i = 0; i < 3; i++) stars += `<path class="fx-stars__star" style="--i:${i}" fill="#fde047" d="M0 -5 L1.5 -1.5 L5 0 L1.5 1.5 L0 5 L-1.5 1.5 L-5 0 L-1.5 -1.5 Z"/>`;
+        this.addWorldFX(`<g transform="translate(${cx} ${cy - this.tileSize * 0.55})"><g class="fx-stars" style="--fx-ms:${ms}ms">${stars}</g></g>`, ms + 60);
+    },
+    // Tier V Shield Slam: a gold crack running across the floor from the struck tile
+    fxCrack(x, y, dx, dy, ms = 460) {
+        const { cx, cy } = this.tileCenter(x, y), T = this.tileSize;
+        let d = `M${cx - dx * T * 0.5} ${cy - dy * T * 0.5}`;
+        for (let k = 1; k <= 4; k++) d += ` L${cx + dx * T * (k * 0.45 - 0.5) + (k % 2 ? 1 : -1) * dy * 6} ${cy + dy * T * (k * 0.45 - 0.5) + (k % 2 ? 1 : -1) * dx * 6}`;
+        this.addWorldFX(`<path class="fx-crack" pathLength="1" stroke="#facc15" style="--fx-ms:${ms}ms" d="${d}"/>`, ms + 60);
+    },
+    // Tier V Divine Judgment / Consecration: a column of light
+    fxPillar(x, y, color, ms = 440) {
+        const { cx, cy } = this.tileCenter(x, y), w = this.tileSize * 0.5, h = this.tileSize * 3;
+        this.addWorldFX(`<rect class="fx-pillar" x="${cx - w / 2}" y="${cy - h + this.tileSize * 0.4}" width="${w}" height="${h}" fill="${color}" style="--fx-ms:${ms}ms"/>`, ms + 60);
+    },
+    // Tier V Meteor Storm: the second meteor's own gold ring
+    fxMeteorRing(x, y, ms = 520) {
+        const { cx, cy } = this.tileCenter(x, y);
+        this.addWorldFX(`<circle class="fx-nova-ring fx-meteor-ring" cx="${cx}" cy="${cy}" r="${this.tileSize * 2.6}" stroke="#fde68a" style="--fx-ms:${ms}ms"/>`, ms + 60);
     },
     fxShieldRipple(x, y) {
         const { cx, cy } = this.tileCenter(x, y);
@@ -170,6 +201,7 @@ const SKILL_FX = {
             { at: 0, dur: 100, run: () => this.heroSquash(100) },
             { at: 100, dur: 360, run: () => { this.fxSpin(at.x, at.y, '#f87171', 360); targets.forEach(t => this.fxSlash(at.x, at.y, t.x, t.y, '#f87171', 260)); } },
             { at: 100, dur: 420, run: () => this.fxNova(at.x, at.y, '#d6d3d1', 1.8, 420) },
+            ...(ctx.t5 ? [{ at: 100, dur: 520, run: () => targets.forEach(t => this.fxStars(t.x, t.y, 440)) }] : []),
         ];
     },
     charge(ctx, { from, to, hit }) {
@@ -177,6 +209,7 @@ const SKILL_FX = {
             { at: 0, run: () => this.fxUplift(from.x, from.y, '#a8a29e', 5, 400) },
             { at: 0, dur: 220, run: () => this.fxDash(from, to, '#ef4444', 220) },
             { at: 220, dur: 340, run: () => { this.fxImpact(hit.x, hit.y, '#fca5a5', 340); this.hitStop(90); } },
+            ...(ctx.t5 ? [{ at: 220, dur: 340, run: () => this.fxStars(hit.x, hit.y, 340) }] : []),
         ];
     },
     chain_lightning(ctx, { chain = [] }) {
@@ -200,16 +233,18 @@ const SKILL_FX = {
             { at: 160, dur: 260, run: () => targets.forEach(t => this.fxImpact(t.x, t.y, '#84cc16', 260)) },
         ];
     },
-    smoke_bomb(ctx, { at }) {
+    smoke_bomb(ctx, { at, caught = [] }) {
         return [
             { at: 0, dur: 200, run: () => this.fxBomb(at.x, at.y, '#4b5563', 200) },
             { at: 200, dur: 360, run: () => { this.fxNova(at.x, at.y, '#9ca3af', 2.4, 360); this.fxUplift(at.x, at.y, '#9ca3af', 8, 500); } },
+            ...(ctx.t5 ? [{ at: 200, dur: 360, run: () => caught.forEach(c => this.fxStars(c.x, c.y, 360)) }] : []),
         ];
     },
     consecration(ctx, { at, r }) {
         return [
             { at: 0, dur: 260, run: () => { this.heroSquash(120); this.fxImpact(at.x, at.y, '#facc15', 260); } },
             { at: 120, dur: 440, run: () => this.fxGlyph(at.x, at.y, r + 0.5, '#facc15', 440) },
+            ...(ctx.t5 ? [{ at: 120, dur: 440, run: () => [[-r, -r], [r, -r], [-r, r], [r, r]].forEach(([dx, dy]) => this.fxPillar(at.x + dx, at.y + dy, '#fde68a', 440)) }] : []),
         ];
     },
     divine_shield(ctx, { at }) {

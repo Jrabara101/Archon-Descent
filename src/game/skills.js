@@ -77,7 +77,11 @@ export const skillMethods = {
         // MP is paid before the skill resolves so a spell kill (Arcane Flow) can refund into it
         p.mp -= cost;
         this.spellCast = { id, cost, refunded: false };
-        const fired = action.call(this, { tier, power: tierPower(tier), t5: tier >= 5, slot });
+        // Tier visuals (spec 5.11): every effect, shake and hit-stop drawn by this cast reads the tier's modifiers
+        this.fxMods = this.tierFx(tier);
+        let fired;
+        try { fired = action.call(this, { tier, power: tierPower(tier), t5: tier >= 5, slot }); }
+        finally { this.fxMods = null; }
         if (!fired) { p.mp += cost; this.spellCast = null; return false; }
         if (freeSpell) p.freeSpell = false;
         p[cdKey] = p[maxKey];
@@ -135,8 +139,17 @@ export const skillMethods = {
     addWorldFX(markup, lifeMs) {
         if (!this.fxWorld) return null;
         const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-        g.setAttribute('class', 'fx-node');
+        const mods = this.fxMods;
+        g.setAttribute('class', mods && mods.bright ? 'fx-node fx--bright' : 'fx-node');
         g.innerHTML = markup;
+        // Tier III+: moving strokes leave a fainter, slightly late copy behind them
+        if (mods && mods.trails && /fx-(beam|bolt|knife|leap|spin|slash|afterimage)/.test(markup)) {
+            const trail = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+            trail.setAttribute('class', 'fx-node fx-trail');
+            trail.innerHTML = markup;
+            this.fxWorld.appendChild(trail);
+            setTimeout(() => { if (trail.parentNode) trail.parentNode.removeChild(trail); }, lifeMs + 60);
+        }
         this.fxWorld.appendChild(g);
         setTimeout(() => { if (g.parentNode) g.parentNode.removeChild(g); }, lifeMs);
         return g;
@@ -150,7 +163,7 @@ export const skillMethods = {
     // [new] 
     fxNova(x, y, color, radiusTiles = 3, ms = 620) {
         const { cx, cy } = this.tileCenter(x, y);
-        const r = radiusTiles * this.tileSize;
+        const r = radiusTiles * this.tileSize * this.fxK();
         this.addWorldFX(`
             <circle class="fx-nova-ring" cx="${cx}" cy="${cy}" r="${r}"
                     stroke="${color}" style="--fx-ms:${ms}ms"/>
@@ -161,7 +174,7 @@ export const skillMethods = {
     // [new] 
     fxCastCircle(x, y, color, ms = 900) {
         const { cx, cy } = this.tileCenter(x, y);
-        const r = this.tileSize * 1.15;
+        const r = this.tileSize * 1.15 * this.fxK();
         this.addWorldFX(`
             <g class="fx-cast-circle" style="--fx-ms:${ms}ms"
                transform="translate(${cx} ${cy})">
@@ -188,7 +201,7 @@ export const skillMethods = {
         const a = this.tileCenter(fromX, fromY);
         const b = this.tileCenter(toX, toY);
         const angle = Math.atan2(b.cy - a.cy, b.cx - a.cx) * 180 / Math.PI;
-        const r = this.tileSize * 0.9;
+        const r = this.tileSize * 0.9 * this.fxK();
         this.addWorldFX(`
             <g class="fx-slash" style="--fx-ms:${ms}ms"
                transform="translate(${b.cx} ${b.cy}) rotate(${angle})">
@@ -199,7 +212,7 @@ export const skillMethods = {
     // [new] 
     fxImpact(x, y, color, ms = 380) {
         const { cx, cy } = this.tileCenter(x, y);
-        const r = this.tileSize * 0.75;
+        const r = this.tileSize * 0.75 * this.fxK();
         let spokes = '';
         for (let i = 0; i < 8; i++) {
             const ang = (i / 8) * Math.PI * 2;
@@ -222,7 +235,7 @@ export const skillMethods = {
             const delay = Math.random() * 220;
             const rise = this.tileSize * (1.2 + Math.random() * 0.8);
             motes += `<circle class="fx-mote" cx="${cx + dx}" cy="${cy + this.tileSize * 0.4}"
-                              r="${2 + Math.random() * 2.5}" fill="${color}"
+                              r="${(2 + Math.random() * 2.5) * (this.fxMods && this.fxMods.big ? 1.5 : 1)}" fill="${color}"
                               style="--fx-ms:${ms}ms; --fx-delay:${delay}ms; --fx-rise:${rise}px"/>`;
         }
         this.addWorldFX(motes, ms + 300);
@@ -231,7 +244,7 @@ export const skillMethods = {
     // [new] 
     fxSkyfall(x, y, color, ms = 520) {
         const { cx, cy } = this.tileCenter(x, y);
-        const w = this.tileSize * 0.55;
+        const w = this.tileSize * 0.55 * this.fxK();
         const h = this.tileSize * 6;
         this.addWorldFX(`
             <g class="fx-skyfall" style="--fx-ms:${ms}ms">

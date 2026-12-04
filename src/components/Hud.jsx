@@ -40,7 +40,7 @@ function PassiveSlot({ passive, cls, accent }) {
     const art = skillArtFor(passive.id, cls, passive.name);
     const label = `Passive: ${passive.name}. ${passive.desc}`;
     return (
-        <div className={`belt-slot belt-slot--passive svg-skill-slot skill-ready${fired ? ' skill-fired' : ''}`} data-slot="passive" style={{ '--skill-accent': accent }}
+        <div className={`belt-slot belt-slot--passive svg-skill-slot skill-ready${passive.tier >= 5 ? ' skill-slot--t5' : ''}${fired ? ' skill-fired' : ''}`} data-slot="passive" style={{ '--skill-accent': accent }}
             role="img" aria-label={label} title={label}>
             <span className="hotkey" aria-hidden="true">P</span>
             <span className="icon svg-icon-host"><SkillIcon art={art} accent={accent} /></span>
@@ -72,7 +72,7 @@ function SkillSlot({ id, hotkey, art, accent, cd, onUse }) {
     }
     const label = `${art.name}, key ${hotkey}${cd.locked ? `, unlocks at level ${cd.unlock}` : cooling ? `, ready in ${cd.cd} turns` : ', ready'}`;
     return (
-        <button className={`belt-slot svg-skill-slot ${state}${fired ? ' skill-fired' : ''}`} data-slot={id} style={{ '--skill-accent': accent }}
+        <button className={`belt-slot svg-skill-slot ${state}${cd.tier >= 5 ? ' skill-slot--t5' : ''}${fired ? ' skill-fired' : ''}`} data-slot={id} style={{ '--skill-accent': accent }}
             onClick={onUse} aria-label={label} title={label} disabled={cd.locked}>
             <span className="hotkey" aria-hidden="true">{hotkey}</span>
             <span className="icon svg-icon-host"><SkillIcon art={art} accent={accent} /></span>

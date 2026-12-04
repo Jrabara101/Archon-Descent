@@ -173,6 +173,88 @@ r = await run(async () => {
 });
 check('spin arcs and Consecration glyph stay centred on the hero', r.whirlwind <= 12 && r.consecration <= 12, JSON.stringify(r));
 
+// ---------- Task 3: tier visuals (spec 5.11) ----------
+r = await run(() => [1, 2, 3, 4, 5].map(t => window.game.tierFx(t)));
+check('tierFx: I plain, II bright and +10%, III trails, IV big hits', r[0].scale === 1 && !r[0].bright && r[1].scale === 1.1 && r[1].bright && !r[1].trails && r[2].trails && !r[2].big && r[3].big && r[3].shakeMul === 1.4, JSON.stringify(r));
+
+r = await run(async () => {
+    const g = window.game, out = {};
+    for (const t of [1, 2, 4]) {
+        window.__setup('whirlwind', t); window.__dummy(1, 0);
+        g.cameraShake.intensity = 0;
+        window.__use();
+        const shake = g.cameraShake.intensity;
+        await new Promise(res => setTimeout(res, 230));
+        const ring = g.fxWorld.querySelector('.fx-nova-ring');
+        out[t] = { nodes: g.fxWorld.querySelectorAll('.fx-node').length, bright: g.fxWorld.querySelectorAll('.fx--bright').length,
+            trails: g.fxWorld.querySelectorAll('.fx-trail').length, ring: ring ? Number(ring.getAttribute('r')) : 0, shake };
+    }
+    return out;
+});
+check('Whirlwind by tier: II is brighter and 10% larger, IV adds trails, more nodes and 1.4x shake',
+    r[1].bright === 0 && r[2].bright > 0 && Math.abs(r[2].ring - r[1].ring * 1.1) < 0.5 && r[1].trails === 0 && r[4].trails > 0 && r[4].nodes > r[1].nodes && Math.abs(r[4].shake - r[1].shake * 1.4) < 0.01, JSON.stringify(r));
+
+// Tier V signatures appear at V and not at IV
+const T5X = { whirlwind: 'fx-stars', charge: 'fx-stars', smoke_bomb: 'fx-stars', shield_slam: 'fx-crack', consecration: 'fx-pillar', divine_judgment: 'fx-pillar', meteor_storm: 'fx-meteor-ring' };
+r = await run(async T5X => {
+    const g = window.game, bad = [];
+    const add = g.addWorldFX;
+    for (const [id, cls] of Object.entries(T5X)) {
+        for (const tier of [4, 5]) {
+            window.__setup(id, tier);
+            if (id === 'smoke_bomb') window.__dummy(2, 0, { statuses: [] });
+            else if (id === 'meteor_storm') { window.__dummy(3, 0); window.__dummy(-6, 0); }
+            else window.__stage(id);
+            let seen = false;
+            g.addWorldFX = (m, l) => { if (m.includes(cls)) seen = true; return add.call(g, m, l); };
+            window.__use(); window.__fire();
+            await new Promise(res => setTimeout(res, 700));
+            g.addWorldFX = add;
+            if (seen !== (tier === 5)) bad.push(`${id}@${tier}:${seen}`);
+        }
+    }
+    return bad;
+}, T5X);
+check('Tier V signature effects (stun stars, crack, light pillars, second meteor ring) only at Tier V', r.length === 0, r.join(' '));
+
+// The budget still holds with every Tier V extra
+const overT5 = [];
+for (const id of ids) {
+    const len = await run(async id => {
+        window.__setup(id, 5); window.__stage(id);
+        if (id === 'meteor_storm') window.__dummy(-6, 0);
+        window.__rec = []; const t0 = performance.now();
+        window.__use(); window.__fire();
+        await new Promise(res => setTimeout(res, 1300));
+        const rec = window.__rec; window.__rec = null;
+        return Math.round(Math.max(0, ...rec.filter(n => !n.mote).map(n => n.t - t0 + n.life)));
+    }, id);
+    if (len > (ULTS.includes(id) ? 900 : 600)) overT5.push(`${id} ${len}`);
+}
+check('Tier V timelines still fit 600 / 900 ms', overT5.length === 0, overT5.join(', '));
+
+// Gold border at Tier V: HUD belt (actives and the passive) and the hub card
+r = await run(async () => {
+    const g = window.game, wait = ms => new Promise(res => setTimeout(res, ms));
+    const passive = Object.keys(window.__DB).find(k => window.__DB[k].cls === 'warrior' && window.__DB[k].kind === 'passive');
+    const look = async () => { g.emitHud(); await wait(250); return {
+        a: !!document.querySelector('.belt-slot[data-slot="ability-1"].skill-slot--t5'),
+        p: !!document.querySelector('.belt-slot--passive.skill-slot--t5') }; };
+    window.__setup('whirlwind', 5); g.loadout.passive = passive; g.loadout.tiers[passive] = 5; const t5 = await look();
+    window.__setup('whirlwind', 4); g.loadout.passive = passive; g.loadout.tiers[passive] = 4; const t4 = await look();
+    return { t5, t4 };
+});
+check('HUD: a Tier V skill or passive gets the gold slot border, Tier IV does not', r.t5.a && r.t5.p && !r.t4.a && !r.t4.p, JSON.stringify(r));
+
+r = await run(async () => {
+    const g = window.game, wait = ms => new Promise(res => setTimeout(res, ms));
+    g.returnToTitle(); g.meta.skills.whirlwind = 5; g.meta.skills.charge = 4; g.saveMeta();
+    g.ui.closeAllModals(); g.ui.navigate('hub'); await wait(400);
+    const glow = id => { const i = document.querySelector(`.skill-card[data-skill="${id}"] .skill-card__icon`); return i ? getComputedStyle(i).boxShadow : 'missing'; };
+    return { t5: glow('whirlwind'), t4: glow('charge') };
+});
+check('Hub: a Tier V card icon has a gold border, Tier IV does not', /234, 179, 8/.test(r.t5) && !/234, 179, 8/.test(r.t4), JSON.stringify(r));
+
 check('no page errors', errors.length === 0, errors.join('\n'));
 await browser.close();
 console.log(failed ? `${failed} FAILED` : 'ALL PASS');
