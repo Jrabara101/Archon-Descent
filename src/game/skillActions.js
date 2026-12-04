@@ -9,6 +9,8 @@
 import { SKILL_TUNING } from './data.js';
 import { sfx } from './audio.js';
 
+import { KNOCK } from './motion.js';
+
 const ORTHO = [{ x: 0, y: 1 }, { x: 0, y: -1 }, { x: 1, y: 0 }, { x: -1, y: 0 }];
 const AROUND = [...ORTHO, { x: 1, y: 1 }, { x: -1, y: 1 }, { x: 1, y: -1 }, { x: -1, y: -1 }];
 
@@ -33,7 +35,7 @@ export const SKILL_ACTIONS = {
             if (enemy) {
                 this.applyStatus(enemy, 'stun', ctx.t5 ? 3 : 2);
                 enemy.hp -= this.applyDamageToEnemy(enemy, this.getPlayerAttack() * ctx.power);
-                this.triggerHitFlash(enemy); this.triggerKnockback(enemy, this.player.x, this.player.y); this.resetGhostDelay(enemy);
+                this.triggerHitFlash(enemy); this.triggerKnockback(enemy, this.player.x, this.player.y, KNOCK.heavy); this.resetGhostDelay(enemy);
                 this.spawnDamageNumber(tx, ty, 'SLAM!', '#facc15');
                 this.fxImpact(tx, ty, '#facc15');
                 hit = true;
@@ -52,8 +54,9 @@ export const SKILL_ACTIONS = {
         if (ctx.t5) this.healPlayer(Math.round(this.player.maxHp * 0.15));
         sfx.playLevelUp();
         this.spawnLevelUpParticles();
-        this.fxNova(this.player.x, this.player.y, '#ef4444', 2.6, 700);
-        setTimeout(() => this.fxNova(this.player.x, this.player.y, '#fca5a5', 3.2, 700), 140);
+        this.fxNova(this.player.x, this.player.y, '#ef4444', 2.6, 460);
+        const bx = this.player.x, by = this.player.y;
+        this.later(() => this.fxNova(bx, by, '#fca5a5', 3.2, 440), 120);
         this.fxUplift(this.player.x, this.player.y, '#ef4444', 8, 780);
         this.logMessage('Battle Cry! Attack and Defense bolstered.', 'log-combat-player');
         return true;
@@ -71,7 +74,7 @@ export const SKILL_ACTIONS = {
                     const dmg = this.applyDamageToEnemy(enemy, this.getPlayerAttack() * 2 * ctx.power);
                     enemy.hp -= dmg;
                     this.applyStatus(enemy, 'stun', 2);
-                    this.triggerHitFlash(enemy); this.triggerKnockback(enemy, this.player.x, this.player.y); this.resetGhostDelay(enemy);
+                    this.triggerHitFlash(enemy); this.triggerKnockback(enemy, this.player.x, this.player.y, KNOCK.heavy); this.resetGhostDelay(enemy);
                     this.spawnDamageNumber(tx, ty, `-${dmg}`, '#facc15');
                     hitCount++;
                 }
@@ -81,8 +84,8 @@ export const SKILL_ACTIONS = {
         sfx.playHit(); this.triggerCameraShake(16, 300); this.hitStop(100);
         this.spawnLevelUpParticles();
         this.fxImpact(this.player.x, this.player.y, '#facc15', 520);
-        [0, 130, 260].forEach((d, i) => setTimeout(
-            () => this.fxNova(this.player.x, this.player.y, i % 2 ? '#fde68a' : '#ef4444', 2.4 + i * 0.9, 720), d));
+        const wx = this.player.x, wy = this.player.y;
+        this.playTimeline([0, 130, 260].map((d, i) => ({ at: d, dur: 560, run: () => this.fxNova(wx, wy, i % 2 ? '#fde68a' : '#ef4444', 2.4 + i * 0.9, 560) })));
         this.logMessage(`TITAN'S WRATH! ${hitCount} enemies crushed!`, 'log-combat-player');
         this.checkEnemyDeaths();
         return true;
@@ -94,7 +97,7 @@ export const SKILL_ACTIONS = {
         if (!target) return false;
         sfx.playMagic();
         this.spawnCastWindup(this.player);
-        this.fxCastCircle(this.player.x, this.player.y, '#f97316', 620);
+        this.fxCastCircle(this.player.x, this.player.y, '#f97316', 540);
         this.particles.push({ x: this.player.visualX * this.tileSize, y: this.player.visualY * this.tileSize, tx: target.x * this.tileSize, ty: target.y * this.tileSize, life: 1, decay: 0.1, type: 'projectile', color: '#f97316', trailTimer: 0, cb: () => {
             if (!this.player || !target || target.hp <= 0 || target.dying) return;
             const fireballDmg = this.applyDamageToEnemy(target, this.getPlayerAttack() * SKILL_TUNING.fireballMult * ctx.power);
@@ -135,8 +138,8 @@ export const SKILL_ACTIONS = {
             }
         });
         this.spawnBloodParticles(this.player.x, this.player.y, '#60a5fa');
-        this.fxCastCircle(this.player.x, this.player.y, '#60a5fa', 520);
-        this.fxNova(this.player.x, this.player.y, '#60a5fa', 1.8, 600);
+        this.fxCastCircle(this.player.x, this.player.y, '#60a5fa', 500);
+        this.fxNova(this.player.x, this.player.y, '#60a5fa', 1.8, 540);
         sfx.playMagic();
         this.logMessage('Frost Nova!', 'log-combat-magic');
         this.checkEnemyDeaths();
@@ -156,7 +159,7 @@ export const SKILL_ACTIONS = {
             const dmg = this.applyDamageToEnemy(e, Math.floor(this.getPlayerAttack() * 2.5 * ctx.power));
             e.hp -= dmg;
             this.applyStatus(e, 'burn', 4, { source: 'Meteor Storm' });
-            this.triggerHitFlash(e); this.resetGhostDelay(e);
+            this.triggerHitFlash(e); this.triggerKnockback(e, cx, cy, KNOCK.medium); this.resetGhostDelay(e);
             this.spawnDamageNumber(e.x, e.y, `-${dmg}`, '#f97316');
             hitCount++;
         });
@@ -164,7 +167,7 @@ export const SKILL_ACTIONS = {
         this.fxSkyfall(cx, cy, '#f97316', 560);
         // Scattered secondary strikes around the epicentre.
         [[-1, -1], [1, -1], [-1, 1], [1, 1], [2, 0], [-2, 0]].forEach(([ox, oy], i) =>
-            setTimeout(() => this.fxSkyfall(cx + ox, cy + oy, '#fb923c', 460), 120 + i * 90));
+            this.later(() => this.fxSkyfall(cx + ox, cy + oy, '#fb923c', 340), 100 + i * 40));
         };
         strike(target.x, target.y);
         // Tier V: a second meteor falls on the next-nearest enemy the first one missed
@@ -262,7 +265,7 @@ export const SKILL_ACTIONS = {
                 const dmg = this.applyDamageToEnemy(enemy, Math.round(this.getPlayerAttack() * SKILL_TUNING.holyStrikeMult * ctx.power));
                 enemy.hp -= dmg;
                 const heal = Math.floor(dmg * (ctx.t5 ? 0.5 : 0.3));
-                this.triggerHitFlash(enemy); this.triggerKnockback(enemy, this.player.x, this.player.y); this.resetGhostDelay(enemy);
+                this.triggerHitFlash(enemy); this.triggerKnockback(enemy, this.player.x, this.player.y, KNOCK.medium); this.resetGhostDelay(enemy);
                 this.spawnAttackSwipe(this.player.x, this.player.y, tx, ty);
                 this.fxSlash(this.player.x, this.player.y, tx, ty, '#facc15');
                 this.fxImpact(tx, ty, '#fde68a');
@@ -286,7 +289,7 @@ export const SKILL_ACTIONS = {
         if (ctx.t5) this.player.immuneTurns = Math.max(this.player.immuneTurns || 0, 3);
         sfx.playLevelUp();
         this.spawnLevelUpParticles();
-        this.fxCastCircle(this.player.x, this.player.y, '#facc15', 820);
+        this.fxCastCircle(this.player.x, this.player.y, '#facc15', 560);
         this.fxUplift(this.player.x, this.player.y, '#34d399', 12, 900);
         this.logMessage('Lay on Hands! Wounds close, curses lift.', 'log-level');
         return true;
@@ -305,7 +308,7 @@ export const SKILL_ACTIONS = {
                 if (enemy) {
                     const dmg = this.applyDamageToEnemy(enemy, Math.floor(this.getPlayerAttack() * 1.8 * ctx.power));
                     enemy.hp -= dmg;
-                    this.triggerHitFlash(enemy); this.resetGhostDelay(enemy);
+                    this.triggerHitFlash(enemy); this.triggerKnockback(enemy, this.player.x, this.player.y, KNOCK.medium); this.resetGhostDelay(enemy);
                     this.spawnDamageNumber(tx, ty, `-${dmg}`, '#facc15');
                     this.fxSkyfall(tx, ty, '#facc15', 480);
                     hitCount++;
@@ -315,7 +318,7 @@ export const SKILL_ACTIONS = {
         this.healPlayer(heal); // after the smite, so Retribution finds survivors
         sfx.playLevelUp(); this.triggerCameraShake(12, 250); this.spawnLevelUpParticles();
         this.fxSkyfall(this.player.x, this.player.y, '#fde68a', 620);
-        this.fxCastCircle(this.player.x, this.player.y, '#facc15', 900);
+        this.fxCastCircle(this.player.x, this.player.y, '#facc15', 820);
         this.fxUplift(this.player.x, this.player.y, '#34d399', 14, 900);
         this.logMessage(`DIVINE JUDGMENT! Healed and smote ${hitCount} foes!`, 'log-level');
         this.checkEnemyDeaths();
@@ -340,7 +343,7 @@ export const SKILL_ACTIONS = {
         this.allies.push({ x: spot.x, y: spot.y, visualX: spot.x, visualY: spot.y, icon: '💀', color: '#a78bfa', name: 'Raised Skeleton', type: 'summon', raisedSingle: true, turnsLeft: ctx.t5 ? 9999 : 60, permanent: !!ctx.t5, atk: Math.round((SKILL_TUNING.skeletonBaseAtk + SKILL_TUNING.skeletonAtkShare * this.getPlayerAttack()) * ctx.power * boneLordAtk), hitFlash: 0, knockX: 0, knockY: 0 });
         sfx.playMagic();
         this.spawnLevelUpParticles();
-        this.fxCastCircle(this.player.x, this.player.y, '#a78bfa', 700);
+        this.fxCastCircle(this.player.x, this.player.y, '#a78bfa', 560);
         this.fxUplift(spot.x, spot.y, '#a78bfa', 9, 820);
         this.logMessage('You raise a skeleton to fight at your side!', 'log-combat-player');
         this.checkAchievements();
@@ -352,7 +355,7 @@ export const SKILL_ACTIONS = {
         if (!target) return false;
         sfx.playMagic();
         this.spawnCastWindup(this.player);
-        this.fxCastCircle(this.player.x, this.player.y, '#7c3aed', 620);
+        this.fxCastCircle(this.player.x, this.player.y, '#7c3aed', 540);
         this.particles.push({ x: this.player.visualX * this.tileSize, y: this.player.visualY * this.tileSize, tx: target.x * this.tileSize, ty: target.y * this.tileSize, life: 1, decay: 0.1, type: 'projectile', color: '#7c3aed', trailTimer: 0, cb: () => {
             if (!this.player || this.player.hp <= 0 || this.gameOverHandled) return;
             if (!target || target.hp <= 0 || target.dying) return;
@@ -384,12 +387,12 @@ export const SKILL_ACTIONS = {
             if (this.isFreeSpawnTile(sx, sy)) {
                 this.allies.push({ x: sx, y: sy, visualX: sx, visualY: sy, icon: '💀', color: '#a78bfa', name: 'Raised Skeleton', type: 'summon', turnsLeft: 60, atk: Math.round((SKILL_TUNING.skeletonBaseAtk + SKILL_TUNING.skeletonAtkShare * this.getPlayerAttack()) * ctx.power), hitFlash: 0, knockX: 0, knockY: 0 });
                 const n = count;
-                setTimeout(() => { this.fxNova(sx, sy, '#a78bfa', 1.2, 520); this.fxUplift(sx, sy, '#a78bfa', 8, 820); }, n * 110);
+                this.later(() => { this.fxNova(sx, sy, '#a78bfa', 1.2, 440); this.fxUplift(sx, sy, '#a78bfa', 8, 600); }, n * 90);
                 count++;
             }
         }
         sfx.playMagic(); this.triggerCameraShake(10, 200); this.spawnLevelUpParticles();
-        this.fxCastCircle(this.player.x, this.player.y, '#a78bfa', 1000);
+        this.fxCastCircle(this.player.x, this.player.y, '#a78bfa', 840);
         this.logMessage(`ARMY OF THE DEAD! ${count} skeletons rise!`, 'log-combat-player');
         this.checkAchievements();
         return true;
@@ -410,7 +413,7 @@ export const SKILL_ACTIONS = {
                 const dmg = this.applyDamageToEnemy(hitEnemy, Math.round(this.getPlayerAttack() * SKILL_TUNING.piercingShotMult * ctx.power));
                 hitEnemy.hp -= dmg;
                 if (ctx.t5 && !hitAny) this.applyStatus(hitEnemy, 'stun', 2); // Tier V: pins the first enemy
-                this.triggerHitFlash(hitEnemy); this.resetGhostDelay(hitEnemy);
+                this.triggerHitFlash(hitEnemy); this.triggerKnockback(hitEnemy, this.player.x, this.player.y, KNOCK.light); this.resetGhostDelay(hitEnemy);
                 this.spawnDamageNumber(hitEnemy.x, hitEnemy.y, `-${dmg}`, '#14b8a6');
                 this.fxImpact(hitEnemy.x, hitEnemy.y, '#14b8a6');
                 hitAny = true;
@@ -451,7 +454,7 @@ export const SKILL_ACTIONS = {
             if (ctx.t5) this.applyStatus(t, 'chill', 2);
             this.triggerHitFlash(t); this.resetGhostDelay(t);
             this.spawnDamageNumber(t.x, t.y, `-${dmg}`, '#14b8a6');
-            setTimeout(() => this.fxSkyfall(t.x, t.y, '#14b8a6', 440), i * 70);
+            this.later(() => this.fxSkyfall(t.x, t.y, '#14b8a6', 440), i * 70);
         });
         sfx.playHit(); this.triggerCameraShake(12, 250); this.hitStop(80);
         this.logMessage(`RAIN OF ARROWS! ${targets.length} enemies struck!`, 'log-combat-player');
@@ -467,13 +470,11 @@ export const SKILL_ACTIONS = {
             const dmg = this.applyDamageToEnemy(enemy, this.getPlayerAttack() * 1.2 * ctx.power);
             enemy.hp -= dmg;
             if (ctx.t5) this.applyStatus(enemy, 'stun', 1);
-            this.triggerHitFlash(enemy); this.triggerKnockback(enemy, p.x, p.y); this.resetGhostDelay(enemy);
+            this.triggerHitFlash(enemy); this.triggerKnockback(enemy, p.x, p.y, KNOCK.medium); this.resetGhostDelay(enemy);
             this.spawnDamageNumber(enemy.x, enemy.y, `-${dmg}`, '#f87171');
-            this.fxSlash(p.x, p.y, enemy.x, enemy.y, '#f87171', 260);
         });
         sfx.playHit(); this.triggerCameraShake(9, 180);
-        this.fxNova(p.x, p.y, '#ef4444', 1.6, 420);
-        setTimeout(() => this.fxNova(p.x, p.y, '#fca5a5', 2.1, 420), 110);
+        this.skillFx('whirlwind', ctx, { at: { x: p.x, y: p.y }, targets: hits.map(e => ({ x: e.x, y: e.y })) });
         this.logMessage(`Whirlwind! ${hits.length} ${hits.length === 1 ? 'enemy' : 'enemies'} cut down.`, 'log-combat-player');
         this.checkEnemyDeaths();
         return true;
@@ -498,16 +499,15 @@ export const SKILL_ACTIONS = {
         const { enemy, n, k } = best;
         const fromX = p.x, fromY = p.y;
         p.x = fromX + n.x * (k - 1); p.y = fromY + n.y * (k - 1);
-        if (k > 1) this.fxBeam(fromX, fromY, p.x, p.y, '#ef4444', 260);
         const dmg = this.applyDamageToEnemy(enemy, this.getPlayerAttack() * 1.5 * ctx.power);
         enemy.hp -= dmg;
         if (ctx.t5) this.applyStatus(enemy, 'stun', 2);
         // Heavy knockback: the enemy is shoved one tile back if there is room
         const px = enemy.x + n.x, py = enemy.y + n.y;
         if (enemy.hp > 0 && !enemy.isBoss && this.isFreeSpawnTile(px, py)) { enemy.x = px; enemy.y = py; }
-        this.triggerHitFlash(enemy); this.triggerKnockback(enemy, p.x, p.y, 9); this.resetGhostDelay(enemy);
+        this.triggerHitFlash(enemy); this.triggerKnockback(enemy, p.x, p.y, KNOCK.heavy); this.resetGhostDelay(enemy);
         this.spawnDamageNumber(enemy.x, enemy.y, `-${dmg}`, '#ef4444');
-        this.fxImpact(enemy.x, enemy.y, '#fca5a5', 420);
+        this.skillFx('charge', ctx, { from: { x: fromX, y: fromY }, to: { x: p.x, y: p.y }, hit: { x: enemy.x, y: enemy.y } });
         sfx.playHit(); this.triggerCameraShake(12, 220);
         this.logMessage(`You charge into ${enemy.name}!`, 'log-combat-player');
         this.checkEnemyDeaths();
@@ -534,14 +534,12 @@ export const SKILL_ACTIONS = {
         hit.forEach((e, i) => {
             const dmg = this.applyDamageToEnemy(e, this.getPlayerAttack() * (i === 0 ? 1.3 : 0.8) * ctx.power);
             e.hp -= dmg;
-            this.triggerHitFlash(e); this.resetGhostDelay(e);
+            this.triggerHitFlash(e); this.triggerKnockback(e, from.x, from.y, KNOCK.light); this.resetGhostDelay(e);
             this.spawnDamageNumber(e.x, e.y, `-${dmg}`, '#a5f3fc');
-            const fx = from.x, fy = from.y;
-            setTimeout(() => this.fxBeam(fx, fy, e.x, e.y, '#67e8f9', 300), i * 90);
             from = e;
         });
         sfx.playMagic(); this.triggerCameraShake(6, 140);
-        this.fxCastCircle(this.player.x, this.player.y, '#67e8f9', 480);
+        this.skillFx('chain_lightning', ctx, { chain: [this.player, ...hit].map(e => ({ x: e.x, y: e.y })) });
         this.logMessage(`Chain Lightning arcs through ${hit.length} ${hit.length === 1 ? 'enemy' : 'enemies'}!`, 'log-combat-magic');
         this.checkEnemyDeaths();
         return true;
@@ -562,9 +560,7 @@ export const SKILL_ACTIONS = {
         p.x = spot.x; p.y = spot.y; p.path = [];
         if (ctx.t5) p.freeSpell = true;
         sfx.playMagic();
-        this.fxNova(fromX, fromY, '#c084fc', 1.3, 420);
-        this.fxBeam(fromX, fromY, spot.x, spot.y, '#c084fc', 260);
-        this.fxNova(spot.x, spot.y, '#c084fc', 1.3, 420);
+        this.skillFx('blink', ctx, { from: { x: fromX, y: fromY }, to: { ...spot } });
         this.logMessage('Blink!', 'log-combat-magic');
         this.pickupAllAt(spot.x, spot.y);
         return true;
@@ -579,12 +575,11 @@ export const SKILL_ACTIONS = {
             const dmg = this.applyDamageToEnemy(enemy, this.getPlayerAttack() * 0.8 * ctx.power);
             enemy.hp -= dmg;
             this.applyStatus(enemy, 'poison', 3, { source: 'Fan of Knives' });
-            this.triggerHitFlash(enemy); this.resetGhostDelay(enemy);
+            this.triggerHitFlash(enemy); this.triggerKnockback(enemy, p.x, p.y, KNOCK.light); this.resetGhostDelay(enemy);
             this.spawnDamageNumber(enemy.x, enemy.y, `-${dmg}`, '#84cc16');
-            this.fxBeam(p.x, p.y, enemy.x, enemy.y, '#bef264', 220);
         });
         sfx.playHit();
-        this.fxNova(p.x, p.y, '#84cc16', reach, 420);
+        this.skillFx('fan_of_knives', ctx, { at: { x: p.x, y: p.y }, reach, targets: hits.map(e => ({ x: e.x, y: e.y })) });
         this.logMessage(`Fan of Knives hits ${hits.length} ${hits.length === 1 ? 'enemy' : 'enemies'}!`, 'log-combat-player');
         this.checkEnemyDeaths();
         return true;
@@ -602,7 +597,7 @@ export const SKILL_ACTIONS = {
         if (!this.smokeClouds) this.smokeClouds = [];
         this.smokeClouds.push({ x: p.x, y: p.y, turns: 2 });
         sfx.playMagic();
-        this.fxNova(p.x, p.y, '#9ca3af', 2.4, 700);
+        this.skillFx('smoke_bomb', ctx, { at: { x: p.x, y: p.y } });
         this.logMessage(caught.length ? `Smoke Bomb! ${caught.length} ${caught.length === 1 ? 'enemy loses' : 'enemies lose'} sight of you.` : 'Smoke Bomb!', 'log-combat-player');
         return true;
     },
@@ -612,8 +607,7 @@ export const SKILL_ACTIONS = {
         const r = ctx.t5 ? 2 : 1;
         this.zones.push({ x: p.x, y: p.y, r, turns: 5, dmg: this.getPlayerAttack() * 0.5 * ctx.power, source: 'Consecration' });
         sfx.playLevelUp();
-        this.fxCastCircle(p.x, p.y, '#facc15', 760);
-        this.fxNova(p.x, p.y, '#fde68a', r + 0.8, 620);
+        this.skillFx('consecration', ctx, { at: { x: p.x, y: p.y }, r });
         this.logMessage('Consecration! The ground burns with holy light.', 'log-combat-player');
         return true;
     },
@@ -622,8 +616,7 @@ export const SKILL_ACTIONS = {
         const p = this.player;
         p.immuneTurns = Math.max(p.immuneTurns || 0, ctx.t5 ? 3 : 2);
         sfx.playLevelUp();
-        this.fxNova(p.x, p.y, '#fde68a', 1.6, 700);
-        this.fxUplift(p.x, p.y, '#fde68a', 10, 820);
+        this.skillFx('divine_shield', ctx, { at: { x: p.x, y: p.y } });
         this.logMessage('Divine Shield! Nothing can harm you for a moment.', 'log-level');
         return true;
     },
@@ -638,11 +631,10 @@ export const SKILL_ACTIONS = {
         victims.forEach(e => {
             this.applyStatus(e, 'cursed', 5);
             e.aware = true;
-            this.fxUplift(e.x, e.y, '#7c3aed', 6, 700);
             this.spawnDamageNumber(e.x, e.y, 'CURSED', '#c4b5fd');
         });
         sfx.playMagic();
-        this.fxBeam(this.player.x, this.player.y, target.x, target.y, '#7c3aed', 420);
+        this.skillFx('curse_of_weakness', ctx, { at: { x: this.player.x, y: this.player.y }, victims: victims.map(e => ({ x: e.x, y: e.y })) });
         this.logMessage(`Curse of Weakness grips ${victims.length === 1 ? target.name : `${victims.length} enemies`}!`, 'log-combat-magic');
         return true;
     },
@@ -653,8 +645,7 @@ export const SKILL_ACTIONS = {
         const shield = Math.round(p.maxHp * (0.2 + 0.05 * skeletons) * ctx.power);
         p.boneShield = shield; p.boneShieldMax = shield; p.boneShieldT5 = !!ctx.t5;
         sfx.playMagic();
-        this.fxNova(p.x, p.y, '#e7e5e4', 1.4, 560);
-        this.fxUplift(p.x, p.y, '#d6d3d1', 8, 700);
+        this.skillFx('bone_armor', ctx, { at: { x: p.x, y: p.y } });
         this.spawnDamageNumber(p.x, p.y, `🦴 ${shield}`, '#e7e5e4');
         this.logMessage(`Bone Armor forms around you (${shield}).`, 'log-combat-player');
         return true;
@@ -677,8 +668,7 @@ export const SKILL_ACTIONS = {
         this.applyStatus(foe, 'chill', 2);
         if (ctx.t5) p.freeShot = true;
         sfx.playHit();
-        this.fxBeam(fromX, fromY, spot.x, spot.y, '#5eead4', 240);
-        this.fxImpact(foe.x, foe.y, '#bfdbfe', 340);
+        this.skillFx('disengage', ctx, { from: { x: fromX, y: fromY }, to: { ...spot }, foe: { x: foe.x, y: foe.y } });
         this.logMessage(`You leap clear and chill ${foe.name}.`, 'log-combat-player');
         this.pickupAllAt(spot.x, spot.y);
         return true;
@@ -690,11 +680,11 @@ export const SKILL_ACTIONS = {
         targets.forEach(t => {
             const dmg = this.applyDamageToEnemy(t, this.getPlayerAttack() * 0.9 * ctx.power);
             t.hp -= dmg; t.aware = true;
-            this.triggerHitFlash(t); this.triggerKnockback(t, this.player.x, this.player.y, 3); this.resetGhostDelay(t);
-            this.spawnArrowShot(this.player.x, this.player.y, t.x, t.y);
+            this.triggerHitFlash(t); this.triggerKnockback(t, this.player.x, this.player.y, KNOCK.light); this.resetGhostDelay(t);
             this.spawnDamageNumber(t.x, t.y, `-${dmg}`, '#14b8a6');
         });
         sfx.playHit(); this.triggerCameraShake(5, 120);
+        this.skillFx('multishot', ctx, { at: { x: this.player.x, y: this.player.y }, targets: targets.map(e => ({ x: e.x, y: e.y })) });
         this.logMessage(`Multishot hits ${targets.length} ${targets.length === 1 ? 'enemy' : 'enemies'}!`, 'log-combat-player');
         this.checkEnemyDeaths();
         return true;

@@ -336,6 +336,7 @@ export const runMethods = {
     handleGameOver() {
         if (this.gameOverHandled) return;
         this.gameOverHandled = true;
+        this.cancelVisuals(); // no skill visual from the fatal turn fires after the run is over
         this.clearAutosave();
         music.stop();
         this.paused = false;

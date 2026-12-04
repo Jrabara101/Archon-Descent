@@ -216,6 +216,7 @@ export const skillMethods = {
     fxUplift(x, y, color, count = 7, ms = 780) {
         const { cx, cy } = this.tileCenter(x, y);
         let motes = '';
+        count = this.particleCount(count); // halved under Reduce Motion
         for (let i = 0; i < count; i++) {
             const dx = (Math.random() - 0.5) * this.tileSize * 1.4;
             const delay = Math.random() * 220;
@@ -237,6 +238,6 @@ export const skillMethods = {
                 <rect x="${cx - w / 2}" y="${cy - h}" width="${w}" height="${h}"
                       fill="${color}" class="fx-skyfall-beam"/>
             </g>`, ms + 60);
-        setTimeout(() => this.fxNova(x, y, color, 1.6, 420), ms * 0.55);
+        this.later(() => this.fxNova(x, y, color, 1.6, Math.round(ms * 0.8)), Math.round(ms * 0.55));
     },
 };

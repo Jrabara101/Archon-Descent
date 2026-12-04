@@ -24,7 +24,7 @@ export const combatMethods = {
     // [old]
     damagePlayer(rawDmg) {
         // Divine Shield / Lay on Hands Tier V: no damage of any kind
-        if (this.player.immuneTurns > 0) { this.spawnDamageNumber(this.player.x, this.player.y, 'IMMUNE', '#fde68a'); return 0; }
+        if (this.player.immuneTurns > 0) { this.spawnDamageNumber(this.player.x, this.player.y, 'IMMUNE', '#fde68a'); this.fxShieldRipple(this.player.x, this.player.y); return 0; }
         let dmg = rawDmg * this.getIncomingDamageMultiplier();
         if (this.relics.includes('glass_cannon')) dmg *= 1.15;
         if (this.activeMutators && this.activeMutators.includes('glass')) dmg *= 1.3;
@@ -510,6 +510,7 @@ export const combatMethods = {
         if (!(p.boneShield > 0)) return dmg;
         const soak = Math.min(p.boneShield, dmg);
         p.boneShield -= soak;
+        if (soak > 0) this.spawnBone(p.x, p.y); // a chip of bone falls with every absorbed hit
         if (p.boneShield <= 0) {
             p.boneShield = 0;
             this.logMessage('Your Bone Armor shatters!', 'log-combat-enemy');

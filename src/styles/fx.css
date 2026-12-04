@@ -295,6 +295,29 @@
 }
 
 /* Rising motes */
+/* Phase 5 skill primitives (spec 5.11) */
+.fx-spin { fill: none; stroke-width: 4; stroke-linecap: round; filter: drop-shadow(0 0 3px currentColor); animation: fx-spin var(--fx-ms, 360ms) ease-out forwards; }
+@keyframes fx-spin { 0% { transform: rotate(0deg); opacity: 1; } 65% { opacity: 1; } 100% { transform: rotate(540deg); opacity: 0; } }
+.fx-bolt { animation: fx-fade-late var(--fx-ms, 240ms) linear forwards; }
+.fx-bolt__f { fill: none; stroke-width: 2.5; stroke-linejoin: bevel; opacity: 0; animation: fx-bolt-frame 120ms steps(1) infinite; animation-delay: calc(var(--i) * 40ms); filter: drop-shadow(0 0 4px currentColor); }
+@keyframes fx-bolt-frame { 0% { opacity: 1; } 33.3% { opacity: 0; } 100% { opacity: 0; } }
+@keyframes fx-fade-late { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
+.fx-pop { fill: none; stroke-width: 3; transform-box: fill-box; transform-origin: center; animation: fx-pop var(--fx-ms, 360ms) cubic-bezier(.34,1.56,.64,1) forwards; }
+@keyframes fx-pop { 0% { transform: scale(0.1); opacity: 1; } 55% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); opacity: 0; } }
+.fx-knife { animation: fx-knife var(--fx-ms, 420ms) cubic-bezier(.15,.85,.35,1) forwards; }
+@keyframes fx-knife { 0% { transform: translateX(6px); opacity: 1; } 80% { opacity: 1; } 100% { transform: translateX(var(--fx-dist, 64px)); opacity: 0; } }
+.fx-knife__blade { transform-box: fill-box; transform-origin: center; animation: fx-knife-spin 140ms linear infinite; }
+@keyframes fx-knife-spin { to { transform: rotate(360deg); } }
+.fx-bomb { animation: fx-bomb var(--fx-ms, 220ms) ease-in-out forwards; }
+@keyframes fx-bomb { 0% { transform: translateY(0); } 50% { transform: translateY(var(--fx-rise, -32px)); } 100% { transform: translateY(0); opacity: 0.6; } }
+.fx-glyph { fill: none; stroke-width: 2; animation: fx-glyph var(--fx-ms, 460ms) cubic-bezier(.2,.8,.3,1) forwards; }
+@keyframes fx-glyph { 0% { transform: scale(0.15) rotate(-20deg); opacity: 0.9; } 70% { opacity: 0.9; } 100% { transform: scale(1) rotate(0deg); opacity: 0; } }
+.fx-sigil { fill: none; stroke-width: 2; stroke-dasharray: 1; stroke-dashoffset: 1; animation: fx-draw var(--fx-ms, 420ms) linear forwards; }
+.fx-leap { fill: none; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: fx-draw var(--fx-ms, 260ms) cubic-bezier(.3,0,.3,1) forwards; }
+@keyframes fx-draw { 0% { stroke-dashoffset: 1; opacity: 1; } 70% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+.fx-shield-ripple { fill: none; stroke-width: 2; transform-box: fill-box; transform-origin: center; animation: fx-ripple var(--fx-ms, 360ms) ease-out forwards; }
+@keyframes fx-ripple { from { transform: scale(0.8); opacity: 0.9; } to { transform: scale(1.5); opacity: 0; } }
+
 /* Dash afterimages (spec 5.11) and the Reduce Motion fade that replaces them */
 .fx-afterimage { opacity: 0; animation: fx-afterimage var(--fx-ms, 260ms) ease-out var(--fx-delay, 0ms) forwards; }
 @keyframes fx-afterimage { 0% { opacity: 0.55; } 100% { opacity: 0; } }

@@ -256,6 +256,13 @@ export const renderMethods = {
                 this.ctx.restore();
 
                 if (!enemy.dying) {
+                    const nowA = performance.now();
+                    if (enemy.aware !== false && enemy._wasAware === false && !(enemy.alertUntil > nowA)) enemy.alertUntil = nowA + 900;
+                    enemy._wasAware = enemy.aware !== false;
+                    if (enemy.aware !== false && enemy.alertUntil > nowA) {
+                        this.ctx.font = '12px serif';
+                        this.ctx.fillText('❗', ex+24, ey-2);
+                    }
                     if (enemy.aware === false) {
                         // Searching enemies show ❓ (spec 5.12); idle ones sleep
                         this.ctx.font = enemy.search ? '12px serif' : '10px serif';
@@ -347,7 +354,9 @@ export const renderMethods = {
         const frame = sheet[this.player.facing || 'down'][frameIdx];
         this.ctx.save();
         this.ctx.translate(px+16, py+16+bobP);
-        this.ctx.scale(1, breatheP);
+        this.ctx.globalAlpha = this.heroAlpha(); // half-visible inside smoke
+        const squash = this.player.squashUntil > performance.now() ? 0.82 : 1;
+        this.ctx.scale(2 - squash, breatheP * squash);
         const dyingFlash = !!this.playerDeathAnim;
         this.ctx.drawImage(dyingFlash || this.player.hitFlash > 0.3 ? this.playerSprites.getFlashFrame(frame) : frame, -16, -16);
         this.ctx.restore();
@@ -361,6 +370,7 @@ export const renderMethods = {
             });
         }
         if (this.player.hasteTurns > 0) { this.ctx.font = '10px serif'; this.ctx.fillText('⚡', px+16, py-18); }
+        this.renderHeroShields(px + 16, py + 16 + bobP);
 
         this.renderLightingOverlay(ox, oy, startX, endX, startY, endY, step60);
 
@@ -394,6 +404,11 @@ export const renderMethods = {
             } else if (p.type === 'flash') {
                 this.ctx.fillStyle = p.color; this.ctx.globalAlpha = p.life * 0.7;
                 this.ctx.beginPath(); this.ctx.arc(rx, ry, p.r * (1.2 - p.life * 0.2), 0, Math.PI * 2); this.ctx.fill();
+            } else if (p.type === 'bone') {
+                this.ctx.save(); this.ctx.translate(rx, ry); this.ctx.rotate(p.rot || 0);
+                this.ctx.fillStyle = p.color; this.ctx.globalAlpha = Math.min(1, p.life * 1.5);
+                this.ctx.fillRect(-3, -1, 6, 2); this.ctx.beginPath(); this.ctx.arc(-3, 0, 1.5, 0, Math.PI * 2); this.ctx.arc(3, 0, 1.5, 0, Math.PI * 2); this.ctx.fill();
+                this.ctx.restore();
             } else if (p.type === 'dust' || p.type === 'trail' || p.type === 'sparkle') {
                 this.ctx.fillStyle = p.color; this.ctx.globalAlpha = p.life;
                 if (p.rot !== undefined) {
@@ -551,6 +566,32 @@ export const renderMethods = {
     },
 
     // [old] 
+    // Divine Shield: a slowly turning gold bubble. Bone Armor: six orbiting bones and a bone-white bar.
+    renderHeroShields(cx, cy) {
+        const p = this.player, ctx = this.ctx, t = performance.now();
+        if (p.immuneTurns > 0) {
+            ctx.save();
+            ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 2; ctx.globalAlpha = 0.55;
+            ctx.beginPath(); ctx.arc(cx, cy, 19, 0, Math.PI * 2); ctx.stroke();
+            ctx.globalAlpha = 0.9; ctx.setLineDash([6, 8]); ctx.lineDashOffset = -t * 0.02;
+            ctx.beginPath(); ctx.arc(cx, cy, 19, 0, Math.PI * 2); ctx.stroke();
+            ctx.restore();
+        }
+        if (p.boneShield > 0) {
+            ctx.save(); ctx.fillStyle = '#e7e5e4';
+            for (let i = 0; i < 6; i++) {
+                const a = t * 0.002 + i * Math.PI / 3;
+                ctx.save(); ctx.translate(cx + Math.cos(a) * 18, cy + Math.sin(a) * 18 * 0.8); ctx.rotate(a);
+                ctx.fillRect(-3, -1, 6, 2); ctx.beginPath(); ctx.arc(-3, 0, 1.6, 0, Math.PI * 2); ctx.arc(3, 0, 1.6, 0, Math.PI * 2); ctx.fill();
+                ctx.restore();
+            }
+            const w = 24, frac = Math.max(0, Math.min(1, p.boneShield / (p.boneShieldMax || p.boneShield)));
+            ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(cx - w / 2, cy - 22, w, 3);
+            ctx.fillStyle = '#e7e5e4'; ctx.fillRect(cx - w / 2, cy - 22, w * frac, 3);
+            ctx.restore();
+        }
+    },
+
     triggerCameraShake(intensity, duration) {
         const scale = this.settings ? this.settings.shake : 1;
         if (scale <= 0 || this.calmMotion()) return; // Reduce Motion: no screen shake (spec 5.11)
@@ -616,7 +657,7 @@ export const renderMethods = {
     },
 
     // [old] 
-    triggerHitFlash(entity) { entity.hitFlash = 1; if (entity.aware === false) entity.aware = true; if (entity.search) delete entity.search; },
+    triggerHitFlash(entity) { entity.hitFlash = 1; if (entity.aware === false) { entity.aware = true; if (entity !== this.player) entity.alertUntil = performance.now() + 900; } if (entity.search) delete entity.search; },
 
     // [old] 
     triggerKnockback(entity, fromX, fromY, strength = 5) {
