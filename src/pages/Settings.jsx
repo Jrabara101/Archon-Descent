@@ -59,7 +59,7 @@ export function SettingsBody({ inRun = false }) {
                     <Range id="set-shake" label="Screen shake" value={Math.round(settings.shake * 100)} onChange={v => set({ shake: v / 100 })} />
                     <Range id="set-uiscale" label="Interface size" min={80} max={130} step={10} value={Math.round((settings.uiScale || 1) * 100)} onChange={v => set({ uiScale: v / 100 })} />
                     <Toggle id="set-colorblind" label="Colorblind-safe rarity colors" checked={settings.colorblind} onChange={v => set({ colorblind: v })} />
-                    <Toggle id="set-motion" label="Reduce interface motion" hint="Turns off menu animations. Combat effects stay." checked={settings.reduceMotion} onChange={v => set({ reduceMotion: v })} />
+                    <Toggle id="set-motion" label="Reduce motion" hint="Turns off menu animations, screen shake and hit-stop, and softens dashes." checked={settings.reduceMotion} onChange={v => set({ reduceMotion: v })} />
                 </section>
 
                 <section className="panel">

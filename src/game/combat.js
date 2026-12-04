@@ -265,7 +265,7 @@ export const combatMethods = {
         // Steady Aim Tier V: a critical shot pierces into the next enemy behind the target
         if (shot === 'ranged' && isCrit && this.passiveT5('steady_aim')) this.pierceBehind(enemy, rawDmg);
 
-        if (enemy.hp <= 0 && !calm) { this.hitStopTimer = 70; this.triggerCameraShake(10, 150); }
+        if (enemy.hp <= 0 && !calm) { this.hitStop(70); this.triggerCameraShake(10, 150); }
         this.checkEnemyDeaths();
 
         // Berserker's Fury talent: below 30% HP, chance to immediately strike again

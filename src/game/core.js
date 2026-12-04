@@ -16,6 +16,7 @@ import { generationMethods } from './generation.js';
 import { combatMethods } from './combat.js';
 import { skillMethods } from './skills.js';
 import { passiveMethods } from './passives.js';
+import { motionMethods } from './motion.js';
 import { SKILL_DB } from './skillData.js';
 import { itemMethods } from './items.js';
 import { renderMethods } from './render.js';
@@ -329,7 +330,7 @@ export class DungeonEngine {
     detonateBoss(e) {
         this.spawnBossExplosion(e);
         sfx.playExplosion();
-        this.hitStopTimer = 110;
+        this.hitStop(110);
         this.triggerCameraShake(26, 550);
         const d = Math.hypot(this.player.x - e.x, this.player.y - e.y);
         if (d <= 4 && this.player.hp > 0) {
@@ -434,5 +435,5 @@ export class DungeonEngine {
 Object.assign(
     DungeonEngine.prototype,
     metaMethods, runMethods, generationMethods, combatMethods,
-    skillMethods, passiveMethods, itemMethods, renderMethods, inputMethods
+    skillMethods, passiveMethods, motionMethods, itemMethods, renderMethods, inputMethods
 );

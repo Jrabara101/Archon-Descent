@@ -406,6 +406,7 @@ export const runMethods = {
     },
 
     abandonRun() {
+        this.cancelVisuals();
         this.paused = false;
         music.duck(false);
         this.ui.closeAllModals();
@@ -416,6 +417,7 @@ export const runMethods = {
 
     // Leave the run screen. Normal and daily runs keep their autosave so they can be resumed.
     returnToTitle() {
+        this.cancelVisuals();
         this.paused = false;
         music.duck(false);
         music.stop();

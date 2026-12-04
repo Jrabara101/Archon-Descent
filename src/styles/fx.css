@@ -295,6 +295,14 @@
 }
 
 /* Rising motes */
+/* Dash afterimages (spec 5.11) and the Reduce Motion fade that replaces them */
+.fx-afterimage { opacity: 0; animation: fx-afterimage var(--fx-ms, 260ms) ease-out var(--fx-delay, 0ms) forwards; }
+@keyframes fx-afterimage { 0% { opacity: 0.55; } 100% { opacity: 0; } }
+.fx-fade-dash--out { animation: fx-fade-out var(--fx-ms, 260ms) ease-in forwards; }
+.fx-fade-dash--in { opacity: 0; animation: fx-fade-in var(--fx-ms, 260ms) ease-out forwards; }
+@keyframes fx-fade-out { from { opacity: 0.6; } to { opacity: 0; } }
+@keyframes fx-fade-in { 0% { opacity: 0; } 60% { opacity: 0.6; } 100% { opacity: 0; } }
+
 .fx-mote {
     animation: fx-mote-rise var(--fx-ms, 780ms) ease-out var(--fx-delay, 0ms) forwards;
     opacity: 0;

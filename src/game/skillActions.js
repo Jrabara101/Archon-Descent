@@ -78,7 +78,7 @@ export const SKILL_ACTIONS = {
             }
         }
         this.player.battleCryTurns = Math.max(this.player.battleCryTurns, 6);
-        sfx.playHit(); this.triggerCameraShake(16, 300); this.hitStopTimer = 100;
+        sfx.playHit(); this.triggerCameraShake(16, 300); this.hitStop(100);
         this.spawnLevelUpParticles();
         this.fxImpact(this.player.x, this.player.y, '#facc15', 520);
         [0, 130, 260].forEach((d, i) => setTimeout(
@@ -115,7 +115,7 @@ export const SKILL_ACTIONS = {
             this.fxNova(target.x, target.y, '#f97316', 2, 520);
             this.fxImpact(target.x, target.y, '#fbbf24');
             this.logMessage(`Fireball hits ${target.name}!`, 'log-combat-magic');
-            if (target.hp <= 0) { this.hitStopTimer = 70; this.triggerCameraShake(10, 150); }
+            if (target.hp <= 0) { this.hitStop(70); this.triggerCameraShake(10, 150); }
             this.checkEnemyDeaths();
         }});
         return true;
@@ -146,7 +146,7 @@ export const SKILL_ACTIONS = {
     meteor_storm(ctx) {
         const target = nearestVisible(this, 8);
         if (!target) return false;
-        sfx.playMagic(); this.triggerCameraShake(16, 300); this.hitStopTimer = 100;
+        sfx.playMagic(); this.triggerCameraShake(16, 300); this.hitStop(100);
         let hitCount = 0;
         const struck = new Set();
         const strike = (cx, cy) => {
@@ -239,7 +239,7 @@ export const SKILL_ACTIONS = {
         const dmg = this.applyDamageToEnemy(target, Math.round(this.getPlayerAttack() * SKILL_TUNING.deathMarkMult * ctx.power));
         target.hp -= dmg;
         this.triggerHitFlash(target); this.resetGhostDelay(target);
-        sfx.playMagic(); this.triggerCameraShake(14, 250); this.hitStopTimer = 100;
+        sfx.playMagic(); this.triggerCameraShake(14, 250); this.hitStop(100);
         this.fxSlash(spot.x, spot.y, target.x, target.y, '#fb7185', 380);
         this.fxImpact(target.x, target.y, '#fb7185', 520);
         this.fxNova(target.x, target.y, '#fb7185', 2, 620);
@@ -368,7 +368,7 @@ export const SKILL_ACTIONS = {
             this.fxBeam(target.x, target.y, this.player.x, this.player.y, '#7c3aed', 520);
             this.fxUplift(this.player.x, this.player.y, '#34d399', 6, 700);
             this.logMessage(`Drain Life siphons ${target.name}!`, 'log-combat-magic');
-            if (target.hp <= 0) { this.hitStopTimer = 70; this.triggerCameraShake(10, 150); }
+            if (target.hp <= 0) { this.hitStop(70); this.triggerCameraShake(10, 150); }
             this.checkEnemyDeaths();
         }});
         return true;
@@ -453,7 +453,7 @@ export const SKILL_ACTIONS = {
             this.spawnDamageNumber(t.x, t.y, `-${dmg}`, '#14b8a6');
             setTimeout(() => this.fxSkyfall(t.x, t.y, '#14b8a6', 440), i * 70);
         });
-        sfx.playHit(); this.triggerCameraShake(12, 250); this.hitStopTimer = 80;
+        sfx.playHit(); this.triggerCameraShake(12, 250); this.hitStop(80);
         this.logMessage(`RAIN OF ARROWS! ${targets.length} enemies struck!`, 'log-combat-player');
         this.checkEnemyDeaths();
         return true;

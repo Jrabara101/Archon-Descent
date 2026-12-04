@@ -29,6 +29,7 @@ export const BOSS_BIOME_BASES = {
 export const generationMethods = {
     // [old] 
     generateLevel() {
+        this.cancelVisuals(); // nothing from the last floor or run plays on this one
         const origRandom = Math.random;
         if (this.dailyMode) {
             Math.random = mulberry32((this.dailySeed ^ Math.imul(this.level, 2654435761)) >>> 0);

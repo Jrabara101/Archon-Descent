@@ -553,7 +553,7 @@ export const renderMethods = {
     // [old] 
     triggerCameraShake(intensity, duration) {
         const scale = this.settings ? this.settings.shake : 1;
-        if (scale <= 0) return;
+        if (scale <= 0 || this.calmMotion()) return; // Reduce Motion: no screen shake (spec 5.11)
         this.cameraShake.intensity = intensity * scale;
         this.cameraShake.duration = duration;
     },
