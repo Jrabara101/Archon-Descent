@@ -86,6 +86,13 @@ r = await run(async () => {
     return { bars, want: { HP: want.maxHp, MP: want.maxMp, ATK: want.atk, DEF: want.def } };
 });
 check('Class Select bars match derived level-1 stats with hub ranks', JSON.stringify(r.bars) === JSON.stringify(r.want), JSON.stringify(r));
+r = await run(async () => {
+    const m = await import('/src/game/skillData.js');
+    const kit = m.starterKit('warrior');
+    const items = [...document.querySelectorAll('.class-detail .ability-list li')].map(li => li.textContent);
+    return { items, passive: m.SKILL_DB[kit.passive].name };
+});
+check('Class Select abilities show the starting kit, passive included (spec 5.13)', r.items.some(t => t.includes(r.passive)) && r.items.length === 4, JSON.stringify(r));
 await run(() => { const g = window.game; Object.assign(g.meta, { vitality: 0, power: 0, ironSkin: 0, arcaneWell: 0 }); g.saveMeta(); });
 
 // I2: keyboard reaches an unaffordable skill and the preview follows; focus survives a purchase

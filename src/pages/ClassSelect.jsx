@@ -6,6 +6,7 @@ import { PageShell, Modal, CLASS_ART, depthCode } from '../components/ui.jsx';
 import LoadoutStep from '../components/LoadoutStep.jsx';
 import { ALL_CLASSES, CLASS_INFO, CLASS_QUIZ, MUTATOR_POOL, MASTERY_KILL_THRESHOLD, PLAYER_COLORS } from '../game/data.js';
 import { derivePlayerStats, HUB_PER_RANK } from '../game/progression.js';
+import { SKILL_DB, starterKit } from '../game/skillData.js';
 
 // Level-1 stats as the run will start them, including every hub stat rank (spec 5.9)
 const startStats = (cls, meta) => derivePlayerStats({
@@ -124,6 +125,7 @@ export default function ClassSelect({ params }) {
                     <p className="class-detail__role">{info.role}</p>
                     <p className="class-detail__blurb">{info.blurb}</p>
                     <ul className="ability-list">
+                        <li><span className="ability-list__key">P</span>{SKILL_DB[starterKit(selected).passive].name}<span className="muted"> · passive</span></li>
                         {info.abilities.map((a, i) => (
                             <li key={a}><span className="ability-list__key">{['1', '4', '5'][i]}</span>{a}{i === 2 && <span className="muted"> · unlocks at level 10</span>}</li>
                         ))}

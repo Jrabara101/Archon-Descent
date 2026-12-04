@@ -221,6 +221,11 @@ async function runDesktopUIChecks() {
         await dialog.getByRole('button', { name: 'Ranger' }).click();
         const hasPiercing = await dialog.getByText('Piercing Shot').isVisible();
         const hasRain = await dialog.getByText('Rain of Arrows').isVisible();
+        const kitText = await dialog.evaluate(el => el.textContent);
+        const rangerPassive = await page.evaluate(async () => { const m = await import('/src/game/skillData.js'); return m.SKILL_DB[m.starterKit('ranger').passive].name; });
+        record('ui-desktop: skills page shows the basic attack, the starter passive and the Archon Hub note (spec 5.13)',
+            kitText.includes('Longbow — range 4, full ATK; 70% when adjacent') && kitText.includes(rangerPassive) && kitText.includes('bought with souls in the Archon Hub'),
+            { rangerPassive });
 
         await dialog.getByRole('tab', { name: 'Enemies' }).click();
         const hasSneak = await dialog.getByText(/Sneak Attacks/i).isVisible();

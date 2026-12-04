@@ -93,3 +93,23 @@ test('skill key rows list the third active slot (Phase 3)', () => {
     assert.equal(pad.action, 'Skills (1 / 4 / 6 / Ult)');
     assert.deepEqual(pad.keys, ['A', 'Y', 'LT', 'RB']);
 });
+
+// ---------- Phase 5 Task 5: guide text (spec 5.13) ----------
+import * as guide from '../src/game/guideData.js';
+import { SKILL_DB, starterKit } from '../src/game/skillData.js';
+
+test('basic attack lines: Ranger longbow, everyone else melee', () => {
+    assert.equal(guide.CLASS_BASIC_ATTACKS.ranger, 'Longbow — range 4, full ATK; 70% when adjacent');
+    assert.equal(guide.CLASS_BASIC_ATTACKS.default, 'Melee — bump an adjacent enemy for full ATK');
+});
+
+test('each class guide names its starter passive from the starting kit', () => {
+    for (const cls of ALL_CLASSES) {
+        const id = starterKit(cls).passive;
+        assert.deepEqual(guide.CLASS_STARTER_PASSIVE && guide.CLASS_STARTER_PASSIVE[cls], { id, name: SKILL_DB[id].name, desc: SKILL_DB[id].desc }, cls);
+    }
+});
+
+test('the skills page notes that more skills are bought in the Archon Hub', () => {
+    assert.equal(guide.GUIDE_HUB_NOTE, 'More skills and passives — and their tiers — are bought with souls in the Archon Hub.');
+});

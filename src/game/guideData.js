@@ -2,7 +2,8 @@
 // --- HOW TO PLAY GUIDE DATA & PLATFORM DETECTION ---
 // Engine-accurate reference for both PC (web) and Android (touch) players.
 // ============================================================================
-import { BIOME_INFO, BIOME_ORDER } from './data.js';
+import { BIOME_INFO, BIOME_ORDER, ALL_CLASSES } from './data.js';
+import { SKILL_DB, starterKit } from './skillData.js';
 
 export function detectDefaultGuidePlatform({ isNative = false, touchControls = 'auto', coarsePointer = false } = {}) {
     if (isNative) return 'android';
@@ -54,6 +55,14 @@ export const CLASS_BASIC_ATTACKS = {
     ranger: 'Longbow — range 4, full ATK; 70% when adjacent',
     default: 'Melee — bump an adjacent enemy for full ATK',
 };
+
+// The passive each class starts with (spec 5.13: the skills page shows the whole starting kit)
+export const CLASS_STARTER_PASSIVE = Object.fromEntries(ALL_CLASSES.map(cls => {
+    const id = starterKit(cls).passive;
+    return [cls, { id, name: SKILL_DB[id].name, desc: SKILL_DB[id].desc }];
+}));
+
+export const GUIDE_HUB_NOTE = 'More skills and passives — and their tiers — are bought with souls in the Archon Hub.';
 
 export const GUIDE_POTIONS = [
     { hotkey: '2 / Q', touchLabel: '🍎', icon: '🍎', name: 'Health Potion', desc: 'Restores 50 HP (+25 with Alchemist\'s Stone). Free action — enemies do not move.' },
