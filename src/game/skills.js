@@ -83,6 +83,7 @@ export const skillMethods = {
         try { fired = action.call(this, { tier, power: tierPower(tier), t5: tier >= 5, slot }); }
         finally { this.fxMods = null; }
         if (!fired) { p.mp += cost; this.spellCast = null; return false; }
+        this.snapIfCalm();
         if (freeSpell) p.freeSpell = false;
         if (cost > 0 && this.hasPassive('devotion')) this.passiveSignal('devotion'); // the cheaper cast is Devotion's doing
         p[cdKey] = p[maxKey];

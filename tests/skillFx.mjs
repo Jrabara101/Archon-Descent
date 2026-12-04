@@ -106,11 +106,11 @@ let r = await run(async () => {
     const g = window.game;
     window.__setup('whirlwind'); const e = window.__dummy(1, 0, { aware: false, statuses: [] });
     window.__use();
-    const hit = (e.alertUntil || 0) - performance.now();
+    const hit = (e.alertUntil || 0) - Date.now();
     const f = window.__dummy(-4, -4, { aware: false, statuses: [] });
     await new Promise(res => setTimeout(res, 150)); f.aware = true;
     await new Promise(res => setTimeout(res, 150));
-    return { hit: Math.round(hit), other: Math.round((f.alertUntil || 0) - performance.now()) };
+    return { hit: Math.round(hit), other: Math.round((f.alertUntil || 0) - Date.now()) };
 });
 check('alert ❗: a hit wakes the enemy with a ~0.9 s alert, and so does any other wake-up', r.hit > 500 && r.hit <= 900 && r.other > 300, JSON.stringify(r));
 

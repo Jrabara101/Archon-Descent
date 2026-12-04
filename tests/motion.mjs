@@ -101,6 +101,43 @@ r = await run(async () => {
 });
 check('a throwing timeline step is contained', !!r && r.after, JSON.stringify(r));
 
+// ---------- Final review fixes ----------
+// I1: Reduce Motion: blink/dash/leap skills move the hero sprite instantly (no slide)
+r = await run(async () => {
+    const g = window.game, out = {};
+    const { SKILL_DB } = await import('/src/game/skillData.js');
+    for (const id of ['blink', 'charge', 'disengage', 'shadowstep', 'death_mark']) {
+        const cls = SKILL_DB[id].cls, ult = SKILL_DB[id].kind === 'ultimate';
+        g.meta.skills[id] = 1; g.meta.lastLoadout = { [cls]: { passive: null, actives: ult ? [] : [id] } };
+        window.__start(cls); g.settings.reduceMotion = true; g.setStartingLevel(12);
+        if (!ult) { g.loadout.actives[0] = id; g.loadout.tiers[id] = 1; }
+        g.refreshSkillCooldowns();
+        const p = g.player; p.mp = p.maxMp; p.skillCooldown = 0; p.ultimateCooldown = 0;
+        window.__dummy(id === 'charge' ? 3 : id === 'disengage' ? 1 : 2, 0, id === 'death_mark' ? 1 : 100000);
+        const fx = p.x, fy = p.y;
+        ult ? g.useUltimate() : g.useSkill();
+        out[id] = { moved: p.x !== fx || p.y !== fy, snapped: p.visualX === p.x && p.visualY === p.y };
+    }
+    g.settings.reduceMotion = false;
+    return out;
+});
+check('Reduce Motion: Blink, Charge, Disengage, Shadowstep and Death Mark move the hero without a slide', Object.values(r).every(v => v.moved && v.snapped), JSON.stringify(r));
+
+// I2: squash and ❗ timings survive a reload (wall clock, not the page clock)
+r = await run(async () => {
+    const g = window.game;
+    window.__start(); g.player.squashUntil = undefined;
+    const real = performance.now.bind(performance);
+    performance.now = () => real() + 3600000; // an hour into the session
+    try { g.heroSquash(100); const e = window.__dummy(1, 0); e.aware = false; g.triggerHitFlash(e); g.saveAutosave(); }
+    finally { performance.now = real; } // a fresh page load: the page clock restarts
+    g.resumeRun();
+    await new Promise(res => setTimeout(res, 250)); // longer than the 100 ms squash
+    const now = g.fxNow ? g.fxNow() : performance.now();
+    return { squash: g.player.squashUntil > now, alert: g.enemies.some(e => e.alertUntil > now + 2000) };
+});
+check('after Continue, the hero is not stuck squashed and enemies are not stuck alert', !r.squash && !r.alert, JSON.stringify(r));
+
 check('no page errors', errors.length === 0, errors.join('\n'));
 await browser.close();
 console.log(failed ? `${failed} FAILED` : 'ALL PASS');

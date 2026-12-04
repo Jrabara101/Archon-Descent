@@ -24,3 +24,9 @@ test("What's new describes the progression and skills overhaul", () => {
     for (const word of ['Ranger', 'passive', 'Tier', 'Archon Hub', 'souls', 'Reduce motion']) assert.ok(text.includes(word), word);
     assert.ok(!/Archon Crown app icon/.test(text), 'v2.2.x notes replaced');
 });
+
+test("What's new makes no claim the game breaks (Trials earn no souls; game-over keeps its pause)", () => {
+    const text = CHANGELOG_ENTRIES.join(' ');
+    assert.ok(!/Every run earns souls/.test(text));
+    assert.ok(/Trials/.test(text), 'souls line names the Trials exception');
+});

@@ -8,9 +8,9 @@ export const CHANGELOG_ENTRIES = [
     '12 new skills and 18 passives across the six classes. Upgrade each from Tier I to Tier V; Tier V adds a signature bonus.',
     'Rangers now fire a longbow: shoot any visible enemy up to 4 tiles away (70% damage when it stands next to you).',
     "The Archon Hub has a skill shop and five new upgrades: Iron Skin, Arcane Well, Scholar's Insight, Early Awakening and Provisioner.",
-    'Every run earns souls: 5 for each floor you reach, plus more for your level and gold.',
+    'Every descent earns souls: 5 for each floor you reach, plus more for your level and gold (Archon Trials earn none).',
     'Rebalanced stats and damage: defence now blocks a share of every hit instead of a flat amount, on both sides of the fight.',
-    'Every skill, passive and tier has its own effects. Reduce motion now also turns off screen shake and hit-stop.'
+    'Every skill, passive and tier has its own effects. Reduce motion now also turns off screen shake and impact hit-stop.'
 ];
 
 export const RARITY_COLORS = { common: '#94a3b8', rare: '#3b82f6', epic: '#a855f7', legendary: '#eab308' };

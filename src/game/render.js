@@ -256,7 +256,7 @@ export const renderMethods = {
                 this.ctx.restore();
 
                 if (!enemy.dying) {
-                    const nowA = performance.now();
+                    const nowA = this.fxNow();
                     if (enemy.aware !== false && enemy._wasAware === false && !(enemy.alertUntil > nowA)) enemy.alertUntil = nowA + 900;
                     enemy._wasAware = enemy.aware !== false;
                     if (enemy.aware !== false && enemy.alertUntil > nowA) {
@@ -355,7 +355,7 @@ export const renderMethods = {
         this.ctx.save();
         this.ctx.translate(px+16, py+16+bobP);
         this.ctx.globalAlpha = this.heroAlpha(); // half-visible inside smoke
-        const squash = this.player.squashUntil > performance.now() ? 0.82 : 1;
+        const squash = this.player.squashUntil > this.fxNow() ? 0.82 : 1;
         this.ctx.scale(2 - squash, breatheP * squash);
         const dyingFlash = !!this.playerDeathAnim;
         this.ctx.drawImage(dyingFlash || this.player.hitFlash > 0.3 ? this.playerSprites.getFlashFrame(frame) : frame, -16, -16);
@@ -657,7 +657,7 @@ export const renderMethods = {
     },
 
     // [old] 
-    triggerHitFlash(entity) { entity.hitFlash = 1; if (entity.aware === false) { entity.aware = true; if (entity !== this.player) entity.alertUntil = performance.now() + 900; } if (entity.search) delete entity.search; },
+    triggerHitFlash(entity) { entity.hitFlash = 1; if (entity.aware === false) { entity.aware = true; if (entity !== this.player) entity.alertUntil = this.fxNow() + 900; } if (entity.search) delete entity.search; },
 
     // [old] 
     triggerKnockback(entity, fromX, fromY, strength = 5) {

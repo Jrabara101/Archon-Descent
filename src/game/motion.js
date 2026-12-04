@@ -89,7 +89,17 @@ export const motionMethods = {
     heroAlpha() { return this.player && this.playerInSmoke && this.playerInSmoke() ? 0.5 : 1; },
 
     // A brief squash on the hero sprite (crouch before a spin, a slam) — eased back by the renderer
-    heroSquash(ms = 100) { if (this.player && !this.calmMotion()) this.player.squashUntil = performance.now() + ms; },
+    heroSquash(ms = 100) { if (this.player && !this.calmMotion()) this.player.squashUntil = this.fxNow() + ms; },
+
+    // Wall-clock time for short visual timers stored on saved entities (squash, ❗). performance.now()
+    // restarts on every page load, so a saved value from an old session would last for ages after Continue.
+    fxNow() { return Date.now(); },
+
+    // Reduce Motion: a skill that moved the hero (blink, dash, leap, teleport) places the sprite at once — no slide
+    snapIfCalm() {
+        const p = this.player;
+        if (p && this.calmMotion()) { p.visualX = p.x; p.visualY = p.y; }
+    },
 
     // Run skill `id`'s visual recipe; returns the timeline's length in ms (0 if it has none)
     skillFx(id, ctx, info) {
