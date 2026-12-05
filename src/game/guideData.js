@@ -174,10 +174,10 @@ export const GUIDE_INVENTORY = [
         icon: '🐺',
         points: [
             'The Spirit Wolf is free and joins your first run. Unlock the Ember Drake and set party slots in the Hub Menagerie.',
-            'Feed companions food from the Merchant; favourites count double. Well-fed pets stay loyal, neglected ones drift away from you.',
-            'A companion at 0 HP is knocked down, not lost. Revive it at a Merchant Camp or the Anvil.',
+            'Food feeds your whole party (favourites count double). Loyalty shows as Devoted, Content or Sulking; a sulking companion fights half-heartedly but never leaves you.',
+            'A companion at 0 HP is knocked down, not lost. It stays down until you revive it for gold at a Merchant Camp or the Anvil.',
             'Companions fill the Bond Gauge as they fight. When it is full they unleash an ultimate (Alpha Howl, Wyrmfire), automatically by default. Turn on "Let me call companion ultimates" in Settings to fire them yourself with C or 7.',
-            'The Beastmaster shelf sells companion gear. The Armory shelf sells Warrior class gear, which you can also manage in the Hub Arsenal.',
+            'The Beastmaster shelf sells companion gear. The Armory shelf sells Warrior class gear, which is unlocked in the Hub Arsenal.',
         ],
     },
     {

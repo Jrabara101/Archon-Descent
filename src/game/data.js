@@ -11,7 +11,7 @@ export const CHANGELOG_ENTRIES = [
     'Every descent earns souls: 5 for each floor you reach, plus more for your level and gold (Archon Trials earn none).',
     'Rebalanced stats and damage: defence now blocks a share of every hit instead of a flat amount, on both sides of the fight.',
     'Every skill, passive and tier has its own effects. Reduce motion now also turns off screen shake and impact hit-stop.',
-    'Companions: a free Spirit Wolf joins your first run, and an Ember Drake can be unlocked in the Hub. Feed them, keep them loyal, revive them when they fall, and call their ultimates. New Beastmaster and Armory shelves at the Merchant.'
+    'Companions: a free Spirit Wolf joins your first run, and an Ember Drake can be unlocked in the Hub. Feed them, keep them loyal, revive them when they fall, and their ultimates fire automatically by default, with an optional manual mode in Settings (C / 7). New Beastmaster and Armory shelves at the Merchant.'
 ];
 
 export const RARITY_COLORS = { common: '#94a3b8', rare: '#3b82f6', epic: '#a855f7', legendary: '#eab308' };
