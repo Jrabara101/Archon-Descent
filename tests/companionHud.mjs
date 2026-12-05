@@ -110,6 +110,44 @@ check('ult button >= 44px on mobile', mob.ult && (mob.ult.b - mob.ult.t) >= 44, 
 check('ult button clear of pad/belt/minimap', !hit(mob.ult, mob.pad) && !hit(mob.ult, mob.belt) && !hit(mob.ult, mob.minimap), JSON.stringify(mob));
 await page.screenshot({ path: SHOTS + '/companion-hud-360.png' });
 
+// ---- Fix round: party of 2 at 360x740, label (C) only on the row C fires ----
+await run(() => {
+    const g = window.game;
+    g.meta.companions = { ...g.meta.companions, drake: { unlocked: true, tier: 1, bondXp: 0 } };
+    g.meta.party = ['wolf', 'drake']; g.meta.partySlots = 2; g.settings.manualCompanionUlt = true; g.settings.touchControls = 'on';
+    g.startGame('warrior'); g.ui.closeAllModals(); g.transition = null;
+    g.companions().forEach(c => { c.level = 6; c.gauge = 100; });
+    g.updateStatsUI();
+});
+await settle();
+let labels = await page.locator('.party__ult').allInnerTexts();
+check('two ready rows: exactly one says (C)', labels.length === 2 && labels.filter(t => /\(C\)/.test(t)).length === 1, JSON.stringify(labels));
+check('the (C) row is the one C fires', await run(() => {
+    const g = window.game; const first = g.companions().find(c => c.gauge >= 100);
+    const rows = [...document.querySelectorAll('.party__row')];
+    const row = rows.find(r => /\(C\)/.test(r.innerText));
+    return !!row && row.innerText.includes(first.name);
+}));
+await run(() => { const g = window.game; g.companions()[0].gauge = 0; g.updateStatsUI(); });
+await settle();
+labels = await page.locator('.party__ult').allInnerTexts();
+check('only second ready: it carries (C)', labels.length === 1 && /\(C\)/.test(labels[0]), JSON.stringify(labels));
+await run(() => { const g = window.game; g.companions()[0].gauge = 100; g.updateStatsUI(); });
+await settle();
+const geo = await run(() => {
+    const g = window.game; const v = document.querySelector('.vitals').getBoundingClientRect();
+    const cv = document.querySelector('.stage__canvas').getBoundingClientRect();
+    const ts = g.tileSize, cam = g.getCamera ? null : null;
+    return { bottom: v.bottom, right: v.right, vh: window.innerHeight, canvas: [cv.width, cv.height], px: g.player.visualX, py: g.player.visualY };
+});
+check('vitals bottom above 45% of viewport (party of 2)', geo.bottom < geo.vh * 0.45, JSON.stringify(geo));
+const ultBoxes = await page.locator('.party__ult').evaluateAll(els => els.map(e => e.getBoundingClientRect().height));
+check('compact pills still >= 44px', ultBoxes.length === 2 && ultBoxes.every(h => h >= 44), JSON.stringify(ultBoxes));
+await page.screenshot({ path: SHOTS + '/companion-hud-360-party2.png' });
+await run(() => { const g = window.game; g.meta.party = ['wolf']; g.meta.partySlots = 1; g.startGame('warrior'); g.ui.closeAllModals(); g.transition = null; g.companions().forEach(c => { c.level = 6; c.gauge = 100; }); g.updateStatsUI(); });
+await settle();
+await page.screenshot({ path: SHOTS + '/companion-hud-360-party1.png' });
+
 check('no page errors', errors.length === 0, errors.join('; '));
 await browser.close();
 console.log(failed ? `${failed} FAILED` : 'ALL PASSED');

@@ -116,7 +116,7 @@ function Belt({ hud }) {
 
 const LOYALTY_WORD = { devoted: 'Devoted', content: 'Content', sulking: 'Sulking' };
 
-function PartyRow({ c }) {
+function PartyRow({ c, cKey }) {
     const engine = getEngine();
     const live = engine && engine.companions().find(x => x.cid === c.cid);
     const manual = !!(engine && engine.settings.manualCompanionUlt);
@@ -127,7 +127,10 @@ function PartyRow({ c }) {
             <div className="party__head">
                 <span className="party__name"><span aria-hidden="true">{c.icon}</span> {c.name}</span>
                 <span className="party__lvl num">Lv {c.level}</span>
-                <span className={`party__loyalty party__loyalty--${c.loyalty}`}>{LOYALTY_WORD[c.loyalty]}</span>
+                <span className={`party__loyalty party__loyalty--${c.loyalty}`} aria-label={`Loyalty: ${LOYALTY_WORD[c.loyalty]}`}>
+                    <span className="party__loyalty-full">{LOYALTY_WORD[c.loyalty]}</span>
+                    <span className="party__loyalty-short" aria-hidden="true">{LOYALTY_WORD[c.loyalty][0]}</span>
+                </span>
             </div>
             {c.down
                 ? <div className="party__down">💤 Knocked down</div>
@@ -142,7 +145,7 @@ function PartyRow({ c }) {
                     )}
                     {full && manual && live && (
                         <button className="party__ult" onClick={() => engine.canAct() && engine.fireCompanionUltimate(live)}>
-                            Ultimate ready (C)
+                            {cKey ? 'Ultimate ready (C)' : 'Ultimate ready'}
                         </button>
                     )}
                 </>}
@@ -152,6 +155,8 @@ function PartyRow({ c }) {
 
 function Vitals({ hud }) {
     const party = hud.allies.filter(a => a.type === 'companion');
+    // The C key fires the first ready companion (fireCompanionUltimate with no argument), so only that row says (C)
+    const cTarget = party.find(a => a.ultReady);
     return (
         <section className="vitals" aria-label="Character status" style={{ '--cls': hud.color }}>
             <div className="vitals__head">
@@ -169,7 +174,7 @@ function Vitals({ hud }) {
                     {hud.keys > 0 && <span className="chip chip--gold">🗝️ ×{hud.keys}</span>}
                 </div>
             )}
-            {party.length > 0 && <ul className="party" aria-label="Party">{party.map(c => <PartyRow key={c.cid} c={c} />)}</ul>}
+            {party.length > 0 && <ul className="party" aria-label="Party">{party.map(c => <PartyRow key={c.cid} c={c} cKey={c === cTarget} />)}</ul>}
         </section>
     );
 }
