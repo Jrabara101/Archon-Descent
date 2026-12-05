@@ -1,8 +1,12 @@
 // Companions (Phase 1): party members that join a run, follow across floors and survive saves.
-import { COMPANION_DB, companionStats, loyaltyState, AFFECTION_START, AFFECTION_DECAY, COMPANION_LEVEL_CAP } from './companionData.js';
+import { COMPANION_DB, companionStats, loyaltyState, companionActions, companionXpToNext, AFFECTION_START, AFFECTION_DECAY, COMPANION_LEVEL_CAP, SKILL_UNLOCK_LEVEL } from './companionData.js';
 import { COMPANION_GEAR, gearTier } from './companionGearData.js';
+import { AStar } from './astar.js';
+import { computeHit } from './progression.js';
 
 const ADJ = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+const sum = (list, key) => list.reduce((s, e) => s + (e[key] || 0), 0);
 
 export const companionMethods = {
     companionsAllowed() { return !this.trialMode; },
@@ -91,5 +95,285 @@ export const companionMethods = {
         const c = this.makeCompanion('wolf', lvl);
         c.x = pet.x; c.y = pet.y; c.visualX = pet.x; c.visualY = pet.y;
         this.allies.push(c);
+    },
+
+    // ---------------------------------------------------------------- combat (Task 5)
+
+    companionTier(c) { return Math.max(1, this.companionState(c.cid).tier || 1); },
+
+    passiveAmount(c) {
+        const p = COMPANION_DB[c.cid].passive;
+        return this.companionTier(c) >= 4 ? p.t4Value : p.value;
+    },
+
+    // Active gear effects of one companion, each tagged with its slot ('weapon' | 'armor').
+    companionEffects(c, slot = null, kind = null) {
+        const out = [];
+        for (const s of ['weapon', 'armor']) {
+            if (slot && s !== slot) continue;
+            const g = c.gear && c.gear[s];
+            const item = g && COMPANION_GEAR[g.id];
+            const t = item && gearTier(item, g.tier);
+            if (t) for (const e of t.effects) if (!kind || e.kind === kind) out.push({ ...e, slot: s });
+        }
+        return out;
+    },
+
+    // Living enemies next to a tile (8 directions, no wall pinching the step).
+    foesAdjacentTo(o) {
+        return this.enemies.filter(e => !e.dying && e.hp > 0 && cheb(e, o) === 1 && this.hasClearLine(o.x, o.y, e.x, e.y));
+    },
+
+    companionTurn(c) {
+        if (c.down) { this.companionFollow(c); return; }
+        if (c.skillCd > 0) c.skillCd--;
+        const stunned = this.processStatuses(c);
+        if (c.hp <= 0) { this.knockDownCompanion(c, 'its wounds'); return; }
+        const regen = this.companionEffects(c, null, 'regen')
+            .filter(e => !e.nearPlayer || cheb(c, this.player) === 1)
+            .reduce((s, e) => s + e.hp, 0);
+        if (regen > 0 && c.hp < c.maxHp) {
+            const heal = Math.min(regen, c.maxHp - c.hp);
+            c.hp += heal;
+            this.spawnDamageNumber(c.x, c.y, `+${heal}`, '#34d399');
+        }
+        if (stunned) return;
+        const n = companionActions(c.spd, Math.max(1, this.player.turnNo || 0));
+        for (let i = 0; i < n && !c.down && this.player.hp > 0; i++) this.companionAct(c);
+    },
+
+    companionAct(c) {
+        const loyalty = loyaltyState(c.affection);
+        if (loyalty === 'sulking' && Math.random() < 0.25) return;
+        const adj = this.foesAdjacentTo(c);
+        // Badly hurt: back off toward the player (fights on if there is nowhere to go)
+        if (c.hp < c.maxHp * 0.3 && adj.length > 0 && this.companionRetreat(c, adj.length)) return;
+        if (c.level >= SKILL_UNLOCK_LEVEL && c.skillCd === 0 && loyalty !== 'sulking' && this.useCompanionSkill(c)) return;
+        if (adj.length > 0) {
+            this.companionAttack(c, adj.includes(this.lastPlayerTarget) ? this.lastPlayerTarget : adj[0]);
+            return;
+        }
+        const hunt = this.enemies
+            .filter(e => !e.dying && e.hp > 0 && e.aware && cheb(c, e) <= 6 && this.fog[e.y] && this.fog[e.y][e.x] === 2)
+            .sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
+        if (hunt && this.companionStep(c, hunt)) return;
+        this.companionFollow(c);
+    },
+
+    // One A* step toward goal; never onto the goal's own tile or the player's. Returns whether it moved.
+    companionStep(c, goal) {
+        const blockers = this.enemies.filter(e => !e.dying).concat(this.allies.filter(a => a !== c));
+        const path = AStar.findPath(
+            this.map, this.mapWidth, this.mapHeight, c, goal, blockers,
+            (x, y) => this.map[y][x] === 6, undefined,
+            { allowDiagonal: true, isCornerSolid: (x, y) => this.isDiagonalCornerSolid(x, y) }
+        );
+        const next = path[0];
+        if (!next || (next.x === goal.x && next.y === goal.y) || (next.x === this.player.x && next.y === this.player.y)) return false;
+        c.x = next.x; c.y = next.y;
+        return true;
+    },
+
+    companionFollow(c) {
+        if (Math.hypot(this.player.x - c.x, this.player.y - c.y) > 1.5) this.companionStep(c, this.player);
+    },
+
+    // Step to a free neighbouring tile with fewer adjacent foes, nearest the player.
+    companionRetreat(c, adjCount) {
+        let best = null, bestScore = Infinity;
+        for (const [dx, dy] of ADJ) {
+            const nx = c.x + dx, ny = c.y + dy;
+            if (!this.isFreeSpawnTile(nx, ny)) continue;
+            if (dx !== 0 && dy !== 0 && this.isDiagonalCornerSolid(nx, c.y) && this.isDiagonalCornerSolid(c.x, ny)) continue;
+            const foes = this.foesAdjacentTo({ x: nx, y: ny }).length;
+            if (foes >= adjCount) continue;
+            const score = foes * 100 + Math.hypot(this.player.x - nx, this.player.y - ny);
+            if (score < bestScore) { bestScore = score; best = { x: nx, y: ny }; }
+        }
+        if (!best) return false;
+        this.spawnFootstepDust(c.x, c.y);
+        c.x = best.x; c.y = best.y;
+        return true;
+    },
+
+    companionAttack(c, enemy, mult = 1) {
+        let raw = c.atk * mult;
+        if (COMPANION_DB[c.cid].passive.id === 'pack_instinct' && enemy === this.lastPlayerTarget) raw *= 1 + this.passiveAmount(c) / 100;
+        const weapon = this.companionEffects(c, 'weapon');
+        for (const e of weapon) if (e.kind === 'bonusVsStatus' && this.hasStatus(enemy, e.status)) raw *= 1 + e.pct / 100;
+        const crit = Math.random() < (c.crit || 0) / 100;
+        if (crit) raw *= 1.5;
+        const dmg = this.applyDamageToEnemy(enemy, raw);
+        enemy.hp -= dmg;
+        enemy.aware = true;
+        c.lastTarget = enemy;
+        this.triggerHitFlash(enemy); this.resetGhostDelay(enemy);
+        this.triggerKnockback(enemy, c.x, c.y, 3);
+        this.spawnAttackSwipe(c.x, c.y, enemy.x, enemy.y);
+        if (crit && dmg > 0) this.spawnDamageNumber(enemy.x, enemy.y, 'CRIT!', c.color);
+        this.spawnDamageNumber(enemy.x, enemy.y, `-${dmg}`, c.color);
+        if (dmg > 0) {
+            for (const e of weapon) {
+                if (e.kind === 'execute' && enemy.hp > 0 && !enemy.isBoss && enemy.hp <= enemy.maxHp * e.belowPct / 100) {
+                    enemy.hp = 0;
+                    this.spawnDamageNumber(enemy.x, enemy.y, 'EXECUTE!', c.color);
+                }
+            }
+            for (const e of weapon) {
+                if (e.kind === 'onHitStatus' && enemy.hp > 0 && Math.random() < e.chance) this.applyStatus(enemy, e.status, e.turns, { source: c.name });
+                if (e.kind === 'goldOnHit') this.player.gold += e.amount;
+            }
+        }
+        if (this.addGauge) this.addGauge(c, 10);
+        return dmg;
+    },
+
+    damageCompanion(c, raw, sourceName, attacker = null) {
+        if (c.down) return 0;
+        const effs = this.companionEffects(c);
+        const dodge = sum(effs.filter(e => e.kind === 'dodge'), 'chance');
+        if (dodge > 0 && Math.random() < dodge) {
+            this.spawnDamageNumber(c.x, c.y, 'DODGE', c.color);
+            return 0;
+        }
+        const dmg = computeHit(raw, c.def);
+        c.hp -= dmg;
+        this.triggerHitFlash(c); this.resetGhostDelay(c);
+        if (attacker) this.triggerKnockback(c, attacker.x, attacker.y, 3);
+        this.spawnDamageNumber(c.x, c.y, `-${dmg}`, '#fca5a5');
+        if (attacker && !attacker.dying && attacker.hp > 0) {
+            const thorns = sum(effs.filter(e => e.kind === 'thorns'), 'pct');
+            if (thorns > 0) {
+                const ret = this.applyDamageToEnemy(attacker, Math.max(1, Math.floor(dmg * thorns / 100)));
+                attacker.hp -= ret;
+                this.triggerHitFlash(attacker);
+                this.spawnDamageNumber(attacker.x, attacker.y, `-${ret}`, '#facc15');
+            }
+            for (const e of effs) {
+                if (e.slot === 'armor' && e.kind === 'onHitStatus' && attacker.hp > 0 && Math.random() < e.chance) this.applyStatus(attacker, e.status, e.turns, { source: c.name });
+            }
+        }
+        for (const e of effs) if (e.slot === 'armor' && e.kind === 'goldOnHit') this.player.gold += e.amount;
+        if (c.hp <= 0) this.knockDownCompanion(c, sourceName);
+        return dmg;
+    },
+
+    knockDownCompanion(c, sourceName) {
+        Object.assign(c, { down: true, hp: 0, gauge: 0, statuses: [] });
+        this.logMessage(`${c.name} is knocked down${sourceName ? ` by ${sourceName}` : ''}!`, 'log-combat-enemy');
+        if (this.companionBark) this.companionBark(c, 'down');
+    },
+
+    // An enemy's melee blow lands on a companion instead of the player.
+    enemyHitsCompanion(enemy, c) {
+        const dmg = this.damageCompanion(c, this.enemyAttackPower(enemy), enemy.name, enemy);
+        this.spawnAttackSwipe(enemy.x, enemy.y, c.x, c.y);
+        this.logMessage(dmg > 0 ? `${enemy.name} hits ${c.name} for ${dmg}!` : `${c.name} slips past ${enemy.name}'s blow.`, 'log-combat-enemy');
+    },
+
+    // A standing companion this enemy can strike (adjacent, nothing pinching the step).
+    companionInReach(enemy) {
+        return this.companions().find(c => !c.down && cheb(c, enemy) === 1 && this.hasClearLine(enemy.x, enemy.y, c.x, c.y)) || null;
+    },
+
+    // A devoted, standing companion next to the player (may take the player's blow).
+    companionBodyguard() {
+        return this.companions().find(c => !c.down && cheb(c, this.player) === 1 && loyaltyState(c.affection) === 'devoted') || null;
+    },
+
+    // guardPlayer gear: multiplier on damage the player takes.
+    companionGuardMult() {
+        let m = 1;
+        for (const c of this.companions()) {
+            if (c.down || cheb(c, this.player) !== 1) continue;
+            const pct = sum(this.companionEffects(c, null, 'guardPlayer'), 'pct');
+            if (pct > 0) m *= Math.max(0, 1 - pct / 100);
+        }
+        return m;
+    },
+
+    // Hoard passive: multiplier on gold dropped while a standing drake is in the party.
+    companionGoldMult() {
+        const d = this.companions().find(c => !c.down && COMPANION_DB[c.cid].passive.id === 'hoard');
+        return d ? 1 + this.passiveAmount(d) / 100 : 1;
+    },
+
+    grantCompanionXp(amount) {
+        if (!(amount > 0)) return;
+        for (const c of this.companions()) {
+            if (c.down) continue;
+            if (c.level >= COMPANION_LEVEL_CAP) { c.xp = 0; continue; }
+            c.xp = (c.xp || 0) + amount;
+            const from = c.level;
+            while (c.level < COMPANION_LEVEL_CAP && c.xp >= companionXpToNext(c.level)) { c.xp -= companionXpToNext(c.level); c.level++; }
+            if (c.level >= COMPANION_LEVEL_CAP) c.xp = 0;
+            if (c.level === from) continue;
+            this.refreshCompanionStats(c);
+            c.hp = Math.min(c.maxHp, c.hp + Math.ceil(c.maxHp * 0.2));
+            this.logMessage(`${c.name} reached level ${c.level}!`, 'log-level');
+        }
+    },
+
+    // ---------------------------------------------------------------- skills
+
+    useCompanionSkill(c) {
+        const sk = COMPANION_DB[c.cid].skill;
+        const used = sk.id === 'pounce' ? this.companionPounce(c) : sk.id === 'cinder_breath' ? this.companionCinderBreath(c) : false;
+        if (used) c.skillCd = sk.cooldown;
+        return used;
+    },
+
+    companionSkillMods(c) {
+        const mods = this.companionEffects(c, null, 'skillMod');
+        return { mult: 1 + sum(mods, 'dmgPct') / 100, statuses: mods.filter(m => m.addStatus).map(m => m.addStatus) };
+    },
+
+    // Enemies within range (Chebyshev) with a clear line from the companion, nearest first.
+    companionSkillTargets(c, range) {
+        return this.enemies
+            .filter(e => !e.dying && e.hp > 0 && cheb(c, e) <= range && this.hasClearLine(c.x, c.y, e.x, e.y))
+            .sort((a, b) => cheb(c, a) - cheb(c, b) || Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y));
+    },
+
+    companionPounce(c) {
+        const e = this.companionSkillTargets(c, 3)[0];
+        if (!e) return false;
+        if (cheb(c, e) > 1) {
+            const spot = ADJ.map(([dx, dy]) => ({ x: e.x + dx, y: e.y + dy }))
+                .filter(p => this.isFreeSpawnTile(p.x, p.y) && this.hasClearLine(p.x, p.y, e.x, e.y))
+                .sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
+            if (!spot) return false;
+            this.spawnFootstepDust(c.x, c.y);
+            c.x = spot.x; c.y = spot.y;
+        }
+        const mods = this.companionSkillMods(c);
+        this.logMessage(`${c.name} pounces on ${e.name}!`, 'log-combat-player');
+        this.companionAttack(c, e, 1.5 * mods.mult);
+        if (e.hp > 0) {
+            this.applyStatus(e, 'stun', 1);
+            for (const s of mods.statuses) this.applyStatus(e, s.type, s.turns, { source: c.name });
+        }
+        return true;
+    },
+
+    companionCinderBreath(c) {
+        const targets = this.companionSkillTargets(c, 3);
+        const t = targets[0];
+        if (!t) return false;
+        const tx = t.x - c.x, ty = t.y - c.y, tl = Math.hypot(tx, ty);
+        const hits = targets.filter(e => {
+            const dx = e.x - c.x, dy = e.y - c.y;
+            return (dx * tx + dy * ty) / (Math.hypot(dx, dy) * tl) >= 0.7;
+        });
+        const mods = this.companionSkillMods(c);
+        this.logMessage(`${c.name} breathes a cone of embers!`, 'log-combat-player');
+        if (this.fxBeam) this.fxBeam(c.x, c.y, t.x, t.y, c.color, 360);
+        for (const e of hits) {
+            this.companionAttack(c, e, mods.mult);
+            if (e.hp <= 0) continue;
+            this.applyStatus(e, 'burn', 3, { source: c.name });
+            for (const s of mods.statuses) this.applyStatus(e, s.type, s.turns, { source: c.name });
+        }
+        return true;
     }
 };

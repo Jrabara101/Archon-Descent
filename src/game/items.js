@@ -281,7 +281,7 @@ export const itemMethods = {
     // [old] 
     dropGoldAt(x, y, amount) {
         const relicBonus = (this.relics && this.relics.includes('scavenger')) ? 0.3 : 0;
-        const finalAmount = Math.floor(amount * (1 + this.hubRank('fortune') * 0.05 + relicBonus));
+        const finalAmount = Math.floor(amount * (1 + this.hubRank('fortune') * 0.05 + relicBonus) * this.companionGoldMult());
         this.itemsOnGround.push({ isGold: true, amount: finalAmount, x, y, icon: '🪙', name: 'Gold Coins', popZ: 0, popVz: 3.5 + Math.random() });
     },
 

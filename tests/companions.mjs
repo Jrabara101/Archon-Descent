@@ -81,6 +81,161 @@ r = await run(() => {
 });
 check('merchant has no pet stock', !r.stock.includes('pet'), JSON.stringify(r));
 
+// ---------- Task 5: companion combat ----------
+// A clean open arena at the map centre, a chosen party, the player at the centre.
+await run(() => {
+    const g = window.game;
+    window.__arena = (party) => {
+        g.meta.companions = { ...g.meta.companions, drake: { unlocked: true, tier: 1, bondXp: 0 } };
+        g.meta.partySlots = 2; g.meta.party = party;
+        window.__start('warrior');
+        g.level = 1; g.enemies = []; g.telegraphs = []; g.talents = []; g.relics = []; g.itemsOnGround = [];
+        const cx = Math.floor(g.mapWidth / 2), cy = Math.floor(g.mapHeight / 2);
+        const near = (o) => Math.abs(o.x - cx) <= 7 && Math.abs(o.y - cy) <= 7;
+        for (let y = cy - 7; y <= cy + 7; y++) for (let x = cx - 7; x <= cx + 7; x++) g.map[y][x] = 1;
+        g.chests = g.chests.filter(o => !near(o)); g.shrines = g.shrines.filter(o => !near(o));
+        g.destructibles = g.destructibles.filter(o => !near(o));
+        for (const k of Object.keys(g.trapStates)) { const [x, y] = k.split(',').map(Number); if (near({ x, y })) delete g.trapStates[k]; }
+        Object.assign(g.player, { x: cx, y: cy, visualX: cx, visualY: cy, hp: 100000, maxHp: 100000, statuses: [] });
+        g.placeCompanionsNearPlayer(g.companions());
+        g.updateFOV();
+        return { cx, cy };
+    };
+    window.__put = (o, x, y) => { o.x = x; o.y = y; o.visualX = x; o.visualY = y; };
+    window.__foe = (x, y, extra = {}) => {
+        const e = { x, y, visualX: x, visualY: y, name: 'Dummy', hp: 1000, maxHp: 1000, atk: 1, def: 0, xpReward: 0,
+            icon: 'x', color: '#fff', codexKey: 'goblin_scout', ai: 'melee', statuses: [], aware: true, elite: false, affixes: [],
+            hitFlash: 0, knockX: 0, knockY: 0, ghostHp: 1000, ghostDelay: 0, dying: false, deathTimer: 0, wardCharge: 0, wardCooldown: 0, combatTurns: 0, ...extra };
+        g.enemies.push(e); return e;
+    };
+});
+
+r = await run(() => {
+    const g = window.game; const { cx, cy } = window.__arena(['wolf']);
+    const w = g.companions()[0]; window.__put(w, cx + 1, cy);
+    const e = window.__foe(cx + 2, cy + 1, { statuses: [{ type: 'stun', turns: 99 }] }); // diagonal to the wolf
+    g.waitTurn();
+    return { lost: 1000 - e.hp };
+});
+check('T5 wolf attacks an adjacent (diagonal) enemy in one turn', r.lost > 0, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const { cx, cy } = window.__arena(['wolf']);
+    const w = g.companions()[0]; window.__put(w, cx + 1, cy);
+    const e = window.__foe(cx + 2, cy + 1, { atk: 20 });
+    const php = g.player.hp, whp = w.hp;
+    g.waitTurn();
+    return { php, after: g.player.hp, whp, wafter: w.hp, ex: e.x, ey: e.y };
+});
+check('T5 enemy adjacent only to the wolf hits the wolf, not the player', r.wafter < r.whp && r.after === r.php, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const { cx, cy } = window.__arena(['wolf']);
+    const w = g.companions()[0]; window.__put(w, cx + 1, cy);
+    w.hp = 1; w.gauge = 40; w.statuses = [{ type: 'burn', turns: 3 }];
+    g.damageCompanion(w, 50, 'Dummy');
+    const knocked = { down: w.down, hp: w.hp, gauge: w.gauge, st: w.statuses.length };
+    const e = window.__foe(cx + 2, cy + 1, { statuses: [{ type: 'stun', turns: 99 }] });
+    for (let i = 0; i < 3; i++) g.waitTurn();
+    return { ...knocked, lost: 1000 - e.hp, stillDown: w.down };
+});
+check('T5 wolf at 1 HP hit is knocked down (hp 0, gauge 0, statuses cleared)', r.down === true && r.hp === 0 && r.gauge === 0 && r.st === 0, JSON.stringify(r));
+check('T5 a downed wolf never attacks', r.lost === 0 && r.stillDown, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const { cx, cy } = window.__arena(['wolf', 'drake']);
+    g.companions().forEach(c => g.damageCompanion(c, 100000, 'Dummy'));
+    window.__foe(cx + 1, cy + 1, { atk: 30 });
+    const php = g.player.hp;
+    for (let i = 0; i < 5; i++) g.waitTurn();
+    return { down: g.companions().map(c => c.down), lost: php - g.player.hp };
+});
+check('T5 both companions down: enemy still hurts the player over 5 turns', r.down.every(Boolean) && r.lost > 0, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; window.__arena(['wolf']);
+    const w = g.companions()[0]; const hp0 = w.maxHp;
+    g.grantCompanionXp(30);
+    return { level: w.level, hp0, maxHp: w.maxHp };
+});
+check('T5 grantCompanionXp(30) levels a level-1 wolf to 2 and raises maxHp', r.level === 2 && r.maxHp > r.hp0, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const { cx, cy } = window.__arena(['wolf']);
+    const w = g.companions()[0]; window.__put(w, cx + 1, cy);
+    w.level = 3; g.refreshCompanionStats(w); w.skillCd = 0;
+    const e = window.__foe(cx + 4, cy);
+    g.player.turnNo = 1;
+    g.companionTurn(w);
+    return { stun: g.hasStatus(e, 'stun'), cd: w.skillCd, lost: 1000 - e.hp, adj: Math.max(Math.abs(w.x - e.x), Math.abs(w.y - e.y)) };
+});
+check('T5 level-3 wolf Pounces an enemy 3 tiles away (stun, cd 6)', r.stun && r.cd === 6 && r.lost > 0 && r.adj === 1, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const { cx, cy } = window.__arena(['drake']);
+    const d = g.companions()[0]; window.__put(d, cx + 1, cy);
+    d.level = 3; g.refreshCompanionStats(d); d.skillCd = 0;
+    const a = window.__foe(cx + 3, cy), b = window.__foe(cx + 3, cy + 1), off = window.__foe(cx + 1, cy - 3);
+    g.player.turnNo = 1;
+    g.companionTurn(d);
+    return { a: g.hasStatus(a, 'burn'), b: g.hasStatus(b, 'burn'), off: g.hasStatus(off, 'burn'), cd: d.skillCd };
+});
+check('T5 Cinder Breath burns the cone only (cd 5)', r.a && r.b && !r.off && r.cd === 5, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; window.__arena(['drake']);
+    const hr = g.hubRank; g.hubRank = () => 0;
+    try {
+        g.dropGoldAt(1, 1, 100);
+        const up = g.itemsOnGround[g.itemsOnGround.length - 1].amount;
+        g.companions()[0].down = true;
+        g.dropGoldAt(1, 1, 100);
+        const downed = g.itemsOnGround[g.itemsOnGround.length - 1].amount;
+        return { up, downed };
+    } finally { g.hubRank = hr; }
+});
+check('T5 Hoard: drake in party turns 100 gold into 110 (100 while down)', r.up === 110 && r.downed === 100, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const { cx, cy } = window.__arena(['wolf']);
+    const w = g.companions()[0]; window.__put(w, cx + 1, cy);
+    w.gear.weapon = { id: 'frostfang_bite', tier: 1 }; g.refreshCompanionStats(w);
+    const e = window.__foe(cx + 2, cy);
+    const rnd = Math.random; Math.random = () => 0;
+    try { g.companionAttack(w, e); } finally { Math.random = rnd; }
+    return { chill: g.hasStatus(e, 'chill'), lost: 1000 - e.hp };
+});
+check('T5 Frostfang Bite I with rng 0 chills on hit', r.chill && r.lost > 0, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const { cx, cy } = window.__arena(['wolf']);
+    const w = g.companions()[0]; window.__put(w, cx + 1, cy);
+    const e = window.__foe(cx + 3, cy);
+    g.lastPlayerTarget = null;
+    const rnd = Math.random; Math.random = () => 0.5;
+    try {
+        const plain = g.companionAttack(w, e);
+        g.lastPlayerTarget = e;
+        const pack = g.companionAttack(w, e);
+        return { plain, pack };
+    } finally { Math.random = rnd; }
+});
+check('T5 Pack Instinct: +15% vs the player\'s last target', r.pack === Math.max(1, Math.round(r.plain * 1.15)) || Math.abs(r.pack - r.plain * 1.15) <= 1, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; window.__arena(['wolf']);
+    const w = g.companions()[0];
+    w.gear.armor = { id: 'pack_leader_harness', tier: 2 }; g.refreshCompanionStats(w);
+    const rnd = Math.random; Math.random = () => 0.5;
+    try {
+        g.player.hp = g.player.maxHp; g.damagePlayer(100); const guarded = g.player.maxHp - g.player.hp;
+        w.down = true;
+        g.player.hp = g.player.maxHp; g.damagePlayer(100); const open = g.player.maxHp - g.player.hp;
+        return { guarded, open };
+    } finally { Math.random = rnd; }
+});
+check('T5 guardPlayer (Harness II) cuts player damage 10% while adjacent', r.guarded < r.open, JSON.stringify(r));
+
 check('no page errors', errors.length === 0, errors.join(' | '));
 await browser.close();
 process.exit(failed ? 1 : 0);

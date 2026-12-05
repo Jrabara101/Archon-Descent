@@ -25,7 +25,7 @@ export const combatMethods = {
     damagePlayer(rawDmg) {
         // Divine Shield / Lay on Hands Tier V: no damage of any kind
         if (this.player.immuneTurns > 0) { this.spawnDamageNumber(this.player.x, this.player.y, 'IMMUNE', '#fde68a'); this.fxShieldRipple(this.player.x, this.player.y); return 0; }
-        let dmg = rawDmg * this.getIncomingDamageMultiplier();
+        let dmg = rawDmg * this.getIncomingDamageMultiplier() * this.companionGuardMult();
         if (this.relics.includes('glass_cannon')) dmg *= 1.15;
         if (this.activeMutators && this.activeMutators.includes('glass')) dmg *= 1.3;
         if (this.relics.includes('stoneheart')) dmg *= 0.9;
@@ -147,6 +147,7 @@ export const combatMethods = {
     combatRound(enemyIdx, isBonus = false, opts = {}) {
         const enemy = this.enemies[enemyIdx];
         const shot = opts.shot;
+        this.lastPlayerTarget = enemy; // Pack Instinct and companion focus
         // Unaware target (or Shadowstep Tier V's next hit): guaranteed critical strike
         const isSneak = !isBonus && (enemy.aware === false || !!this.player.sneakReady);
         // Shadowstep V's charge is only spent when it was what made the hit a sneak attack
@@ -287,7 +288,9 @@ export const combatMethods = {
             if (enemy.hp <= 0 && !enemy.dying) {
                 enemy.dying = true;
                 enemy.deathTimer = 1.0;
-                this.logMessage(`Vanquished ${enemy.name}! (+${this.grantXp(enemy.xpReward)} XP)`, 'log-level');
+                const xp = this.grantXp(enemy.xpReward);
+                this.logMessage(`Vanquished ${enemy.name}! (+${xp} XP)`, 'log-level');
+                this.grantCompanionXp(xp);
                 this.recordKill(enemy);
                 if (this.onKillPassives(enemy)) blasted = true;
                 this.spreadPoisonOnDeath(enemy);
@@ -716,8 +719,18 @@ export const combatMethods = {
             }
         }
 
+        // A standing companion next to this enemy draws the blow (always when the player is out of reach)
+        const nearCompanion = this.companionInReach(enemy);
+        if (nearCompanion && (dist > 1.5 || Math.random() < 0.3)) { this.enemyHitsCompanion(enemy, nearCompanion); return; }
         if (dist <= 1.5 && this.hasClearLine(enemy.x, enemy.y, this.player.x, this.player.y)) {
             if (this.tryAvoidAttack(enemy, true)) return;
+            // A devoted companion at your side sometimes takes the hit for you
+            const bodyguard = this.companionBodyguard();
+            if (bodyguard && Math.random() < 0.15) {
+                this.logMessage(`${bodyguard.name} leaps in front of the blow!`, 'log-combat-player');
+                this.enemyHitsCompanion(enemy, bodyguard);
+                return;
+            }
             this.lastAttacker = enemy.name;
             const dmg = this.damagePlayer(computeHit(this.enemyAttackPower(enemy), this.getPlayerDefense()));
             if (this.talents.includes('thorns') || (this.equipped.shield && this.equipped.shield.uniqueEffect === 'thorns')) {
@@ -834,7 +847,7 @@ export const combatMethods = {
         if (this.allies.length === 0) return;
         for (let i = this.allies.length - 1; i >= 0; i--) {
             const a = this.allies[i];
-            if (a.type === 'companion' && a.down) continue;
+            if (a.type === 'companion') { this.companionTurn(a); continue; }
             if (a.turnsLeft !== undefined) {
                 a.turnsLeft--;
                 if (a.turnsLeft <= 0) {
