@@ -4,6 +4,8 @@
 // Each tier's `effects` is cumulative: the effects active at that tier.
 // ============================================================================
 
+import { COMPANION_DB } from './companionData.js';
+
 export const beastmasterPrice = (tier) => 60 + 30 * tier;
 
 const oh = (status, chance, turns) => ({ kind: 'onHitStatus', status, chance, turns });
@@ -30,7 +32,18 @@ const HARNESS = [
 
 // Generic ladder: I theme, II stronger, III second effect, IV skillMod, V ultMod.
 // theme(lv) builds the theme effect at strength 1 or 2; stats rise 25% per tier.
-function ladder(base, theme, second, skillEff, ultEff, label) {
+// Names the companion's own skill/ultimate and the effect it gains (spec: gear text must say what changes).
+function modText(name, e) {
+    const bits = [];
+    if (e.dmgPct) bits.push(`deals +${e.dmgPct}% damage`);
+    if (e.healPlayerPct) bits.push(`heals the player ${e.healPlayerPct}%`);
+    if (e.extraTurns) bits.push(`lasts ${e.extraTurns} turn longer`);
+    if (e.addStatus) bits.push(`inflicts ${e.addStatus.type} for ${e.addStatus.turns} turn${e.addStatus.turns > 1 ? 's' : ''}`);
+    return `${name} ${bits.join(' and ')}.`;
+}
+
+function ladder(companion, base, theme, second, skillEff, ultEff, label) {
+    const def = COMPANION_DB[companion];
     const out = [];
     for (let t = 1; t <= 5; t++) {
         const stats = {};
@@ -40,9 +53,9 @@ function ladder(base, theme, second, skillEff, ultEff, label) {
         if (t >= 3) effects.push(second);
         if (t === 3) text = `${label}, stronger. Adds a second effect.`;
         if (t >= 4) effects.push(skillEff);
-        if (t === 4) text = 'Empowers the companion skill.';
+        if (t === 4) text = modText(def.skill.name, skillEff);
         if (t >= 5) effects.push(ultEff);
-        if (t === 5) text = 'Empowers the companion ultimate.';
+        if (t === 5) text = modText(def.ultimate.name, ultEff);
         out.push({ stats, effects, text });
     }
     return out;
@@ -54,9 +67,9 @@ const mk = (companion, slot, name, icon, unlockCost, tiers) => {
 };
 
 const W = (companion, name, icon, cost, base, theme, second, sk, ul, label) =>
-    mk(companion, 'weapon', name, icon, cost, ladder(base, theme, second, sk, ul, label));
+    mk(companion, 'weapon', name, icon, cost, ladder(companion, base, theme, second, sk, ul, label));
 const A = (companion, name, icon, cost, base, theme, second, sk, ul, label) =>
-    mk(companion, 'armor', name, icon, cost, ladder(base, theme, second, sk, ul, label));
+    mk(companion, 'armor', name, icon, cost, ladder(companion, base, theme, second, sk, ul, label));
 
 const stunSk = skill({ addStatus: { type: 'stun', turns: 1 } });
 const burnSk = skill({ addStatus: { type: 'burn', turns: 2 } });

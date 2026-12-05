@@ -1,8 +1,10 @@
 import { useRef, useState } from 'react';
 import { useMeta } from '../bridge/engine.js';
-import { PageShell, Pips, GameIcon } from '../components/ui.jsx';
+import { PageShell, Pips, GameIcon, ROMAN } from '../components/ui.jsx';
 import SkillGlyph from '../components/SkillGlyph.jsx';
 import { HUB_UPGRADES, ALL_CLASSES, CLASS_INFO } from '../game/data.js';
+import HubMenagerie from './HubMenagerie.jsx';
+import HubArsenal from './HubArsenal.jsx';
 import { SKILL_DB, MAX_TIER, skillsForClass, ownedTier, nextTierText } from '../game/skillData.js';
 
 const TIER_COPY = [
@@ -11,7 +13,6 @@ const TIER_COPY = [
     'The Hub hums. Delvers you have never met leave offerings at the door.',
     'The Hub burns like a forge. Whatever waits at the bottom knows your name now.',
 ];
-const ROMAN = ['—', 'I', 'II', 'III', 'IV', 'V'];
 const KIND_LABEL = { passive: 'Passives', active: 'Skills', ultimate: 'Ultimate' };
 
 function StatUpgrades({ meta, engine }) {
@@ -142,6 +143,8 @@ export default function Hub() {
             <div className="hub-banners" aria-hidden="true">{Array.from({ length: Math.min(6, Math.floor(totalRank / 4)) }, (_, i) => <span key={i} className="hub-banner" style={{ '--i': i }} />)}</div>
             <StatUpgrades meta={meta} engine={engine} />
             <SkillShop meta={meta} engine={engine} />
+            <HubMenagerie meta={meta} engine={engine} />
+            <HubArsenal meta={meta} engine={engine} />
             <p className="page__note">Souls come from every run: 5 for each floor you reach, plus more for your level and gold. Each active mutator adds 15%. New skills and tiers apply from your next run.</p>
         </PageShell>
     );
