@@ -293,20 +293,96 @@ r = await run(() => {
 });
 check('T6 Wyrmfire burns and damages foes and sets wyrmTurns 3', r.ok && r.burn && r.lost > 0 && r.wyrm === 3, JSON.stringify(r));
 
+const setT5 = (g, tier) => { g.meta.companions = { ...g.meta.companions, wolf: { unlocked: true, tier, bondXp: 0 }, drake: { unlocked: true, tier, bondXp: 0 } }; };
 r = await run(() => {
     const g = window.game; const { cx, cy } = window.__arena(['wolf']);
-    const w = g.companions()[0];
-    w.level = 6; g.refreshCompanionStats(w); w.gauge = 100; window.__put(w, cx + 1, cy);
-    w.gear.weapon = { id: 'howling_fangs', tier: 5 };
-    const ids = Object.keys(window.__gearIds || {});
+    const w = g.companions()[0]; w.level = 6; w.gauge = 100; window.__put(w, cx + 1, cy);
+    w.gear.weapon = { id: 'frostfang_bite', tier: 5 }; g.refreshCompanionStats(w);
     g.settings.manualCompanionUlt = true;
+    const e1 = window.__foe(cx + 3, cy, { statuses: [] });
+    const ok = g.fireCompanionUltimate(w);
+    g.settings.manualCompanionUlt = false;
+    return { ok, chill: e1.statuses.some(s => s.type === 'chill') };
+});
+check('T6 Frostfang V ultMod chills Alpha Howl targets', r.ok && r.chill, JSON.stringify(r));
+r = await run(() => {
+    const g = window.game; const { cx, cy } = window.__arena(['wolf']);
+    const w = g.companions()[0]; w.level = 6; w.gauge = 100; window.__put(w, cx + 1, cy);
+    w.gear.armor = { id: 'pack_leader_harness', tier: 5 }; g.refreshCompanionStats(w);
+    g.settings.manualCompanionUlt = true;
+    g.player.maxHp = 1000; g.player.hp = 500;
     window.__foe(cx + 3, cy, { statuses: [] });
-    const mods = g.companionEffects(w, null, 'ultMod');
     g.fireCompanionUltimate(w);
     g.settings.manualCompanionUlt = false;
-    return { mods: mods.length, n: g.allies.filter(a => a.name === 'Spectral Wolf').length };
+    return { hp: g.player.hp };
 });
-check('T6 ultimate still fires with gear equipped', r.n >= 3, JSON.stringify(r));
+check('T6 Harness V ultMod heals the player 15% of maxHp', r.hp === 650, JSON.stringify(r));
+r = await run(() => {
+    const g = window.game; const { cx, cy } = window.__arena(['wolf']);
+    const w = g.companions()[0]; w.level = 6; w.gauge = 100; window.__put(w, cx + 1, cy);
+    w.gear.weapon = { id: 'howling_fangs', tier: 5 }; g.refreshCompanionStats(w);
+    const mods = g.companionEffects(w, null, 'ultMod').length;
+    g.settings.manualCompanionUlt = true;
+    window.__foe(cx + 3, cy, { statuses: [] });
+    g.fireCompanionUltimate(w);
+    g.settings.manualCompanionUlt = false;
+    const wolf = g.allies.find(a => a.name === 'Spectral Wolf');
+    return { mods, turns: wolf && wolf.turnsLeft };
+});
+check('T6 Howling Fangs V ultMod extends wolves by 1 turn (9)', r.mods === 1 && r.turns === 9, JSON.stringify(r));
+r = await run(() => {
+    const g = window.game; const { cx, cy } = window.__arena(['wolf']);
+    g.meta.companions = { ...g.meta.companions, wolf: { unlocked: true, tier: 5, bondXp: 0 } };
+    const w = g.companions()[0]; w.level = 6; w.gauge = 100; g.refreshCompanionStats(w); window.__put(w, cx + 1, cy);
+    g.settings.manualCompanionUlt = true;
+    const e = window.__foe(cx + 3, cy, { statuses: [] });
+    g.fireCompanionUltimate(w);
+    g.settings.manualCompanionUlt = false;
+    const wolves = g.allies.filter(a => a.name === 'Spectral Wolf');
+    const before = wolves.map(a => a.turnsLeft);
+    g.spectralKill(wolves[0]);
+    return { n: wolves.length, before, after: wolves.map(a => a.turnsLeft) };
+});
+check('T6 Tier V Howl: 5 wolves; a spectral kill adds 1 turn to all', r.n === 5 && r.after.every((t, i) => t === r.before[i] + 1), JSON.stringify(r));
+r = await run(() => {
+    const g = window.game; const { cx, cy } = window.__arena(['wolf']);
+    const w = g.companions()[0]; w.level = 6; w.gauge = 100; window.__put(w, cx + 1, cy);
+    g.settings.manualCompanionUlt = true; g.settings.reduceMotion = true;
+    window.__foe(cx + 3, cy, { statuses: [] });
+    g.cameraShake.intensity = 0; g.cameraShake.duration = 0;
+    const ok = g.fireCompanionUltimate(w);
+    const calmShake = g.cameraShake.intensity;
+    g.settings.reduceMotion = false; w.gauge = 100;
+    g.fireCompanionUltimate(w);
+    const normalShake = g.cameraShake.intensity;
+    g.settings.manualCompanionUlt = false;
+    return { ok, calmShake, normalShake };
+});
+check('T6 Reduce Motion: ultimate fires with no camera shake', r.ok && r.calmShake === 0 && r.normalShake > 0, JSON.stringify(r));
+r = await run(() => {
+    const g = window.game; const { cx, cy } = window.__arena(['drake']);
+    g.meta.companions = { ...g.meta.companions, drake: { unlocked: true, tier: 5, bondXp: 0 } };
+    const d = g.companions()[0]; d.level = 6; d.gauge = 100; g.refreshCompanionStats(d); window.__put(d, cx + 1, cy);
+    g.settings.manualCompanionUlt = true;
+    const e = window.__foe(cx + 3, cy, { statuses: [], hp: 100000, maxHp: 100000 });
+    g.fireCompanionUltimate(d);
+    g.settings.manualCompanionUlt = false;
+    const tileBefore = g.map[e.y][e.x];
+    const fl = g.zones.filter(z => z.burnFloor);
+    const made = fl.length === 1 && fl[0].turns === 5 && fl[0].x === e.x && fl[0].y === e.y;
+    // enemy steps off then stands on it: wipe its statuses, then tick
+    e.statuses = []; e.hp = 100000;
+    g.tickFieldEffects();
+    const burned = e.statuses.some(s => s.type === 'burn');
+    // player standing on the floor takes nothing from it
+    window.__put(g.player, e.x, e.y); const php = g.player.hp; e.x = cx - 5; e.y = cy;
+    g.tickFieldEffects();
+    const pOk = g.player.hp === php;
+    const saved = JSON.parse(JSON.stringify(g.serializeRun())).zones.some(z => z.burnFloor);
+    for (let k = 0; k < 6; k++) g.tickFieldEffects();
+    return { made, tileBefore, tileAfter: g.map[e.y][e.x], burned, pOk, saved, gone: g.zones.filter(z => z.burnFloor).length === 0 };
+});
+check('T6 Tier V Wyrmfire: timed burning floor burns enemies, spares player, saves, expires', r.made && r.burned && r.pOk && r.saved && r.gone, JSON.stringify(r));
 
 r = await run(() => {
     const g = window.game; window.__arena(['wolf']);

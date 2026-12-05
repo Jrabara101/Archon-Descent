@@ -465,10 +465,18 @@ export const companionMethods = {
                 this.applyStatus(e, 'burn', 3, { source: c.name });
                 for (const s of mods.statuses) this.applyStatus(e, s.type, s.turns, { source: c.name });
             }
-            if (tier5) this.placeLavaPatch(e.x, e.y);
+            if (tier5) this.addBurningFloor(e.x, e.y, 5 + mods.extra, c.name);
         }
         c.wyrmTurns = 3 + mods.extra;
         c.icon = COMPANION_DB[c.cid].evolvedIcon || c.icon;
+    },
+
+    // Timed burning floor (a zone with no damage of its own): burns enemies standing on it, never the party.
+    addBurningFloor(x, y, turns, source) {
+        if (!this.zones) this.zones = [];
+        const old = this.zones.find(z => z.burnFloor && z.x === x && z.y === y);
+        if (old) { old.turns = Math.max(old.turns, turns); return; }
+        this.zones.push({ x, y, r: 0, turns, dmg: 0, burnFloor: true, source });
     },
 
     // A spectral wolf made a kill: Tier V howls extend every wolf's stay.

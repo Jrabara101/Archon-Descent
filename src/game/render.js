@@ -609,7 +609,7 @@ export const renderMethods = {
         ctx.save();
         const t = Date.now() * 0.002;
         zones.forEach(z => {
-            ctx.fillStyle = `rgba(250, 204, 21, ${0.12 + 0.05 * Math.sin(t * 2)})`; ctx.strokeStyle = 'rgba(253, 230, 138, 0.45)';
+            ctx.fillStyle = z.burnFloor ? `rgba(249, 115, 22, ${0.3 + 0.1 * Math.sin(t * 3)})` : `rgba(250, 204, 21, ${0.12 + 0.05 * Math.sin(t * 2)})`; ctx.strokeStyle = z.burnFloor ? 'rgba(251, 146, 60, 0.7)' : 'rgba(253, 230, 138, 0.45)';
             for (let y = z.y - z.r; y <= z.y + z.r; y++) for (let x = z.x - z.r; x <= z.x + z.r; x++) {
                 if (!this.fog[y] || this.fog[y][x] !== 2) continue;
                 ctx.fillRect(x * T + ox, y * T + oy, T, T);

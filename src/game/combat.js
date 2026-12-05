@@ -553,6 +553,7 @@ export const combatMethods = {
             this.zones.forEach(z => {
                 this.enemies.forEach(e => {
                     if (e.dying || e.hp <= 0 || Math.abs(e.x - z.x) > z.r || Math.abs(e.y - z.y) > z.r) return;
+                    if (z.burnFloor) { this.applyStatus(e, 'burn', 3, { source: z.source }); return; }
                     const d = this.applyDamageToEnemy(e, z.dmg);
                     e.hp -= d; e.aware = true;
                     this.triggerHitFlash(e); this.resetGhostDelay(e);
