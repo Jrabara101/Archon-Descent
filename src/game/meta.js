@@ -7,6 +7,9 @@ import {
     HUB_UPGRADES, ALL_CLASSES, MASTERY_KILL_THRESHOLD, BOSS_ACT_LORE, todayKey, hashStr
 } from './data.js';
 import { starterKit, SKILL_DB, TIER_COSTS, MAX_TIER, ownedTier } from './skillData.js';
+import { COMPANION_DB, PARTY_SLOT_COSTS } from './companionData.js';
+import { COMPANION_GEAR } from './companionGearData.js';
+import { ARSENAL_DB } from './arsenalData.js';
 
 const META_KEY = 'archonDescent_meta';
 const SETTINGS_KEY = 'archonDescent_settings';
@@ -28,7 +31,9 @@ function metaDefaults() {
         ironSkin: 0, arcaneWell: 0, scholar: 0, awakening: 0, provisioner: 0,
         bestiary: {}, lore: [], runHistory: [], dailyBest: null,
         achievements: {}, stats: {}, titles: [],
-        classKills: {}, bestDepthByClass: {}, deathsBy: {}, loadoutPresets: {}, tutorialsSeen: []
+        classKills: {}, bestDepthByClass: {}, deathsBy: {}, loadoutPresets: {}, tutorialsSeen: [],
+        companions: { wolf: { unlocked: true, tier: 1, bondXp: 0 } }, partySlots: 1, party: ['wolf'],
+        companionGear: {}, arsenal: {}
     };
 }
 
@@ -121,7 +126,7 @@ export const metaMethods = {
     },
 
     loadSettings() {
-        const defaults = { sfx: 1, music: 0.4, shake: 1, colorblind: false, uiScale: 1, storyMode: true, showTutorialTips: true, showHowToPlay: true, touchControls: 'auto', reduceMotion: false };
+        const defaults = { sfx: 1, music: 0.4, shake: 1, colorblind: false, uiScale: 1, storyMode: true, showTutorialTips: true, showHowToPlay: true, touchControls: 'auto', reduceMotion: false, manualCompanionUlt: false };
         try {
             const raw = localStorage.getItem(SETTINGS_KEY);
             if (raw) return Object.assign(defaults, JSON.parse(raw));
@@ -239,6 +244,74 @@ export const metaMethods = {
         sfx.playLevelUp();
         return true;
     },
+
+    // --- Menagerie: companions, party slots, companion gear and class arsenal ---
+    companionState(id) {
+        const c = this.meta.companions && this.meta.companions[id];
+        if (c) return { unlocked: !!c.unlocked, tier: c.tier || 0, bondXp: c.bondXp || 0 };
+        return { unlocked: id === 'wolf', tier: id === 'wolf' ? 1 : 0, bondXp: 0 };
+    },
+
+    _spendSouls(cost) {
+        if (cost === null || cost === undefined || this.meta.souls < cost) { sfx.playHurt(); return false; }
+        this.meta.souls -= cost;
+        return true;
+    },
+
+    _finishPurchase() { this.saveMeta(); sfx.playLevelUp(); return true; },
+
+    unlockCompanion(id) {
+        const def = COMPANION_DB[id];
+        if (!def || this.companionState(id).unlocked || !this._spendSouls(def.unlockCost)) { if (!def || this.companionState(id).unlocked) sfx.playHurt(); return false; }
+        this.meta.companions = { ...this.meta.companions, [id]: { unlocked: true, tier: 1, bondXp: 0 } };
+        return this._finishPurchase();
+    },
+
+    upgradeCompanion(id) {
+        const st = this.companionState(id);
+        if (!COMPANION_DB[id] || !st.unlocked || st.tier >= MAX_TIER || !this._spendSouls(TIER_COSTS[st.tier + 1])) { if (!COMPANION_DB[id] || !st.unlocked || st.tier >= MAX_TIER) sfx.playHurt(); return false; }
+        this.meta.companions = { ...this.meta.companions, [id]: { ...st, tier: st.tier + 1 } };
+        return this._finishPurchase();
+    },
+
+    buyPartySlot() {
+        const next = (this.meta.partySlots || 1) + 1;
+        if (next >= PARTY_SLOT_COSTS.length || !this._spendSouls(PARTY_SLOT_COSTS[next])) { if (next >= PARTY_SLOT_COSTS.length) sfx.playHurt(); return false; }
+        this.meta.partySlots = next;
+        return this._finishPurchase();
+    },
+
+    setParty(ids) {
+        const seen = new Set();
+        const party = [];
+        for (const id of Array.isArray(ids) ? ids : []) {
+            if (seen.has(id) || !COMPANION_DB[id] || !this.companionState(id).unlocked) continue;
+            seen.add(id);
+            party.push(id);
+        }
+        this.meta.party = party.slice(0, this.meta.partySlots || 1);
+        this.saveMeta();
+        return true;
+    },
+
+    _unlockOwned(table, db, id) {
+        const def = db[id];
+        if (!def || (this.meta[table] || {})[id] > 0 || !this._spendSouls(def.unlockCost)) { if (!def || (this.meta[table] || {})[id] > 0) sfx.playHurt(); return false; }
+        this.meta[table] = { ...(this.meta[table] || {}), [id]: 1 };
+        return this._finishPurchase();
+    },
+
+    _upgradeOwned(table, db, id) {
+        const tier = (this.meta[table] || {})[id] || 0;
+        if (!db[id] || tier <= 0 || tier >= MAX_TIER || !this._spendSouls(TIER_COSTS[tier + 1])) { if (!db[id] || tier <= 0 || tier >= MAX_TIER) sfx.playHurt(); return false; }
+        this.meta[table] = { ...this.meta[table], [id]: tier + 1 };
+        return this._finishPurchase();
+    },
+
+    unlockGear(id) { return this._unlockOwned('companionGear', COMPANION_GEAR, id); },
+    upgradeGear(id) { return this._upgradeOwned('companionGear', COMPANION_GEAR, id); },
+    unlockArsenal(id) { return this._unlockOwned('arsenal', ARSENAL_DB, id); },
+    upgradeArsenal(id) { return this._upgradeOwned('arsenal', ARSENAL_DB, id); },
 
     getHubTier() {
         const totalRank = HUB_UPGRADES.reduce((s, u) => s + (this.meta[u.id] || 0), 0);
