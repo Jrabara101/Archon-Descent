@@ -164,9 +164,20 @@ export const GUIDE_INVENTORY = [
         title: 'Arcane Anvil & Merchant Camps',
         icon: '⚒️',
         points: [
-            'Merchant Camps sell Health/Mana potions, Mystery Gear, and a Spirit Wolf companion that follows you across floors.',
+            'Merchant Camps sell Health/Mana potions, Mystery Gear, companion food and gear (Beastmaster), and Warrior class gear (Armory).',
             'Arcane Anvils let you Fuse 3 items of the same rarity for free into one higher-tier item (Common → Rare → Epic → Legendary).',
             'Spend 75 gold at an Anvil to Enchant your equipped weapon with Ember (Burn), Rime (Chill), or Venom (Poison).',
+        ],
+    },
+    {
+        title: 'Companions',
+        icon: '🐺',
+        points: [
+            'The Spirit Wolf is free and joins your first run. Unlock the Ember Drake and set party slots in the Hub Menagerie.',
+            'Feed companions food from the Merchant; favourites count double. Well-fed pets stay loyal, neglected ones drift away from you.',
+            'A companion at 0 HP is knocked down, not lost. Revive it at a Merchant Camp or the Anvil.',
+            'Companions fill the Bond Gauge as they fight. When it is full they unleash an ultimate (Alpha Howl, Wyrmfire), automatically by default. Turn on "Let me call companion ultimates" in Settings to fire them yourself with C or 7.',
+            'The Beastmaster shelf sells companion gear. The Armory shelf sells Warrior class gear, which you can also manage in the Hub Arsenal.',
         ],
     },
     {

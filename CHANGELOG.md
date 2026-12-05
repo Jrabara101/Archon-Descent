@@ -2,6 +2,18 @@
 
 All notable changes to Archon's Descent are documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- **Companions.** A free Spirit Wolf joins your first run; unlock the Ember Drake in the Hub Menagerie and set up to two party slots. Companions have stats, levels, loyalty, favourite foods (which count double), and can be knocked down and revived at Merchant Camps or the Anvil.
+- **Bond Gauge and ultimates.** Companions fill a shared gauge and unleash Alpha Howl or Wyrmfire, automatically by default. Settings has "Let me call companion ultimates" (keys C / 7).
+- **Merchant shelves.** Food, revives and Beastmaster companion gear, plus a Warrior Arsenal in the Armory. The Hub gains Menagerie and Arsenal pages; the HUD shows a row per companion.
+
+### Changed
+
+- The Merchant no longer sells the Spirit Wolf; it is free in the Hub.
+
 ## [2.0.0] - 2026-10-14
 
 ### Changed
