@@ -15,6 +15,7 @@ import { runMethods } from './run.js';
 import { generationMethods } from './generation.js';
 import { combatMethods } from './combat.js';
 import { companionMethods } from './companions.js';
+import { loyaltyState, GAUGE_MAX, ULT_UNLOCK_LEVEL } from './companionData.js';
 import { skillMethods } from './skills.js';
 import { passiveMethods } from './passives.js';
 import { motionMethods } from './motion.js';
@@ -420,7 +421,9 @@ export class DungeonEngine {
             ],
             talents: this.talents.map(id => TALENT_DEFS[id] || { id, name: id, icon: '⚡', desc: '' }),
             relics: this.relics.map(id => RELIC_POOL.find(r => r.id === id)).filter(Boolean),
-            allies: this.allies.map(a => ({ name: a.name, icon: a.icon, turnsLeft: a.turnsLeft })),
+            allies: this.allies.map(a => a.type === 'companion'
+                ? { type: 'companion', cid: a.cid, name: a.name, icon: a.icon, color: a.color, level: a.level, hp: a.hp, maxHp: a.maxHp, gauge: a.gauge, down: !!a.down, loyalty: loyaltyState(a.affection), ultReady: !a.down && a.level >= ULT_UNLOCK_LEVEL && a.gauge >= GAUGE_MAX, ultLocked: a.level < ULT_UNLOCK_LEVEL }
+                : { name: a.name, icon: a.icon, turnsLeft: a.turnsLeft }),
             inventory: this.inventory.map(it => it ? { ...it } : null),
             equipped: { ...this.equipped },
             depthLabel: this.depthLabel,

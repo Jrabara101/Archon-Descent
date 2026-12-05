@@ -365,7 +365,7 @@ export const runMethods = {
         const mode = this.trialMode ? 'trial' : (isEndless ? 'endless' : (this.bossRushMode ? 'bossrush' : (this.dailyMode ? 'daily' : 'normal')));
 
         // Death as a story beat: the Descent remembers who keeps killing you
-        const killerAliases = { burn: 'burning flames', poison: 'poison' };
+        const killerAliases = { burn: 'burning flames', poison: 'poison', bleed: 'bleeding wounds' };
         const killer = (this.lastAttacker && killerAliases[this.lastAttacker]) || this.lastAttacker || 'the Descent itself';
         this.recordRunHistory(mode, scoreDepth, killer);
 

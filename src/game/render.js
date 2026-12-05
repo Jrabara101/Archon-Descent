@@ -1,4 +1,5 @@
 import { itemIconKey } from './iconArt.js';
+import { COMPANION_DB, isEvolved } from './companionData.js';
 
 
 
@@ -280,7 +281,7 @@ export const renderMethods = {
                                     this.ctx.fillText('⭐', ex+16+Math.cos(ang)*14, ey-6+Math.sin(ang)*6);
                                 }
                             } else {
-                                const icon = st.type === 'burn' ? '🔥' : st.type === 'poison' ? '☠️' : st.type === 'chill' ? '❄️' : st.type === 'cursed' ? '🕸️' : '';
+                                const icon = st.type === 'burn' ? '🔥' : st.type === 'poison' ? '☠️' : st.type === 'bleed' ? '🩸' : st.type === 'chill' ? '❄️' : st.type === 'cursed' ? '🕸️' : '';
                                 if (icon) {
                                     this.ctx.font = '10px serif';
                                     this.ctx.fillText(icon, ex+10+iconOffset, ey-8);
@@ -310,20 +311,36 @@ export const renderMethods = {
                 const bob = distMoving > 0.02 ? -Math.sin(Math.PI*(1-Math.min(1,distMoving)))*4 : 0;
                 const breathe = distMoving <= 0.02 ? 1 + Math.sin(Date.now()*0.0018 + a.x*3+a.y*5)*0.05 : 1;
 
+                const isComp = a.type === 'companion';
+                const compDown = isComp && a.down;
+                const evolved = isComp && (a.wyrmTurns > 0 || isEvolved(this.companionState(a.cid).tier || 1));
+                const glyph = isComp && evolved ? (COMPANION_DB[a.cid].evolvedIcon || a.icon) : a.icon;
                 this.ctx.save();
                 this.ctx.translate(ax+16, ay+16+bob);
                 this.ctx.scale(1, breathe);
-                this.ctx.shadowBlur = 8; this.ctx.shadowColor = a.color;
-                this.ctx.fillStyle = a.color; this.ctx.globalAlpha = 0.85;
+                this.ctx.shadowBlur = compDown ? 0 : 8; this.ctx.shadowColor = a.color;
+                this.ctx.fillStyle = compDown ? '#6b7280' : a.color; this.ctx.globalAlpha = compDown ? 0.4 : 0.85;
                 this.ctx.beginPath(); this.ctx.arc(0, 0, 9, 0, Math.PI*2); this.ctx.fill();
                 this.ctx.globalAlpha = 1; this.ctx.shadowBlur = 0;
                 if (a.hitFlash > 0) {
                     this.ctx.fillStyle = `rgba(255,255,255,${a.hitFlash})`;
                     this.ctx.beginPath(); this.ctx.arc(0, 0, 9, 0, Math.PI*2); this.ctx.fill();
                 }
-                this.ctx.font = '13px "Outfit"'; this.ctx.textAlign = 'center'; this.ctx.fillText(a.icon, 0, 4);
+                if (compDown) this.ctx.globalAlpha = 0.4;
+                this.ctx.font = '13px "Outfit"'; this.ctx.textAlign = 'center'; this.ctx.fillText(glyph, 0, 4);
                 this.ctx.textAlign = 'left';
                 this.ctx.restore();
+                if (isComp) {
+                    // 20px HP bar under the sprite; downed companions get a sleeping glyph instead of a full bar
+                    const bx = ax + 6, by = ay + 28 + bob;
+                    this.ctx.save();
+                    this.ctx.globalAlpha = compDown ? 0.4 : 1;
+                    this.ctx.fillStyle = 'rgba(0,0,0,0.6)'; this.ctx.fillRect(bx, by, 20, 4);
+                    this.ctx.fillStyle = compDown ? '#9ca3af' : '#4ade80';
+                    this.ctx.fillRect(bx, by, 20 * Math.max(0, Math.min(1, a.hp / (a.maxHp || 1))), 4);
+                    this.ctx.restore();
+                    if (compDown) { this.ctx.font = '11px serif'; this.ctx.textAlign = 'center'; this.ctx.fillText('💤', ax+16, ay+2+bob); this.ctx.textAlign = 'left'; }
+                }
             }
         });
 
@@ -365,7 +382,7 @@ export const renderMethods = {
         if (this.player.statuses && this.player.statuses.length > 0) {
             let iconOffset = 0;
             this.player.statuses.forEach(st => {
-                const icon = st.type === 'burn' ? '🔥' : st.type === 'poison' ? '☠️' : st.type === 'chill' ? '❄️' : st.type === 'cursed' ? '🕸️' : '';
+                const icon = st.type === 'burn' ? '🔥' : st.type === 'poison' ? '☠️' : st.type === 'bleed' ? '🩸' : st.type === 'chill' ? '❄️' : st.type === 'cursed' ? '🕸️' : '';
                 if (icon) { this.ctx.font = '10px serif'; this.ctx.fillText(icon, px+10+iconOffset, py-8); iconOffset += 10; }
             });
         }

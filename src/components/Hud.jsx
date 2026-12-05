@@ -7,7 +7,7 @@ import { SKILL_ICON_ART, skillArtFor } from '../game/skillArt.js';
 import { CLASS_INFO } from '../game/data.js';
 
 const CD_RING = 2 * Math.PI * 19.5;
-const STATUS_LABEL = { burn: '🔥 Burning', poison: '☠️ Poisoned', chill: '❄️ Chilled', stun: '💫 Stunned', immune: '✨ Immune', bone_armor: '🦴 Bone Armor', cursed: '🕸️ Cursed' };
+const STATUS_LABEL = { burn: '🔥 Burning', poison: '☠️ Poisoned', chill: '❄️ Chilled', stun: '💫 Stunned', immune: '✨ Immune', bone_armor: '🦴 Bone Armor', cursed: '🕸️ Cursed', bleed: '🩸 Bleeding' };
 
 function LockGlyph() {
     return (
@@ -114,7 +114,44 @@ function Belt({ hud }) {
     );
 }
 
+const LOYALTY_WORD = { devoted: 'Devoted', content: 'Content', sulking: 'Sulking' };
+
+function PartyRow({ c }) {
+    const engine = getEngine();
+    const live = engine && engine.companions().find(x => x.cid === c.cid);
+    const manual = !!(engine && engine.settings.manualCompanionUlt);
+    const gaugePct = Math.max(0, Math.min(100, c.gauge));
+    const full = c.ultReady;
+    return (
+        <li className={`party__row${c.down ? ' party__row--down' : ''}`} style={{ '--cls': c.color }}>
+            <div className="party__head">
+                <span className="party__name"><span aria-hidden="true">{c.icon}</span> {c.name}</span>
+                <span className="party__lvl num">Lv {c.level}</span>
+                <span className={`party__loyalty party__loyalty--${c.loyalty}`}>{LOYALTY_WORD[c.loyalty]}</span>
+            </div>
+            {c.down
+                ? <div className="party__down">💤 Knocked down</div>
+                : <>
+                    <Meter label="HP" value={c.hp} max={c.maxHp} tone="hp" compact />
+                    {!c.ultLocked && (
+                        <div className={`party__gauge${full ? ' party__gauge--full' : ''}`}>
+                            <div className="meter__track" role="meter" aria-label={`${c.name} ultimate gauge`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={gaugePct}>
+                                <div className="party__gauge-fill" style={{ width: `${gaugePct}%` }} />
+                            </div>
+                        </div>
+                    )}
+                    {full && manual && live && (
+                        <button className="party__ult" onClick={() => engine.canAct() && engine.fireCompanionUltimate(live)}>
+                            Ultimate ready (C)
+                        </button>
+                    )}
+                </>}
+        </li>
+    );
+}
+
 function Vitals({ hud }) {
+    const party = hud.allies.filter(a => a.type === 'companion');
     return (
         <section className="vitals" aria-label="Character status" style={{ '--cls': hud.color }}>
             <div className="vitals__head">
@@ -132,6 +169,7 @@ function Vitals({ hud }) {
                     {hud.keys > 0 && <span className="chip chip--gold">🗝️ ×{hud.keys}</span>}
                 </div>
             )}
+            {party.length > 0 && <ul className="party" aria-label="Party">{party.map(c => <PartyRow key={c.cid} c={c} />)}</ul>}
         </section>
     );
 }
@@ -301,9 +339,9 @@ function CharacterDrawer({ hud, onClose }) {
             <h3 className="drawer__label">Talents</h3>
             {hud.talents.length ? <ul className="taglist">{hud.talents.map(t => <li key={t.id}><span aria-hidden="true">{t.icon}</span> {t.name}<span className="taglist__desc">{t.desc}</span></li>)}</ul> : <p className="muted">You choose one each time you level up.</p>}
 
-            {hud.allies.length > 0 && <>
+            {hud.allies.some(a => a.type !== 'companion') && <>
                 <h3 className="drawer__label">Companions</h3>
-                <ul className="taglist">{hud.allies.map((a, i) => <li key={i}><span aria-hidden="true">{a.icon}</span> {a.name}{a.turnsLeft !== undefined && <span className="taglist__desc">{a.turnsLeft} turns left</span>}</li>)}</ul>
+                <ul className="taglist">{hud.allies.filter(a => a.type !== 'companion').map((a, i) => <li key={i}><span aria-hidden="true">{a.icon}</span> {a.name}{a.turnsLeft !== undefined && <span className="taglist__desc">{a.turnsLeft} turns left</span>}</li>)}</ul>
             </>}
 
             {hud.mutators.length > 0 && <>

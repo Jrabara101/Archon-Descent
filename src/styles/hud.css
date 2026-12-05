@@ -283,3 +283,32 @@
     html[data-route="play"] .toasts { top: calc(3.4rem + var(--safe-top)); bottom: auto; width: min(46vw, 24rem); }
     html[data-route="play"] .toast { font-size: 0.78rem; padding: 0.45rem 0.7rem; }
 }
+
+/* ================= Party (companions) ================= */
+.party { list-style: none; margin: 0; padding: 0.4rem 0 0; display: grid; gap: 0.5rem; border-top: 1px solid var(--line); }
+.party__row { display: grid; gap: 0.25rem; padding-left: 0.4rem; border-left: 2px solid var(--cls, var(--line-strong)); }
+.party__head { display: flex; align-items: baseline; gap: 0.4rem; font-size: var(--fs-sm); }
+.party__name { font-weight: 700; color: var(--text-strong); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.party__lvl { color: var(--muted); font-size: var(--fs-xs); }
+.party__loyalty { margin-left: auto; font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
+.party__loyalty--devoted { color: #86efac; }
+.party__loyalty--sulking { color: var(--red); }
+.party__row--down { opacity: 0.6; }
+.party__down { font-size: var(--fs-xs); color: var(--muted); font-weight: 600; }
+.party__gauge .meter__track { height: 5px; }
+.party__gauge-fill { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #a16207, var(--gold)); transition: width 220ms var(--ease-out); }
+.party__gauge--full .meter__track { border-color: var(--gold); box-shadow: 0 0 6px 1px rgba(234, 179, 8, 0.55); animation: party-glow 1.2s ease-in-out infinite; }
+:root.reduce-motion .party__gauge--full .meter__track { animation: none; }
+@keyframes party-glow { 50% { box-shadow: 0 0 10px 3px rgba(234, 179, 8, 0.85); } }
+.party__ult {
+    min-height: 44px; width: 100%; padding: 0.3rem 0.6rem; cursor: pointer;
+    font: inherit; font-weight: 700; font-size: var(--fs-sm); color: #1c1917;
+    background: var(--gold); border: 1px solid var(--gold-soft); border-radius: var(--r-control);
+    -webkit-tap-highlight-color: transparent;
+}
+.party__ult:hover { background: var(--gold-soft); }
+.party__ult:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+
+@media (max-height: 520px) and (orientation: landscape) {
+    .party { grid-column: 1 / -1; padding-top: 0.25rem; gap: 0.3rem; }
+}

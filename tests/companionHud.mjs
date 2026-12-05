@@ -1,0 +1,116 @@
+// Companions Phase 1, Task 9: HUD rows, gauge button, downed state, canvas bars. Dev server :5173.
+import { chromium } from 'playwright-core';
+
+const SHOTS = process.env.SHOTS || 'C:/Users/Admin/AppData/Local/Temp/claude/s/422592276439/scratchpad';
+const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+const errors = [];
+page.on('pageerror', e => errors.push('pageerror: ' + e.message));
+await page.goto(process.argv[2] || 'http://localhost:5173/');
+await page.waitForFunction(() => !!window.game, null, { timeout: 20000 });
+
+let failed = 0;
+const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ' :: ' + detail}`); if (!ok) failed++; };
+const run = (fn, arg) => page.evaluate(fn, arg);
+const settle = () => page.waitForTimeout(250);
+
+await run(() => {
+    const g = window.game;
+    g.settings.showHowToPlay = false;
+    g.meta.party = ['wolf']; g.meta.partySlots = 1;
+    g.startGame('warrior'); g.ui.closeAllModals(); g.transition = null;
+    g.allies.push({ type: 'pet', name: 'Skeleton', icon: '💀', color: '#aaa', x: g.player.x, y: g.player.y, visualX: g.player.x, visualY: g.player.y, turnsLeft: 5 });
+    g.updateStatsUI();
+});
+await settle();
+
+// Row content
+let r = await run(() => {
+    const g = window.game; const c = g.companions()[0];
+    const hud = document.querySelector('.hud');
+    return { text: hud ? hud.innerText : '', hp: c.maxHp, rows: document.querySelectorAll('.hud .party__row').length, hudAlly: JSON.stringify(g.hudAllyDebug ? g.hudAllyDebug() : null) };
+});
+check('HUD shows wolf HP text', /Wolf/.test(r.text) && new RegExp(`${r.hp}\\s*/\\s*${r.hp}`).test(r.text), r.text.slice(0, 300));
+check('HUD shows Lv and loyalty word', /Lv 1/.test(r.text) && /Content/.test(r.text), r.text.slice(0, 300));
+check('only companions get party rows', r.rows === 1, String(r.rows));
+
+// Loyalty words
+r = await run(() => { const g = window.game; const c = g.companions()[0]; c.affection = 90; g.updateStatsUI(); return 0; });
+await settle();
+check('Devoted shown', /Devoted/.test(await page.locator('.hud').innerText()));
+await run(() => { const g = window.game; g.companions()[0].affection = 10; g.updateStatsUI(); });
+await settle();
+check('Sulking shown', /Sulking/.test(await page.locator('.hud').innerText()));
+await run(() => { const g = window.game; g.companions()[0].affection = 60; g.updateStatsUI(); });
+
+// Gauge: not full -> no button
+await run(() => { const g = window.game; const c = g.companions()[0]; c.level = 6; c.gauge = 40; g.settings.manualCompanionUlt = true; g.updateStatsUI(); });
+await settle();
+check('no ultimate button while gauge not full', await page.locator('.party__ult').count() === 0);
+// Auto mode with full gauge: no button
+await run(() => { const g = window.game; g.settings.manualCompanionUlt = false; g.companions()[0].gauge = 100; g.updateStatsUI(); });
+await settle();
+check('no ultimate button in auto mode', await page.locator('.party__ult').count() === 0);
+check('full gauge glows (class)', await page.locator('.party__gauge--full').count() === 1);
+// Manual + full: button
+await run(() => { const g = window.game; g.settings.manualCompanionUlt = true; g.updateStatsUI(); });
+await settle();
+check('ultimate button present', await page.locator('.party__ult').count() === 1);
+check('button label', /Ultimate ready \(C\)/.test(await page.locator('.party__ult').innerText()));
+await page.screenshot({ path: SHOTS + '/companion-hud-1280.png' });
+const box = await page.locator('.party__ult').boundingBox();
+check('button >= 44px tall', box && box.height >= 44, JSON.stringify(box));
+await run(() => { window.__fired = 0; const g = window.game; const o = g.fireCompanionUltimate.bind(g); g.fireCompanionUltimate = (c) => { const v = o(c); if (v) window.__fired++; return v; }; });
+// need an enemy in range for effects; just click
+await page.locator('.party__ult').click();
+await settle();
+r = await run(() => ({ fired: window.__fired, gauge: window.game.companions()[0].gauge }));
+check('clicking fires the ultimate', r.fired === 1 && r.gauge === 0, JSON.stringify(r));
+check('button gone after firing', await page.locator('.party__ult').count() === 0);
+
+// Downed
+await run(() => { const g = window.game; const c = g.companions()[0]; g.damageCompanion(c, 9999, 'test'); g.updateStatsUI(); });
+await settle();
+check('downed shows Knocked down', /Knocked down/.test(await page.locator('.hud').innerText()));
+await page.screenshot({ path: SHOTS + '/companion-hud-down-1280.png' });
+
+// Gauge button hidden when down even if full
+await run(() => { const g = window.game; g.companions()[0].gauge = 100; g.updateStatsUI(); });
+await settle();
+check('no ultimate button while knocked down', await page.locator('.party__ult').count() === 0);
+
+// Canvas render does not throw with downed + evolved + wyrm
+r = await run(() => {
+    const g = window.game; const c = g.companions()[0];
+    try { g.render(); c.down = true; g.render(); c.down = false; c.hp = c.maxHp; g.companionState(c.cid).tier = 3; g.render(); c.wyrmTurns = 2; g.render(); return 'ok'; } catch (e) { return String(e); }
+});
+check('render handles downed/evolved', r === 'ok', r);
+
+// Bleed glyph in source and killer alias
+r = await run(async () => {
+    const g = window.game;
+    const e = g.enemies[0];
+    if (e) { g.applyStatus(e, 'bleed', 3, {}); try { g.render(); } catch (x) { return String(x); } }
+    g.lastAttacker = 'bleed';
+    return 'ok';
+});
+check('render with bleeding enemy ok', r === 'ok', r);
+
+// Mobile 360x740
+await page.setViewportSize({ width: 360, height: 740 });
+await run(() => { const g = window.game; const c = g.companions()[0]; c.down = false; c.hp = c.maxHp; c.gauge = 100; g.settings.touchControls = 'on'; g.updateStatsUI(); });
+await settle();
+const mob = await run(() => {
+    const rect = s => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom }; };
+    return { ult: rect('.party__ult'), pad: rect('.pad'), belt: rect('.belt'), minimap: rect('.stage__minimap'), vit: rect('.vitals') };
+});
+const hit = (a, b) => a && b && a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
+check('ult button exists on mobile', !!mob.ult, JSON.stringify(mob));
+check('ult button >= 44px on mobile', mob.ult && (mob.ult.b - mob.ult.t) >= 44, JSON.stringify(mob.ult));
+check('ult button clear of pad/belt/minimap', !hit(mob.ult, mob.pad) && !hit(mob.ult, mob.belt) && !hit(mob.ult, mob.minimap), JSON.stringify(mob));
+await page.screenshot({ path: SHOTS + '/companion-hud-360.png' });
+
+check('no page errors', errors.length === 0, errors.join('; '));
+await browser.close();
+console.log(failed ? `${failed} FAILED` : 'ALL PASSED');
+process.exit(failed ? 1 : 0);
