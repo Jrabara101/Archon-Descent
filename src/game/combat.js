@@ -100,14 +100,14 @@ export const combatMethods = {
             const s = entity.statuses[i];
             if (s.type === 'stun') {
                 skipTurn = true;
-            } else if (s.type === 'burn' || s.type === 'poison') {
+            } else if (s.type === 'burn' || s.type === 'poison' || s.type === 'bleed') {
                 const dmg = s.type === 'burn' ? (3 + Math.ceil((entity.maxHp || 100) * 0.015)) : Math.ceil((entity.maxHp || 20) * 0.05);
                 if (entity === this.player) {
                     this.lastAttacker = s.source
                         ? `${s.source} (${s.type})`
                         : (s.type === 'burn' ? 'burning flames' : 'poison');
                     const actual = this.damagePlayer(dmg);
-                    this.spawnDamageNumber(entity.x, entity.y, `-${actual}`, s.type === 'burn' ? '#f97316' : '#84cc16');
+                    this.spawnDamageNumber(entity.x, entity.y, `-${actual}`, s.type === 'burn' ? '#f97316' : s.type === 'bleed' ? '#dc2626' : '#84cc16');
                     this.resetGhostDelay(entity);
                     if (this.player.hp <= 0) {
                         s.turns--;
@@ -116,7 +116,7 @@ export const combatMethods = {
                     }
                 } else {
                     entity.hp -= dmg;
-                    this.spawnDamageNumber(entity.x, entity.y, `-${dmg}`, s.type === 'burn' ? '#f97316' : '#84cc16');
+                    this.spawnDamageNumber(entity.x, entity.y, `-${dmg}`, s.type === 'burn' ? '#f97316' : s.type === 'bleed' ? '#dc2626' : '#84cc16');
                     this.resetGhostDelay(entity);
                     if (entity.hp <= 0) entity.killedBy = s.source || s.type;
                 }
