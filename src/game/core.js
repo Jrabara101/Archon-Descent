@@ -14,6 +14,7 @@ import { metaMethods } from './meta.js';
 import { runMethods } from './run.js';
 import { generationMethods } from './generation.js';
 import { combatMethods } from './combat.js';
+import { companionMethods } from './companions.js';
 import { skillMethods } from './skills.js';
 import { passiveMethods } from './passives.js';
 import { motionMethods } from './motion.js';
@@ -434,6 +435,6 @@ export class DungeonEngine {
 
 Object.assign(
     DungeonEngine.prototype,
-    metaMethods, runMethods, generationMethods, combatMethods,
+    metaMethods, runMethods, generationMethods, combatMethods, companionMethods,
     skillMethods, passiveMethods, motionMethods, itemMethods, renderMethods, inputMethods
 );

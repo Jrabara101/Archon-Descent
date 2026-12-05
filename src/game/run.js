@@ -122,6 +122,7 @@ export const runMethods = {
             this.ui.openModal('howToPlay', { preRun: true, classType: this.player.classType });
         }
         this.generateLevel();
+        this.spawnParty();
         sfx.playVictory();
         music.start();
         music.setTarget(0);
@@ -541,6 +542,7 @@ export const runMethods = {
         this.level = data.level; this.player = data.player; this.inventory = data.inventory; this.equipped = data.equipped;
         this.player.path = [];
         this.talents = data.talents || []; this.relics = data.relics || []; this.allies = data.allies || [];
+        this.migrateLegacyPet();
         this.playerTraps = data.playerTraps || []; this.ambushTriggers = data.ambushTriggers || [];
         this.hordeTriggers = data.hordeTriggers || []; this.hordeState = data.hordeState || null; this.hordeBreatherTimer = 0;
         this.secretWalls = data.secretWalls || [];

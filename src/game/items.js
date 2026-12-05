@@ -102,9 +102,6 @@ export const itemMethods = {
             { id: 'pot_mp', name: 'Mana Potion', desc: 'Restores 50 MP.', price: 20, icon: '🧪' },
             { id: 'gear', name: 'Mystery Gear', desc: 'A random piece of equipment.', price: 100, icon: '💎' }
         ];
-        if (!this.allies.some(a => a.type === 'pet')) {
-            items.push({ id: 'pet', name: 'Spirit Wolf', desc: 'A companion that follows you across floors.', price: 150, icon: '🐺' });
-        }
         return items;
     },
 
@@ -125,7 +122,6 @@ export const itemMethods = {
         if (id === 'pot_hp') this.player.potions.hp++;
         else if (id === 'pot_mp') this.player.potions.mp++;
         else if (id === 'gear') this.addItemToInventory(this.generateProceduralItem());
-        else if (id === 'pet') this.recruitPet();
         sfx.playLoot();
         this.logMessage(`Bought ${it.name}.`, 'log-system');
         this.emitHud();

@@ -54,7 +54,7 @@ export const generationMethods = {
         this.smokeClouds = []; this.zones = [];
         this.hordeTriggers = []; this.hordeState = null; this.hordeBreatherTimer = 0;
         this.activeBounty = null;
-        this.allies = (this.allies || []).filter(a => a.type === 'pet');
+        this.allies = (this.allies || []).filter(a => a.type === 'pet' || a.type === 'companion');
         this.player.path = [];
         this.camX = null; this.camY = null;
 
@@ -127,6 +127,7 @@ export const generationMethods = {
         this.allies.forEach(a => {
             if (a.type === 'pet') { a.x = this.player.x; a.y = this.player.y; a.visualX = a.x; a.visualY = a.y; }
         });
+        this.companionFloorStart();
 
         this.updateFOV();
         this.updateStatsUI();

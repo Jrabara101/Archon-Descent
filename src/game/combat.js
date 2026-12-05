@@ -834,6 +834,7 @@ export const combatMethods = {
         if (this.allies.length === 0) return;
         for (let i = this.allies.length - 1; i >= 0; i--) {
             const a = this.allies[i];
+            if (a.type === 'companion' && a.down) continue;
             if (a.turnsLeft !== undefined) {
                 a.turnsLeft--;
                 if (a.turnsLeft <= 0) {
