@@ -1,9 +1,9 @@
 import { Pips, GameIcon, ROMAN } from '../components/ui.jsx';
-import { COMPANION_DB, FOOD_DB, companionStats, bondHearts, isEvolved, PARTY_SLOT_COSTS } from '../game/companionData.js';
+import { COMPANION_DB, FOOD_DB, companionStats, bondHearts, isEvolved, PARTY_SLOT_COSTS, MAX_PARTY_SLOTS } from '../game/companionData.js';
 import { gearFor, gearTier } from '../game/companionGearData.js';
 import { TIER_COSTS, MAX_TIER } from '../game/skillData.js';
 
-const MAX_SLOTS = PARTY_SLOT_COSTS.length - 1;
+const MAX_SLOTS = MAX_PARTY_SLOTS;
 const MAX_HEARTS = 5;
 
 /** Shared Unlock / Upgrade / Max button. aria-disabled (not disabled) keeps it focusable, as SkillCard does. */
@@ -122,9 +122,11 @@ export default function HubMenagerie({ meta, engine }) {
             <h2 id="hub-menagerie-h" className="hub-section__title">Menagerie</h2>
             <div className="party-strip">
                 <span className="party-strip__count">Party <span className="num">{(meta.party || []).length}</span>/{MAX_SLOTS} <span className="muted">· {slots} slot{slots > 1 ? 's' : ''} open</span></span>
-                <button className="btn btn--gold" data-buy-slot aria-disabled={maxed || !affordable} onClick={() => { if (!maxed && affordable) engine.buyPartySlot(); }}>
-                    {maxed ? 'All slots open' : affordable ? `Buy slot ${nextSlot} · ${cost}` : `Slot ${nextSlot}: need ${cost}`}
-                </button>
+                {maxed
+                    ? <span className="muted" data-slots-maxed>All slots open</span>
+                    : <button className="btn btn--gold" data-buy-slot aria-disabled={!affordable} onClick={() => { if (affordable) engine.buyPartySlot(); }}>
+                        {affordable ? `Buy slot ${nextSlot} · ${cost}` : `Slot ${nextSlot}: need ${cost}`}
+                    </button>}
             </div>
             <div className="menagerie-grid">
                 {Object.values(COMPANION_DB).map(c => <CompanionCard key={c.id} c={c} meta={meta} engine={engine} />)}

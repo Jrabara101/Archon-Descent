@@ -7,7 +7,7 @@ import {
     HUB_UPGRADES, ALL_CLASSES, MASTERY_KILL_THRESHOLD, BOSS_ACT_LORE, todayKey, hashStr
 } from './data.js';
 import { starterKit, SKILL_DB, TIER_COSTS, MAX_TIER, ownedTier } from './skillData.js';
-import { COMPANION_DB, PARTY_SLOT_COSTS } from './companionData.js';
+import { COMPANION_DB, PARTY_SLOT_COSTS, MAX_PARTY_SLOTS } from './companionData.js';
 import { COMPANION_GEAR } from './companionGearData.js';
 import { ARSENAL_DB } from './arsenalData.js';
 
@@ -276,7 +276,7 @@ export const metaMethods = {
 
     buyPartySlot() {
         const next = (this.meta.partySlots || 1) + 1;
-        if (next >= PARTY_SLOT_COSTS.length || !this._spendSouls(PARTY_SLOT_COSTS[next])) { if (next >= PARTY_SLOT_COSTS.length) sfx.playHurt(); return false; }
+        if (next > MAX_PARTY_SLOTS || !this._spendSouls(PARTY_SLOT_COSTS[next])) { if (next > MAX_PARTY_SLOTS) sfx.playHurt(); return false; }
         this.meta.partySlots = next;
         return this._finishPurchase();
     },

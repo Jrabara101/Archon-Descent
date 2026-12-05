@@ -123,9 +123,10 @@ function PartyRow({ c, cKey }) {
     const gaugePct = Math.max(0, Math.min(100, c.gauge));
     const full = c.ultReady;
     return (
-        <li className={`party__row${c.down ? ' party__row--down' : ''}`} style={{ '--cls': c.color }}>
+        <li className={`party__row${c.down ? ' party__row--down' : ''}${c.loyalty === 'sulking' ? ' party__row--sulking' : ''}`} style={{ '--cls': c.color }}>
             <div className="party__head">
                 <span className="party__name"><span aria-hidden="true">{c.icon}</span> {c.name}</span>
+                {c.loyalty === 'sulking' && <span className="party__sulk" role="img" aria-label="Sulking" title="Sulking">😾</span>}
                 <span className="party__lvl num">Lv {c.level}</span>
                 <span className={`party__loyalty party__loyalty--${c.loyalty}`} aria-label={`Loyalty: ${LOYALTY_WORD[c.loyalty]}`}>
                     <span className="party__loyalty-full">{LOYALTY_WORD[c.loyalty]}</span>

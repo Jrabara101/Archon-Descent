@@ -13,6 +13,10 @@ export const AFFECTION_START = 60;
 export const AFFECTION_DECAY = 5;
 export const FOOD_AFFECTION = 15;
 export const FAVOURITE_AFFECTION = 30;
+// Companions take this share of an enemy's raw damage (before DEF): they cannot keep pace with depth scaling.
+export const COMPANION_DAMAGE_TAKEN = 0.5;
+// A companion only leaves the player's side to hunt an aware foe within this many tiles (Chebyshev) of the player.
+export const COMPANION_HUNT_RANGE = 2;
 
 export const FOOD_DB = {
     venison: { id: 'venison', name: 'Venison', icon: '🥩', price: 15 },
@@ -22,7 +26,7 @@ export const FOOD_DB = {
 
 export const COMPANION_DB = {
     wolf: {
-        id: 'wolf', name: 'Wolf', evolvedName: 'Dire Wolf', icon: '🐺', evolvedIcon: '🐺', color: '#9aa5b1',
+        id: 'wolf', name: 'Spirit Wolf', evolvedName: 'Dire Wolf', icon: '🐺', evolvedIcon: '🐺', color: '#9aa5b1',
         role: 'Fast striker',
         base: { hp: 60, atk: 8, def: 3, spd: 120, crit: 10 },
         favouriteFood: 'venison', unlockCost: 0,
@@ -56,6 +60,12 @@ export const COMPANION_DB = {
         }
     }
 };
+
+// Party slots never exceed the number of companions that exist (or the 5-slot design cap).
+export const MAX_PARTY_SLOTS = Math.min(5, Object.keys(COMPANION_DB).length, PARTY_SLOT_COSTS.length - 1);
+
+// Start level for a companion joining a run already in progress (deep-start modes, legacy pet saves).
+export const companionStartLevel = (playerLevel) => Math.min(COMPANION_LEVEL_CAP, Math.max(1, Math.floor((playerLevel || 1) / 2)));
 
 export const companionXpToNext = (level) => 30 * level;
 export const reviveCost = (level) => 40 + 20 * level;

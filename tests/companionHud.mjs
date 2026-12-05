@@ -148,6 +148,21 @@ await run(() => { const g = window.game; g.meta.party = ['wolf']; g.meta.partySl
 await settle();
 await page.screenshot({ path: SHOTS + '/companion-hud-360-party1.png' });
 
+// ---- Final fix: a sulking companion is visible on narrow screens ----
+await run(() => { const g = window.game; g.companions()[0].affection = 10; g.updateStatsUI(); });
+await settle();
+const sulk = await run(() => {
+    const m = document.querySelector('.party__row--sulking .party__sulk');
+    return { marker: !!m, label: m && m.getAttribute('aria-label'), shown: !!m && getComputedStyle(m).display !== 'none' && m.getBoundingClientRect().width > 0,
+        border: getComputedStyle(document.querySelector('.party__row--sulking') || document.body).borderLeftColor };
+});
+check('sulking row shows a visible Sulking marker at 360px', sulk.marker && sulk.label === 'Sulking' && sulk.shown, JSON.stringify(sulk));
+check('sulking row has a muted-red left border', sulk.border === 'rgb(180, 84, 84)', JSON.stringify(sulk));
+await page.setViewportSize({ width: 1280, height: 800 });
+await settle();
+const wide = await run(() => { const m = document.querySelector('.party__sulk'); return { hidden: !m || getComputedStyle(m).display === 'none', word: /Sulking/.test((document.querySelector('.party__loyalty') || {}).textContent || '') }; });
+check('wide screen: loyalty word shown, marker hidden', wide.hidden && wide.word, JSON.stringify(wide));
+
 check('no page errors', errors.length === 0, errors.join('; '));
 await browser.close();
 console.log(failed ? `${failed} FAILED` : 'ALL PASSED');

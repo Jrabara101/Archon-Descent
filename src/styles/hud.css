@@ -335,6 +335,10 @@
     .party__lvl { white-space: nowrap; }
     .party__ult { min-width: 0; width: 4.4rem; padding: 0.1rem 0.3rem; font-size: 0.68rem; }
 }
+/* The sulk marker only shows where the loyalty word is hidden (narrow screens) */
+.party__sulk { display: none; }
 @media (max-width: 720px) {
     .party__loyalty { display: none; }
+    .party__sulk { display: inline; font-size: 0.75rem; line-height: 1; }
+    .party__row--sulking { border-left-color: #b45454; }
 }

@@ -414,6 +414,86 @@ r = await run(() => {
 });
 check('T6 endRunCompanions adds floor(aff/10)+floor(depth/2)=9 bondXp once', r.xp === 9, JSON.stringify(r));
 
+// ---------- Final review fixes ----------
+r = await run(() => {
+    const g = window.game; window.__arena(['wolf', 'drake']);
+    const [w, d] = g.companions();
+    w.hp = 5; g.damageCompanion(d, 100000, 'Dummy');
+    g.companionFloorStart();
+    return { whp: w.hp, wmax: w.maxHp, ddown: d.down, dhp: d.hp };
+});
+check('FIX floor start heals standing companions to full; downed stay down', r.whp === r.wmax && r.ddown === true && r.dhp === 0, JSON.stringify(r));
+
+r = await run(async () => {
+    const g = window.game; window.__arena(['wolf']);
+    const { computeHit } = await import('/src/game/progression.js');
+    const { COMPANION_DAMAGE_TAKEN } = await import('/src/game/companionData.js');
+    const w = g.companions()[0]; w.hp = w.maxHp = 100000;
+    const rnd = Math.random; Math.random = () => 0.5;
+    const dmg = g.damageCompanion(w, 200, 'Dummy');
+    Math.random = rnd;
+    return { dmg, half: computeHit(200 * COMPANION_DAMAGE_TAKEN, w.def, { variance: false }), full: computeHit(200, w.def, { variance: false }), k: COMPANION_DAMAGE_TAKEN };
+});
+check('FIX companions take COMPANION_DAMAGE_TAKEN (0.5) of raw damage before DEF', r.k === 0.5 && r.dmg === r.half && r.dmg < r.full, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const { cx, cy } = window.__arena(['wolf']);
+    const w = g.companions()[0]; window.__put(w, cx - 1, cy);
+    window.__foe(cx + 4, cy, { statuses: [{ type: 'stun', turns: 99 }] }); // 4 from player, 5 from wolf
+    g.waitTurn(); g.waitTurn();
+    const start = { x: cx - 1, y: cy };
+    const far = { x: w.x, y: w.y, dist: Math.max(Math.abs(w.x - g.player.x), Math.abs(w.y - g.player.y)) };
+    g.enemies = []; window.__put(w, cx, cy - 1);
+    const e = window.__foe(cx + 2, cy + 1, { statuses: [{ type: 'stun', turns: 99 }] }); // 2 from player, 2 from wolf
+    g.waitTurn(); g.waitTurn(); g.waitTurn();
+    return { start, far, near: Math.max(Math.abs(w.x - e.x), Math.abs(w.y - e.y)), lost: 1000 - e.hp };
+});
+check('FIX companion ignores an aware foe more than 2 tiles from the player', r.far.dist <= 1 && r.far.x === r.start.x && r.far.y === r.start.y, JSON.stringify(r));
+check('FIX companion hunts an aware foe within 2 tiles of the player', r.near === 1 && r.lost > 0, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const { cx, cy } = window.__arena(['wolf']);
+    const w = g.companions()[0]; window.__put(w, cx + 1, cy);
+    const e = window.__foe(cx + 2, cy, { aware: false, statuses: [] });
+    for (let i = 0; i < 3; i++) g.companionTurn(w); // the wolf's own turns only (the player's presence may wake it otherwise)
+    const sleeping = { aware: e.aware, hp: e.hp };
+    e.aware = true; g.companionTurn(w);
+    return { ...sleeping, awakeLost: 1000 - e.hp };
+});
+check('FIX an unaware enemy next to the wolf stays unaware and unhurt', r.aware === false && r.hp === 1000 && r.awakeLost > 0, JSON.stringify(r));
+
+r = await run(async () => {
+    const g = window.game;
+    const { companionStartLevel } = await import('/src/game/companionData.js');
+    const unlocked = g.isBossRushUnlocked; g.isBossRushUnlocked = () => true;
+    g.meta.partySlots = 2; g.meta.party = ['wolf', 'drake'];
+    g.startBossRush('warrior'); g.ui.closeAllModals(); g.transition = null;
+    g.isBossRushUnlocked = unlocked;
+    const br = { plvl: g.player.lvl, levels: g.companions().map(c => c.level), want: companionStartLevel(g.player.lvl) };
+    g.startEndless('warrior'); g.ui.closeAllModals(); g.transition = null;
+    const en = { plvl: g.player.lvl, levels: g.companions().map(c => c.level), want: companionStartLevel(g.player.lvl) };
+    g.startGame('warrior'); g.ui.closeAllModals(); g.transition = null;
+    return { br, en, normal: g.companions().map(c => c.level) };
+});
+check('FIX Boss Rush companions start at min(10, max(1, floor(lvl/2)))', r.br.levels.length === 2 && r.br.want > 1 && r.br.levels.every(l => l === r.br.want), JSON.stringify(r));
+check('FIX Endless companions start at the same rule', r.en.levels.length === 2 && r.en.levels.every(l => l === r.en.want), JSON.stringify(r));
+check('FIX normal runs still start companions at level 1', r.normal.every(l => l === 1), JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const { cx, cy } = window.__arena(['wolf']);
+    const w = g.companions()[0]; window.__put(w, cx + 1, cy);
+    const e = window.__foe(cx + 2, cy, { statuses: [{ type: 'stun', turns: 99 }] });
+    g.companionAttack(w, e);
+    const data = JSON.parse(JSON.stringify(g.serializeRun()));
+    const saved = data.allies.find(a => a.type === 'companion');
+    w.level = 6; w.gauge = 0; g.addGaugeFromPlayerHit(e);
+    return { inSave: 'lastTarget' in saved, live: w.lastTarget === e, gauge: w.gauge };
+});
+check('FIX lastTarget is not written to the autosave; +10 same-target bonus still works', !r.inSave && r.live && r.gauge === 18, JSON.stringify(r));
+
+r = await run(async () => { const { COMPANION_DB } = await import('/src/game/companionData.js'); return COMPANION_DB.wolf.name; });
+check('FIX wolf is named Spirit Wolf', r === 'Spirit Wolf', r);
+
 check('no page errors', errors.length === 0, errors.join(' | '));
 await browser.close();
 process.exit(failed ? 1 : 0);

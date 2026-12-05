@@ -158,6 +158,43 @@ r = await run(async () => {
 check('shop renders five section headings', ['Supplies', 'Food', 'Beastmaster', 'Armory', 'Revive'].every(t => r.shop.includes(t)) && r.items > 5, JSON.stringify(r));
 check('anvil lists Revive companions', r.anvil.includes('Revive companions'), JSON.stringify(r));
 
+// ---------- Final review fixes ----------
+r = await run(async () => {
+    const g = window.game; window.__setup(['wolf']);
+    g.shopOffer = { level: g.level, gear: ['frostfang_bite'], arsenal: [] };
+    g.buyShopItem('frostfang_bite');
+    const gold1 = g.player.gold;
+    const row = g.getShopStock().gear.find(x => x.id === 'frostfang_bite');
+    const again = g.buyShopItem('frostfang_bite');
+    g.openShop();
+    await new Promise(res => setTimeout(res, 400));
+    const el = document.querySelector('[data-stock="frostfang_bite"]');
+    const ui = el ? { text: el.textContent, disabled: el.disabled } : null;
+    g.ui.closeAllModals();
+    return { equipped: row.equipped, again, gold1, gold2: g.player.gold, ui };
+});
+check('FIX rebuying worn gear is refused (Already equipped), no gold taken', r.equipped === true && !r.again.ok && /Already equipped/.test(r.again.message) && r.gold2 === r.gold1, JSON.stringify(r));
+check('FIX shop row shows Equipped instead of the price', r.ui && /Equipped/.test(r.ui.text) && !/120/.test(r.ui.text) && r.ui.disabled, JSON.stringify(r.ui));
+
+r = await run(() => {
+    const g = window.game; window.__setup(['wolf']);
+    const epic = (n) => ({ id: 'e' + n, name: 'Epic ' + n, type: 'ring', rarity: 'epic', statBonus: {}, icon: 'x' });
+    const ars = { id: 'ars', name: 'Cinderjaw', type: 'weapon', rarity: 'epic', statBonus: {}, icon: 'x', arsenalId: 'cinderjaw_greataxe', arsenalTier: 3 };
+    g.inventory = g.inventory.map(() => null);
+    g.inventory[0] = epic(1); g.inventory[1] = ars; g.inventory[2] = epic(2);
+    const twoPlus = g.getAnvilOptions().fuse;
+    g.craftUpgrade('epic', 'legendary');
+    const untouched = g.inventory.filter(Boolean).map(i => i.id);
+    g.inventory[3] = epic(3);
+    const threePlus = g.getAnvilOptions().fuse;
+    g.craftUpgrade('epic', 'legendary');
+    const after = g.inventory.filter(Boolean).map(i => ({ id: i.id, rarity: i.rarity }));
+    g.ui.closeAllModals();
+    return { twoPlus, untouched, threePlus, after };
+});
+check('FIX 2 epics + 1 arsenal item: no fuse offered, nothing consumed', r.twoPlus === null && r.untouched.length === 3, JSON.stringify(r));
+check('FIX 3 epics + 1 arsenal item: fuse removes only the plain epics', r.threePlus && r.threePlus.from === 'epic' && r.after.some(i => i.id === 'ars') && !r.after.some(i => /^e\d$/.test(i.id)) && r.after.some(i => i.rarity === 'legendary'), JSON.stringify(r));
+
 check('no page errors', errors.length === 0, errors.join(' | '));
 await browser.close();
 console.log(failed === 0 ? 'ALL PASS' : `${failed} FAILED`);

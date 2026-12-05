@@ -129,7 +129,9 @@ export const itemMethods = {
             const g = COMPANION_GEAR[id];
             const tier = (this.meta.companionGear || {})[id] || 0;
             const t = g && tier > 0 && gearTier(g, tier);
-            return t ? { id, name: g.name, desc: `${COMPANION_DB[g.companion].name} ${g.slot}, Tier ${tier}. ${t.text}`, price: beastmasterPrice(tier), icon: g.icon, kind: 'gear' } : null;
+            const wearer = this.companions().find(c => c.cid === g.companion);
+            const worn = !!(wearer && wearer.gear && wearer.gear[g.slot] && wearer.gear[g.slot].id === id && wearer.gear[g.slot].tier === tier);
+            return t ? { id, name: g.name, desc: `${COMPANION_DB[g.companion].name} ${g.slot}, Tier ${tier}. ${t.text}`, price: beastmasterPrice(tier), icon: g.icon, kind: 'gear', equipped: worn } : null;
         }).filter(Boolean);
         const arsenal = offer.arsenal.map(id => {
             const a = ARSENAL_DB[id];
@@ -151,6 +153,7 @@ export const itemMethods = {
         const stock = this.getShopStock();
         const it = [...stock.supplies, ...stock.foods, ...stock.gear, ...stock.arsenal, ...stock.revives].find(x => x.id === id);
         if (!it) return { ok: false, message: 'That item is sold out.' };
+        if (it.equipped) return { ok: false, message: 'Already equipped.' };
         if (this.player.gold < it.price) {
             sfx.playHurt();
             return { ok: false, message: `You need ${it.price - this.player.gold} more gold.` };
@@ -199,7 +202,7 @@ export const itemMethods = {
         const nextTier = { common: 'rare', rare: 'epic', epic: 'legendary' };
         let fuse = null;
         for (const t of ['common', 'rare', 'epic']) {
-            if (this.inventory.filter(it => it && it.rarity === t).length >= 3) { fuse = { from: t, to: nextTier[t] }; break; }
+            if (this.inventory.filter(it => it && it.rarity === t && !it.arsenalId).length >= 3) { fuse = { from: t, to: nextTier[t] }; break; }
         }
         const weapon = this.equipped.weapon;
         const enchants = [
@@ -217,9 +220,11 @@ export const itemMethods = {
 
     // [old] 
     craftUpgrade(fromTier, toTier) {
+        // Armory (arsenal) items are never fuel for the fuse
+        if (this.inventory.filter(it => it && it.rarity === fromTier && !it.arsenalId).length < 3) return;
         let removed = 0;
         for (let i = 0; i < this.inventory.length && removed < 3; i++) {
-            if (this.inventory[i] && this.inventory[i].rarity === fromTier) { this.inventory[i] = null; removed++; }
+            if (this.inventory[i] && this.inventory[i].rarity === fromTier && !this.inventory[i].arsenalId) { this.inventory[i] = null; removed++; }
         }
         if (removed === 3) {
             const item = this.generateProceduralItem(toTier);

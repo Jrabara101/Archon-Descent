@@ -27,7 +27,7 @@ await openHub();
 let r = await run(() => ({ cards: document.querySelectorAll('.hub-menagerie [data-companion]').length, drake: !!document.querySelector('[data-companion="drake"]') }));
 check('Menagerie: a card per companion, drake present', r.cards === 2 && r.drake, JSON.stringify(r));
 r = await run(() => (document.querySelector('.hub-menagerie .party-strip') || {}).textContent || '');
-check('Party strip shows Party 1/5 and the slot cost', /Party 1\/5/.test(r) && /150/.test(r), r);
+check('Party strip shows Party 1/2 (slots capped at the companion count) and the slot cost', /Party 1\/2/.test(r) && /150/.test(r), r);
 r = await run(() => (document.querySelector('[data-companion="drake"]') || {}).textContent || '');
 check('locked drake card shows its cost, role, stats, texts, food', /120/.test(r) && /Hoarding brawler/.test(r) && /\+15%|Hoard/.test(r) && /Charred Boar/.test(r) && /HP/.test(r) && /CRIT/.test(r), r);
 
@@ -38,6 +38,15 @@ check('Unlock spends 120', r.souls === 880 && r.un, JSON.stringify(r));
 await page.click('.party-strip [data-buy-slot]');
 r = await run(() => ({ slots: window.game.meta.partySlots, souls: window.game.meta.souls }));
 check('Buying slot 2 spends 150', r.slots === 2 && r.souls === 730, JSON.stringify(r));
+await page.waitForTimeout(200);
+r = await run(() => {
+    const g = window.game;
+    const strip = document.querySelector('.hub-menagerie .party-strip');
+    const ok = g.buyPartySlot();
+    return { button: !!strip.querySelector('[data-buy-slot]'), text: strip.textContent, ok, slots: g.meta.partySlots, souls: g.meta.souls };
+});
+check('FIX at 2 slots (= companion count) no buy button is shown', !r.button && /All slots open/.test(r.text), JSON.stringify(r));
+check('FIX buyPartySlot fails at the cap and souls are unchanged', r.ok === false && r.slots === 2 && r.souls === 730, JSON.stringify(r));
 
 await page.click('[data-companion="drake"] [data-party-toggle]');
 r = await run(() => window.game.meta.party);

@@ -476,7 +476,10 @@ export const runMethods = {
             level: this.level, player: this.player, inventory: this.inventory, equipped: this.equipped,
             loadout: this.loadout,
             zones: this.zones || [], smokeClouds: this.smokeClouds || [],
-            talents: this.talents, relics: this.relics, allies: this.allies, shopOffer: this.shopOffer || null, playerTraps: this.playerTraps,
+            talents: this.talents, relics: this.relics,
+            // lastTarget points at a live enemy object: never write it (it would duplicate the enemy into the save)
+            allies: this.allies.map(a => { if (!a || !('lastTarget' in a)) return a; const { lastTarget, ...rest } = a; return rest; }),
+            shopOffer: this.shopOffer || null, playerTraps: this.playerTraps,
             ambushTriggers: this.ambushTriggers, hordeTriggers: this.hordeTriggers, hordeState: this.hordeState,
             secretWalls: this.secretWalls, classLockedWalls: this.classLockedWalls, switchLinks: this.switchLinks, shaftLinks: this.shaftLinks, currents: this.currents,
             map: this.map, fog: this.fog, tileVariants: this.tileVariants,

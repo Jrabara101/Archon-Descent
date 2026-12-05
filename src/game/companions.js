@@ -1,5 +1,5 @@
 // Companions (Phase 1): party members that join a run, follow across floors and survive saves.
-import { COMPANION_DB, GAUGE_MAX, ULT_UNLOCK_LEVEL, companionStats, loyaltyState, companionActions, companionXpToNext, AFFECTION_START, AFFECTION_DECAY, COMPANION_LEVEL_CAP, SKILL_UNLOCK_LEVEL, FOOD_DB, FOOD_AFFECTION, FAVOURITE_AFFECTION, reviveCost } from './companionData.js';
+import { COMPANION_DB, GAUGE_MAX, ULT_UNLOCK_LEVEL, companionStats, loyaltyState, companionActions, companionXpToNext, AFFECTION_START, AFFECTION_DECAY, COMPANION_LEVEL_CAP, SKILL_UNLOCK_LEVEL, FOOD_DB, FOOD_AFFECTION, FAVOURITE_AFFECTION, reviveCost, COMPANION_DAMAGE_TAKEN, COMPANION_HUNT_RANGE, companionStartLevel } from './companionData.js';
 import { COMPANION_GEAR, gearTier } from './companionGearData.js';
 import { AStar } from './astar.js';
 import { computeHit } from './progression.js';
@@ -68,7 +68,7 @@ export const companionMethods = {
             if (seen.has(id) || !COMPANION_DB[id] || !this.companionState(id).unlocked) continue;
             seen.add(id); ids.push(id);
         }
-        const made = ids.slice(0, this.meta.partySlots || 1).map(id => this.makeCompanion(id, 1));
+        const made = ids.slice(0, this.meta.partySlots || 1).map(id => this.makeCompanion(id, companionStartLevel(this.player && this.player.lvl)));
         this.allies = (this.allies || []).filter(a => a.type !== 'companion').concat(made);
         this.placeCompanionsNearPlayer(made);
     },
@@ -80,6 +80,7 @@ export const companionMethods = {
             c.affection = Math.max(0, c.affection - AFFECTION_DECAY);
             c.barked = {};
             this.refreshCompanionStats(c);
+            if (!c.down) c.hp = c.maxHp; // a new floor patches up everyone still standing
         });
         this.placeCompanionsNearPlayer(list);
     },
@@ -91,8 +92,7 @@ export const companionMethods = {
         const pet = pets[0];
         this.allies = this.allies.filter(a => a.type !== 'pet');
         if (hasWolf) return;
-        const lvl = Math.min(COMPANION_LEVEL_CAP, Math.max(1, Math.floor(((this.player && this.player.lvl) || 1) / 2)));
-        const c = this.makeCompanion('wolf', lvl);
+        const c = this.makeCompanion('wolf', companionStartLevel(this.player && this.player.lvl));
         c.x = pet.x; c.y = pet.y; c.visualX = pet.x; c.visualY = pet.y;
         this.allies.push(c);
     },
@@ -147,7 +147,8 @@ export const companionMethods = {
     companionAct(c) {
         const loyalty = loyaltyState(c.affection);
         if (loyalty === 'sulking' && Math.random() < 0.25) return;
-        const adj = this.foesAdjacentTo(c);
+        // Only aware foes: a companion never wakes a sleeper (that would spoil the player's sneak attack).
+        const adj = this.foesAdjacentTo(c).filter(e => e.aware);
         // Badly hurt: back off toward the player (fights on if there is nowhere to go)
         if (c.hp < c.maxHp * 0.3 && adj.length > 0 && this.companionRetreat(c, adj.length)) return;
         if (c.level >= SKILL_UNLOCK_LEVEL && c.skillCd === 0 && loyalty !== 'sulking' && this.useCompanionSkill(c)) return;
@@ -156,7 +157,7 @@ export const companionMethods = {
             return;
         }
         const hunt = this.enemies
-            .filter(e => !e.dying && e.hp > 0 && e.aware && cheb(c, e) <= 6 && this.fog[e.y] && this.fog[e.y][e.x] === 2)
+            .filter(e => !e.dying && e.hp > 0 && e.aware && cheb(c, e) <= 6 && cheb(e, this.player) <= COMPANION_HUNT_RANGE && this.fog[e.y] && this.fog[e.y][e.x] === 2)
             .sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
         if (hunt && this.companionStep(c, hunt)) return;
         this.companionFollow(c);
@@ -239,7 +240,7 @@ export const companionMethods = {
             this.spawnDamageNumber(c.x, c.y, 'DODGE', c.color);
             return 0;
         }
-        const dmg = computeHit(raw, c.def);
+        const dmg = computeHit(raw * COMPANION_DAMAGE_TAKEN, c.def);
         c.hp -= dmg;
         this.triggerHitFlash(c); this.resetGhostDelay(c);
         if (attacker) this.triggerKnockback(c, attacker.x, attacker.y, 3);

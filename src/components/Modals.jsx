@@ -47,10 +47,10 @@ function Shop({ bark }) {
                         {list.map(it => {
                             const afford = hud && hud.gold >= it.price;
                             return (
-                                <button key={it.id} className="stock__item" disabled={!afford} onClick={() => setMsg(engine.buyShopItem(it.id))}>
+                                <button key={it.id} className="stock__item" data-stock={it.id} disabled={!afford || it.equipped} onClick={() => setMsg(engine.buyShopItem(it.id))}>
                                     <span className="stock__icon" aria-hidden="true"><GameIcon glyph={it.icon} /></span>
                                     <span className="stock__name">{it.name}<span className="stock__desc">{it.desc}</span></span>
-                                    <span className="stock__price num">{it.price}</span>
+                                    {it.equipped ? <span className="stock__price">Equipped</span> : <span className="stock__price num">{it.price}</span>}
                                 </button>
                             );
                         })}
