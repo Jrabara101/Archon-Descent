@@ -36,6 +36,7 @@ export const runMethods = {
         this.relics = [];
         this.allies = [];
         this.companionsPaid = false;
+        this.shopOffer = null;
         this.playerTraps = [];
         this.ambushTriggers = [];
         this.hordeTriggers = []; this.hordeState = null; this.hordeBreatherTimer = 0;
@@ -475,7 +476,7 @@ export const runMethods = {
             level: this.level, player: this.player, inventory: this.inventory, equipped: this.equipped,
             loadout: this.loadout,
             zones: this.zones || [], smokeClouds: this.smokeClouds || [],
-            talents: this.talents, relics: this.relics, allies: this.allies, playerTraps: this.playerTraps,
+            talents: this.talents, relics: this.relics, allies: this.allies, shopOffer: this.shopOffer || null, playerTraps: this.playerTraps,
             ambushTriggers: this.ambushTriggers, hordeTriggers: this.hordeTriggers, hordeState: this.hordeState,
             secretWalls: this.secretWalls, classLockedWalls: this.classLockedWalls, switchLinks: this.switchLinks, shaftLinks: this.shaftLinks, currents: this.currents,
             map: this.map, fog: this.fog, tileVariants: this.tileVariants,
@@ -547,6 +548,7 @@ export const runMethods = {
         this.player.path = [];
         this.talents = data.talents || []; this.relics = data.relics || []; this.allies = data.allies || [];
         this.migrateLegacyPet();
+        this.shopOffer = data.shopOffer || null;
         this.playerTraps = data.playerTraps || []; this.ambushTriggers = data.ambushTriggers || [];
         this.hordeTriggers = data.hordeTriggers || []; this.hordeState = data.hordeState || null; this.hordeBreatherTimer = 0;
         this.secretWalls = data.secretWalls || [];

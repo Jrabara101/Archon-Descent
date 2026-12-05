@@ -2,6 +2,9 @@ import { MERCHANT_BARKS, UNIQUE_ITEMS_DB, WEAPON_TRAITS, RELIC_POOL, CLASS_TALEN
 import { sfx } from './audio.js';
 import { derivePlayerStats, xpToNext, MAX_LEVEL, gearStatBonus, GEAR_RARITY_MULT, scaleEnemy } from './progression.js';
 import { SKILL_TUNING } from './data.js';
+import { COMPANION_DB, FOOD_DB } from './companionData.js';
+import { COMPANION_GEAR, gearTier, beastmasterPrice } from './companionGearData.js';
+import { ARSENAL_DB, arsenalFor, armoryPrice } from './arsenalData.js';
 
 export const itemMethods = {
     // [old] 
@@ -96,37 +99,100 @@ export const itemMethods = {
         this.checkAchievements();
     },
 
+    // The Merchant's rotating shelves for this floor: chosen once (Math.random, so the daily seeded stream is
+    // untouched), stored on the engine and in the run save.
+    getShopOffer() {
+        if (this.shopOffer && this.shopOffer.level === this.level) return this.shopOffer;
+        const pick = (list, n) => {
+            const pool = list.slice();
+            const out = [];
+            while (out.length < n && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+            return out;
+        };
+        const party = new Set(this.companions().map(c => c.cid));
+        const ownedGear = Object.values(COMPANION_GEAR).filter(g => party.has(g.companion) && ((this.meta.companionGear || {})[g.id] || 0) > 0).map(g => g.id);
+        const cls = this.player ? this.player.classType : null;
+        const ownedArsenal = arsenalFor(cls).filter(a => ((this.meta.arsenal || {})[a.id] || 0) > 0).map(a => a.id);
+        this.shopOffer = { level: this.level, gear: pick(ownedGear, 3), arsenal: pick(ownedArsenal, 2) };
+        return this.shopOffer;
+    },
+
     getShopStock() {
-        const items = [
-            { id: 'pot_hp', name: 'Health Potion', desc: 'Restores 50 HP.', price: 20, icon: '🍎' },
-            { id: 'pot_mp', name: 'Mana Potion', desc: 'Restores 50 MP.', price: 20, icon: '🧪' },
-            { id: 'gear', name: 'Mystery Gear', desc: 'A random piece of equipment.', price: 100, icon: '💎' }
+        const supplies = [
+            { id: 'pot_hp', name: 'Health Potion', desc: 'Restores 50 HP.', price: 20, icon: '🍎', kind: 'supply' },
+            { id: 'pot_mp', name: 'Mana Potion', desc: 'Restores 50 MP.', price: 20, icon: '🧪', kind: 'supply' },
+            { id: 'gear', name: 'Mystery Gear', desc: 'A random piece of equipment.', price: 100, icon: '💎', kind: 'supply' }
         ];
-        return items;
+        const foods = Object.values(FOOD_DB).map(f => ({ id: f.id, name: f.name, desc: 'Feeds your whole party. Favourites count double.', price: f.price, icon: f.icon, kind: 'food' }));
+        const offer = this.getShopOffer();
+        const gear = offer.gear.map(id => {
+            const g = COMPANION_GEAR[id];
+            const tier = (this.meta.companionGear || {})[id] || 0;
+            const t = g && tier > 0 && gearTier(g, tier);
+            return t ? { id, name: g.name, desc: `${COMPANION_DB[g.companion].name} ${g.slot}, Tier ${tier}. ${t.text}`, price: beastmasterPrice(tier), icon: g.icon, kind: 'gear' } : null;
+        }).filter(Boolean);
+        const arsenal = offer.arsenal.map(id => {
+            const a = ARSENAL_DB[id];
+            const tier = (this.meta.arsenal || {})[id] || 0;
+            const t = a && tier > 0 && a.tiers[tier - 1];
+            return t ? { id, name: a.name, desc: `Tier ${tier}. ${t.text}`, price: armoryPrice(tier), icon: a.icon, kind: 'arsenal' } : null;
+        }).filter(Boolean);
+        const revives = this.getRevives().map(r => ({ id: `revive_${r.cid}`, name: `Revive ${r.name}`, desc: `Level ${r.level}. Returns at half health.`, price: r.price, icon: r.icon, kind: 'revive' }));
+        return { supplies, foods, gear, arsenal, revives };
     },
 
     openShop() {
+        this.getShopOffer();
         this.emitHud();
         this.ui.openModal('shop', { bark: MERCHANT_BARKS[Math.floor(Math.random() * MERCHANT_BARKS.length)] });
     },
 
     buyShopItem(id) {
-        const it = this.getShopStock().find(x => x.id === id);
+        const stock = this.getShopStock();
+        const it = [...stock.supplies, ...stock.foods, ...stock.gear, ...stock.arsenal, ...stock.revives].find(x => x.id === id);
         if (!it) return { ok: false, message: 'That item is sold out.' };
         if (this.player.gold < it.price) {
             sfx.playHurt();
             return { ok: false, message: `You need ${it.price - this.player.gold} more gold.` };
         }
-        if (id === 'gear' && !this.inventory.includes(null)) return { ok: false, message: 'Your bag is full. Drop something first.' };
+        const refuse = (message) => { sfx.playHurt(); return { ok: false, message }; };
+        let msg = `Bought ${it.name}.`;
+        if (it.kind === 'revive') {
+            return this.reviveCompanion(id.slice('revive_'.length)); // takes its own gold, only on success
+        } else if (it.kind === 'food') {
+            const res = this.feedParty(id);
+            if (!res.ok) return res;
+            msg = res.message;
+        } else if (it.kind === 'gear') {
+            const g = COMPANION_GEAR[id];
+            const c = this.companions().find(x => x.cid === g.companion);
+            if (!c) return refuse(`${COMPANION_DB[g.companion].name} is not in your party.`);
+            c.gear = { ...c.gear, [g.slot]: { id, tier: (this.meta.companionGear || {})[id] } };
+            this.refreshCompanionStats(c);
+            msg = `${c.name} equips ${g.name}.`;
+        } else if (it.kind === 'arsenal') {
+            if (!this.inventory.includes(null)) return refuse('Your bag is full. Drop something first.');
+            const a = ARSENAL_DB[id];
+            const tier = (this.meta.arsenal || {})[id];
+            const t = a.tiers[tier - 1];
+            const item = { id: `it_${Math.random().toString(36).substr(2, 9)}`, name: a.name, type: a.slot, rarity: 'epic', statBonus: t.statBonus, icon: a.icon, arsenalId: id, arsenalTier: tier };
+            if (t.enchant) item.enchant = t.enchant;
+            if (t.uniqueEffect) item.uniqueEffect = t.uniqueEffect;
+            if (t.skillMod) item.arsenalSkillMod = t.skillMod;
+            if (t.onKill) item.arsenalOnKill = t.onKill;
+            this.addItemToInventory(item);
+        } else {
+            if (id === 'gear' && !this.inventory.includes(null)) return { ok: false, message: 'Your bag is full. Drop something first.' };
+            if (id === 'pot_hp') this.player.potions.hp++;
+            else if (id === 'pot_mp') this.player.potions.mp++;
+            else if (id === 'gear') this.addItemToInventory(this.generateProceduralItem());
+        }
         this.player.gold -= it.price;
-        if (id === 'pot_hp') this.player.potions.hp++;
-        else if (id === 'pot_mp') this.player.potions.mp++;
-        else if (id === 'gear') this.addItemToInventory(this.generateProceduralItem());
         sfx.playLoot();
-        this.logMessage(`Bought ${it.name}.`, 'log-system');
+        this.logMessage(msg, 'log-system');
         this.emitHud();
         this.saveAutosave();
-        return { ok: true, message: `Bought ${it.name}.` };
+        return { ok: true, message: msg };
     },
 
     getAnvilOptions() {

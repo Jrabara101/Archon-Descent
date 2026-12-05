@@ -32,23 +32,31 @@ function Shop({ bark }) {
     const hud = useStore(s => s.hud);
     const [msg, setMsg] = useState(null);
     const stock = engine.getShopStock();
+    const sections = [['Supplies', stock.supplies], ['Food', stock.foods], ['Beastmaster', stock.gear], ['Armory', stock.arsenal], ['Revive', stock.revives]];
     return (
         <Modal title="Merchant camp" tone="epic"
             actions={<button className="btn" onClick={() => ui.closeModal('shop')}>Leave camp</button>}>
             <p className="modal__lede">“{bark}”</p>
             <p className="modal__gold num"><GameIcon iconKey="coin" /> {hud ? hud.gold : 0} gold</p>
-            <div className="stock">
-                {stock.map(it => {
-                    const afford = hud && hud.gold >= it.price;
-                    return (
-                        <button key={it.id} className="stock__item" disabled={!afford} onClick={() => setMsg(engine.buyShopItem(it.id))}>
-                            <span className="stock__icon" aria-hidden="true"><GameIcon glyph={it.icon} /></span>
-                            <span className="stock__name">{it.name}<span className="stock__desc">{it.desc}</span></span>
-                            <span className="stock__price num">{it.price}</span>
-                        </button>
-                    );
-                })}
-            </div>
+            {sections.map(([title, list]) => (list.length > 0 || title !== 'Revive') && (
+                <div key={title}>
+                    <h3 className="modal__section">{title}</h3>
+                    {title === 'Food' && <p className="muted">Feeds your whole party. Favourites count double.</p>}
+                    {list.length === 0 && <p className="muted">Nothing on offer this floor.</p>}
+                    <div className="stock">
+                        {list.map(it => {
+                            const afford = hud && hud.gold >= it.price;
+                            return (
+                                <button key={it.id} className="stock__item" disabled={!afford} onClick={() => setMsg(engine.buyShopItem(it.id))}>
+                                    <span className="stock__icon" aria-hidden="true"><GameIcon glyph={it.icon} /></span>
+                                    <span className="stock__name">{it.name}<span className="stock__desc">{it.desc}</span></span>
+                                    <span className="stock__price num">{it.price}</span>
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+            ))}
             {msg && <p className={msg.ok ? 'ok' : 'warn'} role="status">{msg.message}</p>}
         </Modal>
     );
@@ -59,6 +67,7 @@ function Anvil() {
     useStore(s => s.hud); // re-read options whenever gold or inventory changes
     const opts = engine.getAnvilOptions();
     const gold = engine.player ? engine.player.gold : 0;
+    const revives = engine.getRevives();
     return (
         <Modal title="Arcane anvil" tone="orange"
             actions={<button className="btn" onClick={() => ui.closeModal('anvil')}>Leave the anvil</button>}>
@@ -83,6 +92,21 @@ function Anvil() {
                     ))}
                 </div>
             ) : <p className="muted">Equip a weapon to enchant it.</p>}
+
+            {revives.length > 0 && (
+                <>
+                    <h3 className="modal__section">Revive companions</h3>
+                    <div className="stock">
+                        {revives.map(r => (
+                            <button key={r.cid} className="stock__item" disabled={gold < r.price} onClick={() => engine.reviveCompanion(r.cid)}>
+                                <span className="stock__icon" aria-hidden="true">{r.icon}</span>
+                                <span className="stock__name">Revive {r.name}<span className="stock__desc">Level {r.level}. Returns at half health.</span></span>
+                                <span className="stock__price num">{r.price}</span>
+                            </button>
+                        ))}
+                    </div>
+                </>
+            )}
         </Modal>
     );
 }

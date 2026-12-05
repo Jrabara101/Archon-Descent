@@ -34,6 +34,10 @@ export const SKILL_ACTIONS = {
             const enemy = this.enemies.find(e => e.x === tx && e.y === ty && !e.dying);
             if (enemy) {
                 this.applyStatus(enemy, 'stun', ctx.t5 ? 3 : 2);
+                for (const it of [this.equipped.weapon, this.equipped.shield]) {
+                    const mod = it && it.arsenalSkillMod;
+                    if (mod && mod.skill === 'shield_slam') this.applyStatus(enemy, mod.addStatus.type, mod.addStatus.turns, { source: it.name });
+                }
                 enemy.hp -= this.applyDamageToEnemy(enemy, this.getPlayerAttack() * ctx.power);
                 this.triggerHitFlash(enemy); this.triggerKnockback(enemy, this.player.x, this.player.y, KNOCK.heavy); this.resetGhostDelay(enemy);
                 this.spawnDamageNumber(tx, ty, 'SLAM!', '#facc15');

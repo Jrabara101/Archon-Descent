@@ -77,7 +77,8 @@ check('legacy pet migrates to one wolf', r.ok && r.comps.length === 1 && r.comps
 
 r = await run(() => {
     const g = window.game;
-    return { stock: g.getShopStock().map(i => i.id), legacy: g.allies.length };
+    const s = g.getShopStock();
+    return { stock: [...s.supplies, ...s.foods, ...s.gear, ...s.arsenal, ...s.revives].map(i => i.id), legacy: g.allies.length };
 });
 check('merchant has no pet stock', !r.stock.includes('pet'), JSON.stringify(r));
 

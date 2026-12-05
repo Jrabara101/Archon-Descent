@@ -1,5 +1,5 @@
 // Companions (Phase 1): party members that join a run, follow across floors and survive saves.
-import { COMPANION_DB, GAUGE_MAX, ULT_UNLOCK_LEVEL, companionStats, loyaltyState, companionActions, companionXpToNext, AFFECTION_START, AFFECTION_DECAY, COMPANION_LEVEL_CAP, SKILL_UNLOCK_LEVEL } from './companionData.js';
+import { COMPANION_DB, GAUGE_MAX, ULT_UNLOCK_LEVEL, companionStats, loyaltyState, companionActions, companionXpToNext, AFFECTION_START, AFFECTION_DECAY, COMPANION_LEVEL_CAP, SKILL_UNLOCK_LEVEL, FOOD_DB, FOOD_AFFECTION, FAVOURITE_AFFECTION, reviveCost } from './companionData.js';
 import { COMPANION_GEAR, gearTier } from './companionGearData.js';
 import { AStar } from './astar.js';
 import { computeHit } from './progression.js';
@@ -495,6 +495,42 @@ export const companionMethods = {
 
     companionBarkAll(event) {
         for (const c of this.companions()) if (!c.down) this.companionBark(c, event);
+    },
+
+    // ---------------------------------------------------------------- food and revival (Task 7)
+
+    // Feeds every standing companion: favourite food counts double. Gold is the caller's business.
+    feedParty(foodId) {
+        const food = FOOD_DB[foodId];
+        const fed = this.companions().filter(c => !c.down);
+        if (!food || fed.length === 0) return { ok: false, message: 'No companion is able to eat.' };
+        for (const c of fed) {
+            const fav = COMPANION_DB[c.cid].favouriteFood === foodId;
+            c.affection = Math.min(100, (c.affection || 0) + (fav ? FAVOURITE_AFFECTION : FOOD_AFFECTION));
+            this.refreshCompanionStats(c);
+            if (fav) this.companionBark(c, 'fed');
+        }
+        return { ok: true, message: `The party enjoys the ${food.name}.` };
+    },
+
+    getRevives() {
+        return this.companions().filter(c => c.down).map(c => ({ cid: c.cid, name: c.name, icon: c.icon, level: c.level, price: reviveCost(c.level) }));
+    },
+
+    reviveCompanion(cid) {
+        const c = this.companions().find(x => x.cid === cid && x.down);
+        if (!c) return { ok: false, message: 'Nobody there needs reviving.' };
+        const price = reviveCost(c.level);
+        if (this.player.gold < price) return { ok: false, message: `You need ${price - this.player.gold} more gold.` };
+        this.player.gold -= price;
+        c.down = false;
+        this.refreshCompanionStats(c);
+        c.hp = Math.max(1, Math.ceil(c.maxHp * 0.5));
+        this.logMessage(`${c.name} is back on its feet.`, 'log-system');
+        this.companionBark(c, 'revived');
+        this.emitHud();
+        this.saveAutosave();
+        return { ok: true, message: `${c.name} is revived.` };
     },
 
     // The run is over: each party companion banks bond XP for the next visit.

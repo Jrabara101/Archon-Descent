@@ -274,6 +274,21 @@ export const combatMethods = {
         if (shot === 'ranged' && isCrit && this.passiveT5('steady_aim')) this.pierceBehind(enemy, rawDmg);
 
         if (enemy.hp <= 0 && !calm) { this.hitStop(70); this.triggerCameraShake(10, 150); }
+        // Arsenal kill effect: a melee kill splashes pct% of the killing blow onto every enemy beside the victim
+        if (!shot && enemy.hp <= 0 && dmg > 0) {
+            for (const it of [this.equipped.weapon, this.equipped.shield]) {
+                const k = it && it.arsenalOnKill;
+                if (!k || k.kind !== 'explode') continue;
+                this.enemies.forEach(o => {
+                    if (o === enemy || o.dying || o.hp <= 0 || Math.max(Math.abs(o.x - enemy.x), Math.abs(o.y - enemy.y)) !== 1) return;
+                    const bd = this.applyDamageToEnemy(o, Math.ceil(dmg * k.pct / 100));
+                    o.hp -= bd; o.aware = true;
+                    this.triggerHitFlash(o); this.resetGhostDelay(o);
+                    if (bd > 0) this.spawnDamageNumber(o.x, o.y, `-${bd}`, '#fb923c');
+                });
+                this.spawnSparks(enemy.x, enemy.y);
+            }
+        }
         this.checkEnemyDeaths();
 
         // Berserker's Fury talent: below 30% HP, chance to immediately strike again
@@ -800,21 +815,6 @@ export const combatMethods = {
         this.logMessage(`${enemy.name} triggers your snare trap!`, 'log-combat-player');
         sfx.playHit();
         this.checkEnemyDeaths();
-    },
-
-    // [old] 
-    recruitPet() {
-        if (this.allies.some(a => a.type === 'pet')) return;
-        let x = this.player.x, y = this.player.y;
-        const adj = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];
-        for (const [dx, dy] of adj) {
-            if (this.isFreeSpawnTile(x + dx, y + dy)) { x += dx; y += dy; break; }
-        }
-        this.allies.push({ x, y, visualX: x, visualY: y, icon: '🐺', color: '#38bdf8', name: 'Spirit Wolf', type: 'pet', atk: 4 + Math.floor(this.player.lvl * 0.5), hitFlash: 0, knockX: 0, knockY: 0 });
-        sfx.playLevelUp();
-        this.logMessage('A Spirit Wolf now fights at your side!', 'log-loot');
-        this.updateStatsUI();
-        this.checkAchievements();
     },
 
     // [new] 
