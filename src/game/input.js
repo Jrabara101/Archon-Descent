@@ -103,6 +103,7 @@ export const inputMethods = {
             else if (e.key === '5') { e.preventDefault(); this.useUltimate(); }
             else if (e.key === '6') { e.preventDefault(); this.useSkill3(); }
             else if (e.key === ' ' || e.key === '.') { e.preventDefault(); this.waitTurn(); }
+            else if ((e.code === 'KeyC' || e.key === '7') && this.settings.manualCompanionUlt) { e.preventDefault(); this.fireCompanionUltimate(); }
             else if (e.code === 'KeyF' && this.player.classType === 'ranger') { e.preventDefault(); this.shootNearest(); }
         };
         document.addEventListener('keydown', this._onKeyDown);

@@ -435,6 +435,7 @@ export const itemMethods = {
 
     // [old] 
     addItemToInventory(item) {
+        if (item && item.rarity === 'legendary') this.companionBarkAll('legendary');
         for (let i = 0; i < this.inventory.length; i++) {
             if (this.inventory[i] === null) { this.inventory[i] = item; this.updateInventoryUI(); return true; }
         }

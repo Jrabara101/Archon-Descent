@@ -1,5 +1,5 @@
 // Companions (Phase 1): party members that join a run, follow across floors and survive saves.
-import { COMPANION_DB, companionStats, loyaltyState, companionActions, companionXpToNext, AFFECTION_START, AFFECTION_DECAY, COMPANION_LEVEL_CAP, SKILL_UNLOCK_LEVEL } from './companionData.js';
+import { COMPANION_DB, GAUGE_MAX, ULT_UNLOCK_LEVEL, companionStats, loyaltyState, companionActions, companionXpToNext, AFFECTION_START, AFFECTION_DECAY, COMPANION_LEVEL_CAP, SKILL_UNLOCK_LEVEL } from './companionData.js';
 import { COMPANION_GEAR, gearTier } from './companionGearData.js';
 import { AStar } from './astar.js';
 import { computeHit } from './progression.js';
@@ -127,6 +127,7 @@ export const companionMethods = {
     companionTurn(c) {
         if (c.down) { this.companionFollow(c); return; }
         if (c.skillCd > 0) c.skillCd--;
+        if (c.wyrmTurns > 0 && --c.wyrmTurns === 0) c.icon = COMPANION_DB[c.cid].icon;
         const stunned = this.processStatuses(c);
         if (c.hp <= 0) { this.knockDownCompanion(c, 'its wounds'); return; }
         const regen = this.companionEffects(c, null, 'regen')
@@ -140,6 +141,7 @@ export const companionMethods = {
         if (stunned) return;
         const n = companionActions(c.spd, Math.max(1, this.player.turnNo || 0));
         for (let i = 0; i < n && !c.down && this.player.hp > 0; i++) this.companionAct(c);
+        if (!c.down && !this.settings.manualCompanionUlt && c.gauge >= GAUGE_MAX && this.ultimateTargets(c, 4).length > 0) this.fireCompanionUltimate(c);
     },
 
     companionAct(c) {
@@ -198,6 +200,7 @@ export const companionMethods = {
 
     companionAttack(c, enemy, mult = 1) {
         let raw = c.atk * mult;
+        if (c.wyrmTurns > 0) raw *= 1.3;
         if (COMPANION_DB[c.cid].passive.id === 'pack_instinct' && enemy === this.lastPlayerTarget) raw *= 1 + this.passiveAmount(c) / 100;
         const weapon = this.companionEffects(c, 'weapon');
         for (const e of weapon) if (e.kind === 'bonusVsStatus' && this.hasStatus(enemy, e.status)) raw *= 1 + e.pct / 100;
@@ -261,7 +264,7 @@ export const companionMethods = {
     knockDownCompanion(c, sourceName) {
         Object.assign(c, { down: true, hp: 0, gauge: 0, statuses: [] });
         this.logMessage(`${c.name} is knocked down${sourceName ? ` by ${sourceName}` : ''}!`, 'log-combat-enemy');
-        if (this.companionBark) this.companionBark(c, 'down');
+        this.companionBark(c, 'down');
     },
 
     // An enemy's melee blow lands on a companion instead of the player.
@@ -331,7 +334,7 @@ export const companionMethods = {
     // Enemies within range (Chebyshev) with a clear line from the companion, nearest first.
     companionSkillTargets(c, range) {
         return this.enemies
-            .filter(e => !e.dying && e.hp > 0 && cheb(c, e) <= range && this.hasClearLine(c.x, c.y, e.x, e.y))
+            .filter(e => !e.dying && e.hp > 0 && e.aware && cheb(c, e) <= range && this.hasClearLine(c.x, c.y, e.x, e.y))
             .sort((a, b) => cheb(c, a) - cheb(c, b) || Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y));
     },
 
@@ -375,5 +378,128 @@ export const companionMethods = {
             for (const s of mods.statuses) this.applyStatus(e, s.type, s.turns, { source: c.name });
         }
         return true;
-    }
+    },
+
+    // ---------------------------------------------------------------- bond gauge, ultimates, barks (Task 6)
+
+    addGauge(c, n) {
+        if (c.down || c.level < ULT_UNLOCK_LEVEL) return;
+        const gain = loyaltyState(c.affection) === 'devoted' ? n * 1.25 : n;
+        c.gauge = Math.min(GAUGE_MAX, (c.gauge || 0) + Math.round(gain));
+    },
+
+    // The player's blow charges the whole party; the companion already fighting that foe gets extra.
+    addGaugeFromPlayerHit(enemy) {
+        for (const c of this.companions()) {
+            this.addGauge(c, 8);
+            if (c.lastTarget === enemy) this.addGauge(c, 10);
+        }
+    },
+
+    // Aware, living enemies in view within range (Chebyshev) of the companion.
+    ultimateTargets(c, range = Infinity) {
+        return this.enemies.filter(e => !e.dying && e.hp > 0 && e.aware && cheb(c, e) <= range && this.fog[e.y] && this.fog[e.y][e.x] === 2);
+    },
+
+    ultimateMods(c) {
+        const mods = this.companionEffects(c, null, 'ultMod');
+        return {
+            mult: 1 + sum(mods, 'dmgPct') / 100,
+            extra: sum(mods, 'extraTurns'),
+            heal: sum(mods, 'healPlayerPct'),
+            statuses: mods.filter(m => m.addStatus).map(m => m.addStatus)
+        };
+    },
+
+    // Fires c, or the first standing companion with a full gauge. Returns whether an ultimate fired.
+    fireCompanionUltimate(c = null) {
+        const ready = (x) => !x.down && x.level >= ULT_UNLOCK_LEVEL && x.gauge >= GAUGE_MAX;
+        const who = c ? (ready(c) ? c : null) : this.companions().find(ready);
+        if (!who) return false;
+        const ult = COMPANION_DB[who.cid].ultimate;
+        const mods = this.ultimateMods(who);
+        who.gauge = 0;
+        this.showLoreToast(`${who.icon} ${who.name.toUpperCase()} - ${ult.name.toUpperCase()}!`);
+        if (!this.calmMotion()) this.triggerCameraShake(10, 250);
+        this.spawnLevelUpParticles();
+        if (ult.id === 'alpha_howl') this.ultAlphaHowl(who, mods);
+        else if (ult.id === 'wyrmfire') this.ultWyrmfire(who, mods);
+        if (mods.heal > 0 && this.player.hp > 0) {
+            const heal = Math.min(this.player.maxHp - this.player.hp, Math.ceil(this.player.maxHp * mods.heal / 100));
+            if (heal > 0) { this.player.hp += heal; this.spawnDamageNumber(this.player.x, this.player.y, `+${heal}`, '#34d399'); }
+        }
+        this.checkEnemyDeaths();
+        this.updateStatsUI();
+        return true;
+    },
+
+    ultAlphaHowl(c, mods) {
+        const tier5 = this.companionTier(c) >= 5;
+        const count = tier5 ? 5 : 3;
+        const atk = Math.round(c.atk * 0.6 * mods.mult);
+        const spots = [];
+        for (let r = 1; r <= 3 && spots.length < count; r++) {
+            for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) {
+                if (spots.length >= count || Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+                const x = c.x + dx, y = c.y + dy;
+                if (this.isFreeSpawnTile(x, y) && !spots.some(s => s.x === x && s.y === y)) spots.push({ x, y });
+            }
+        }
+        for (const s of spots) {
+            this.allies.push({ x: s.x, y: s.y, visualX: s.x, visualY: s.y, type: 'summon', spectral: true, t5: tier5, name: 'Spectral Wolf', icon: '🐺', color: '#93c5fd', turnsLeft: 8 + mods.extra, atk, hitFlash: 0, knockX: 0, knockY: 0 });
+        }
+        this.logMessage(`${c.name} howls! ${spots.length} spectral wolves answer.`, 'log-combat-player');
+        for (const e of this.ultimateTargets(c)) {
+            this.applyStatus(e, 'stun', 1);
+            for (const s of mods.statuses) this.applyStatus(e, s.type, s.turns, { source: c.name });
+        }
+    },
+
+    ultWyrmfire(c, mods) {
+        const tier5 = this.companionTier(c) >= 5;
+        this.logMessage(`${c.name} unleashes Wyrmfire!`, 'log-combat-player');
+        for (const e of this.ultimateTargets(c, 4)) {
+            if (this.fxBeam) this.fxBeam(c.x, c.y, e.x, e.y, c.color, 360);
+            this.companionAttack(c, e, 1.5 * mods.mult);
+            if (e.hp > 0) {
+                this.applyStatus(e, 'burn', 3, { source: c.name });
+                for (const s of mods.statuses) this.applyStatus(e, s.type, s.turns, { source: c.name });
+            }
+            if (tier5) this.placeLavaPatch(e.x, e.y);
+        }
+        c.wyrmTurns = 3 + mods.extra;
+        c.icon = COMPANION_DB[c.cid].evolvedIcon || c.icon;
+    },
+
+    // A spectral wolf made a kill: Tier V howls extend every wolf's stay.
+    spectralKill(a) {
+        if (!a.t5) return;
+        for (const w of this.allies) if (w.spectral) w.turnsLeft++;
+    },
+
+    companionBark(c, event) {
+        if (!c || c.barked[event]) return;
+        const line = COMPANION_DB[c.cid].barks[event];
+        if (!line) return;
+        c.barked[event] = true;
+        this.showLoreToast(`${c.icon} ${c.name}: "${line}"`);
+    },
+
+    companionBarkAll(event) {
+        for (const c of this.companions()) if (!c.down) this.companionBark(c, event);
+    },
+
+    // The run is over: each party companion banks bond XP for the next visit.
+    endRunCompanions() {
+        if (this.companionsPaid || !this.companionsAllowed()) return;
+        const list = this.companions();
+        if (list.length === 0) return;
+        this.companionsPaid = true;
+        for (const c of list) {
+            const st = this.companionState(c.cid);
+            const bondXp = st.bondXp + Math.floor((c.affection || 0) / 10) + Math.floor((this.level || 0) / 2);
+            this.meta.companions = { ...this.meta.companions, [c.cid]: { unlocked: st.unlocked, tier: st.tier, bondXp } };
+        }
+        this.saveMeta();
+    },
 };

@@ -35,6 +35,7 @@ export const runMethods = {
         this.talents = [];
         this.relics = [];
         this.allies = [];
+        this.companionsPaid = false;
         this.playerTraps = [];
         this.ambushTriggers = [];
         this.hordeTriggers = []; this.hordeState = null; this.hordeBreatherTimer = 0;
@@ -291,6 +292,7 @@ export const runMethods = {
         this.checkAchievements();
 
         this.gameOverHandled = true;
+        this.endRunCompanions();
         music.stop();
         sfx.playVictory();
         this.ui.openModal('bossRushVictory', {
@@ -337,6 +339,7 @@ export const runMethods = {
     handleGameOver() {
         if (this.gameOverHandled) return;
         this.gameOverHandled = true;
+        this.endRunCompanions();
         this.cancelVisuals(); // no skill visual from the fatal turn fires after the run is over
         this.clearAutosave();
         music.stop();
@@ -461,6 +464,7 @@ export const runMethods = {
     },
 
     openEpilogue() {
+        this.endRunCompanions();
         this.ui.openModal('epilogue', { classType: this.player ? this.player.classType : null });
     },
 

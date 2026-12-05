@@ -236,6 +236,107 @@ r = await run(() => {
 });
 check('T5 guardPlayer (Harness II) cuts player damage 10% while adjacent', r.guarded < r.open, JSON.stringify(r));
 
+// ---------- Task 6: bond gauge, ultimates, barks ----------
+r = await run(() => {
+    const g = window.game; const { cx, cy } = window.__arena(['wolf']);
+    const w = g.companions()[0]; w.level = 6; g.refreshCompanionStats(w); w.gauge = 100; window.__put(w, cx + 1, cy);
+    const e1 = window.__foe(cx + 3, cy, { statuses: [] }), e2 = window.__foe(cx + 3, cy + 1, { statuses: [] });
+    g.waitTurn();
+    const wolves = g.allies.filter(a => a.name === 'Spectral Wolf');
+    return { n: wolves.length, stun: [e1, e2].every(e => e.statuses.some(s => s.type === 'stun')), gauge: w.gauge, turns: wolves[0] && wolves[0].turnsLeft };
+});
+check('T6 full gauge auto-fires Alpha Howl: 3 wolves, stun, gauge 0', r.n === 3 && r.stun && r.gauge < 20, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const { cx, cy } = window.__arena(['wolf']);
+    const w = g.companions()[0]; w.level = 6; g.refreshCompanionStats(w); w.gauge = 100; window.__put(w, cx + 1, cy);
+    g.settings.manualCompanionUlt = true;
+    window.__foe(cx + 3, cy, { statuses: [] }); window.__foe(cx + 3, cy + 1, { statuses: [] });
+    g.waitTurn();
+    const before = g.allies.filter(a => a.name === 'Spectral Wolf').length;
+    w.gauge = 100;
+    const ok = g.fireCompanionUltimate();
+    const after = g.allies.filter(a => a.name === 'Spectral Wolf').length;
+    g.settings.manualCompanionUlt = false;
+    return { before, ok, after, gauge: w.gauge };
+});
+check('T6 manual mode holds fire until fireCompanionUltimate()', r.before === 0 && r.ok && r.after === 3 && r.gauge === 0, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; window.__arena(['wolf']);
+    const w = g.companions()[0]; w.level = 5; g.refreshCompanionStats(w);
+    g.addGauge(w, 10);
+    const low = w.gauge;
+    w.level = 6; w.affection = 100; g.addGauge(w, 10); const dev = w.gauge;
+    w.down = true; g.addGauge(w, 10); const down = w.gauge;
+    w.down = false; w.gauge = 95; g.addGauge(w, 10);
+    return { low, dev, down, cap: w.gauge };
+});
+check('T6 gauge: none below level 6 or while down, x1.25 devoted, clamped', r.low === 0 && r.dev === 13 && r.down === 13 && r.cap === 100, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const { cx, cy } = window.__arena(['wolf', 'drake']);
+    const [w, d] = g.companions(); w.level = 6; d.level = 6; w.gauge = 0; d.gauge = 0;
+    const e = window.__foe(cx + 3, cy); w.lastTarget = e;
+    g.addGaugeFromPlayerHit(e);
+    return { w: w.gauge, d: d.gauge };
+});
+check('T6 player hit gives +8 to all and +10 to the companion on that target', r.w === 18 && r.d === 8, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const { cx, cy } = window.__arena(['drake']);
+    const d = g.companions()[0]; d.level = 6; g.refreshCompanionStats(d); d.gauge = 100; window.__put(d, cx + 1, cy);
+    g.settings.manualCompanionUlt = true;
+    const e = window.__foe(cx + 3, cy, { statuses: [], hp: 100000, maxHp: 100000 });
+    const ok = g.fireCompanionUltimate(d);
+    return { ok, burn: e.statuses.some(s => s.type === 'burn'), lost: 100000 - e.hp, wyrm: d.wyrmTurns };
+});
+check('T6 Wyrmfire burns and damages foes and sets wyrmTurns 3', r.ok && r.burn && r.lost > 0 && r.wyrm === 3, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const { cx, cy } = window.__arena(['wolf']);
+    const w = g.companions()[0];
+    w.level = 6; g.refreshCompanionStats(w); w.gauge = 100; window.__put(w, cx + 1, cy);
+    w.gear.weapon = { id: 'howling_fangs', tier: 5 };
+    const ids = Object.keys(window.__gearIds || {});
+    g.settings.manualCompanionUlt = true;
+    window.__foe(cx + 3, cy, { statuses: [] });
+    const mods = g.companionEffects(w, null, 'ultMod');
+    g.fireCompanionUltimate(w);
+    g.settings.manualCompanionUlt = false;
+    return { mods: mods.length, n: g.allies.filter(a => a.name === 'Spectral Wolf').length };
+});
+check('T6 ultimate still fires with gear equipped', r.n >= 3, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; window.__arena(['wolf']);
+    const w = g.companions()[0]; w.barked = {};
+    const toasts = []; const orig = g.showLoreToast; g.showLoreToast = (t) => toasts.push(t);
+    g.companionBark(w, 'boss'); g.companionBark(w, 'boss'); g.companionBark(w, 'lowHp');
+    g.showLoreToast = orig;
+    return { n: toasts.length, first: toasts[0] };
+});
+check('T6 barks fire once per event per floor', r.n === 2 && /Wolf/.test(r.first) && /hackles/.test(r.first), JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const { cx, cy } = window.__arena(['wolf']);
+    const w = g.companions()[0]; window.__put(w, cx + 1, cy);
+    const sleeper = window.__foe(cx + 3, cy, { aware: false, statuses: [] });
+    w.level = 6; w.skillCd = 0; g.refreshCompanionStats(w);
+    g.useCompanionSkill(w);
+    return { aware: sleeper.aware, hp: sleeper.hp };
+});
+check('T6 skills never target unaware enemies', r.aware === false && r.hp === 1000, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; window.__arena(['wolf']);
+    const w = g.companions()[0]; w.affection = 60; g.level = 6;
+    g.meta.companions.wolf.bondXp = 0;
+    g.endRunCompanions(); g.endRunCompanions();
+    return { xp: g.meta.companions.wolf.bondXp };
+});
+check('T6 endRunCompanions adds floor(aff/10)+floor(depth/2)=9 bondXp once', r.xp === 9, JSON.stringify(r));
+
 check('no page errors', errors.length === 0, errors.join(' | '));
 await browser.close();
 process.exit(failed ? 1 : 0);

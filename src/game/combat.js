@@ -42,6 +42,7 @@ export const combatMethods = {
             this.bumpStat('phoenixSaves', 1);
         }
         if (this.player.hp < 0) this.player.hp = 0;
+        if (this.player.hp > 0 && this.player.hp < this.player.maxHp * 0.3) this.companionBarkAll('lowHp');
         return dmg;
     },
 
@@ -148,6 +149,7 @@ export const combatMethods = {
         const enemy = this.enemies[enemyIdx];
         const shot = opts.shot;
         this.lastPlayerTarget = enemy; // Pack Instinct and companion focus
+        this.addGaugeFromPlayerHit(enemy);
         // Unaware target (or Shadowstep Tier V's next hit): guaranteed critical strike
         const isSneak = !isBonus && (enemy.aware === false || !!this.player.sneakReady);
         // Shadowstep V's charge is only spent when it was what made the hit a sneak attack
@@ -863,6 +865,7 @@ export const combatMethods = {
                 target.hp -= dmg;
                 this.triggerHitFlash(target); this.resetGhostDelay(target);
                 this.spawnDamageNumber(target.x, target.y, `-${dmg}`, a.color);
+                if (target.hp <= 0 && a.spectral) this.spectralKill(a);
                 continue;
             }
             const dist = Math.hypot(this.player.x - a.x, this.player.y - a.y);
@@ -881,6 +884,7 @@ export const combatMethods = {
 
     // [new] 
     checkChampionTelegraph() {
+        if (this.enemies.some(e => e.isBoss && !e.dying && this.fog[e.y] && this.fog[e.y][e.x] === 2)) this.companionBarkAll('boss');
         const champ = this.enemies.find(e => e.isChampion && !e.telegraphed && !e.dying && this.fog[e.y] && this.fog[e.y][e.x] === 2);
         if (champ) {
             champ.telegraphed = true;
