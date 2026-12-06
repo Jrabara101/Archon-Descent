@@ -32,6 +32,7 @@ export const runMethods = {
 
         this.inventory = Array(12).fill(null);
         this.bagBonus = 0;
+        this.skillSwapCount = 0;
         this.equipped = { weapon: null, armor: null, shield: null, accessory: null };
         this.talents = [];
         this.relics = [];
@@ -493,6 +494,7 @@ export const runMethods = {
             dailyMode: this.dailyMode, dailyKey: this.dailyKey, dailySeed: this.dailySeed,
             activeMutators: this.activeMutators, activeBounty: this.activeBounty,
             phoenixUsed: this.phoenixUsed, luckyCounter: this.luckyCounter || 0, momentumReady: !!this.momentumReady, seenRelicSynergies: this.seenRelicSynergies,
+            skillSwapCount: this.skillSwapCount || 0,
             runStats: this.runStats, biome: this.textures.currentBiome, depthLabel: this.depthLabel, savedAt: Date.now()
         };
     },
@@ -582,6 +584,7 @@ export const runMethods = {
         this.lastTimerSecs = -1;
         this.phoenixUsed = !!data.phoenixUsed; this.luckyCounter = data.luckyCounter || 0; this.momentumReady = !!data.momentumReady;
         this.seenRelicSynergies = data.seenRelicSynergies || [];
+        this.skillSwapCount = data.skillSwapCount || 0;
         const migratedStats = (data.v || 2) < 3 && this.migrateV2Player();
         // Saves from before Phase 3 carry no loadout: resume with the class's free kit at Tier I
         this.loadout = data.loadout || this.buildLoadout(this.player.classType, starterKit(this.player.classType), () => 1);

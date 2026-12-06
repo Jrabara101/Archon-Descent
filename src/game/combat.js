@@ -2,6 +2,7 @@ import { CAPTIVE_BARKS, CAPTIVE_CLASS_BARKS, CAPTIVE_ACT_LINES, CLASS_WALL_VERBS
 import { sfx, music } from './audio.js';
 import { AStar } from './astar.js';
 import { computeHit, hazardScale, scaleMinion } from './progression.js';
+import { ENCHANT_MAP, UNDEAD_KEYS, findReaction } from './anvilData.js';
 
 export const combatMethods = {
     // [old] 
@@ -97,11 +98,118 @@ export const combatMethods = {
             turns += Math.ceil(this.passiveValue('elemental_attunement', 2));
             this.passiveSignal('elemental_attunement');
         }
+        const isEnemy = !!(entity && entity !== this.player && entity.type !== 'companion');
+        const prevTypes = isEnemy ? entity.statuses.map(s => s.type) : [];
         const cleanOpts = { ...opts };
         if (cleanOpts.source === undefined) delete cleanOpts.source;
         const existing = entity.statuses.find(s => s.type === type);
         if (existing) { existing.turns = Math.max(existing.turns, turns); Object.assign(existing, cleanOpts); }
         else entity.statuses.push({ type, turns, ...cleanOpts });
+        if (isEnemy && !entity.dying && entity.hp > 0 && !this._inReaction) {
+            const react = findReaction(prevTypes, type);
+            if (react) this.triggerElementReaction(entity, react);
+        }
+    },
+
+    triggerElementReaction(enemy, reaction) {
+        this._inReaction = true;
+        try {
+            enemy.statuses = (enemy.statuses || []).filter(s => s.type !== reaction.clears);
+            this.spawnDamageNumber(enemy.x, enemy.y, reaction.name, reaction.color);
+            this.fxNova(enemy.x, enemy.y, reaction.color, 1.8, 420);
+            this.logMessage(`${reaction.name} erupts on ${enemy.name}!`, 'log-combat-magic');
+            const atk = this.getPlayerAttack ? this.getPlayerAttack() : 15;
+            if (reaction.id === 'shatter') {
+                const raw = Math.max(Math.round(atk * 1.2), Math.round((enemy.maxHp || 100) * (enemy.isBoss ? 0.08 : 0.2)));
+                const d = this.applyDamageToEnemy(enemy, raw);
+                enemy.hp -= d;
+                this.triggerHitFlash(enemy); this.resetGhostDelay(enemy);
+                this.spawnDamageNumber(enemy.x, enemy.y, `-${d}`, reaction.color);
+            } else if (reaction.id === 'superconduct') {
+                this.applyStatus(enemy, 'stun', 1, { source: 'Superconduct' });
+                const arcRaw = Math.max(6, Math.round(atk * 0.6));
+                this.enemies.forEach(o => {
+                    if (o.dying || o.hp <= 0 || Math.max(Math.abs(o.x - enemy.x), Math.abs(o.y - enemy.y)) > 2) return;
+                    const d = this.applyDamageToEnemy(o, arcRaw);
+                    o.hp -= d; o.aware = true;
+                    this.triggerHitFlash(o); this.resetGhostDelay(o);
+                    this.spawnDamageNumber(o.x, o.y, `-${d}`, reaction.color);
+                });
+            } else if (reaction.id === 'toxic_flare') {
+                const blastRaw = Math.max(6, Math.round(atk * 0.8));
+                this.enemies.forEach(o => {
+                    if (o.dying || o.hp <= 0 || Math.max(Math.abs(o.x - enemy.x), Math.abs(o.y - enemy.y)) > 2) return;
+                    const d = this.applyDamageToEnemy(o, blastRaw);
+                    o.hp -= d; o.aware = true;
+                    this.triggerHitFlash(o); this.resetGhostDelay(o);
+                    this.spawnDamageNumber(o.x, o.y, `-${d}`, reaction.color);
+                    if (o !== enemy && o.hp > 0) this.applyStatus(o, 'burn', 2, { source: 'Toxic Flare' });
+                });
+            } else if (reaction.id === 'hemorrhage') {
+                const bleed = (enemy.statuses || []).find(s => s.type === 'bleed');
+                if (bleed) bleed.turns = Math.min(12, bleed.turns * 2);
+                const raw = Math.max(Math.round(atk * 0.9), Math.round((enemy.maxHp || 100) * (enemy.isBoss ? 0.05 : 0.12)));
+                const d = this.applyDamageToEnemy(enemy, raw);
+                enemy.hp -= d;
+                this.triggerHitFlash(enemy); this.resetGhostDelay(enemy);
+                this.spawnDamageNumber(enemy.x, enemy.y, `-${d}`, reaction.color);
+            }
+            if (enemy.hp <= 0) enemy.killedBy = reaction.id;
+        } finally { this._inReaction = false; }
+    },
+
+    triggerEnchantHit(enemy, enchantId, { upgradeLevel = 0, sourceName = '', attackerPos = null } = {}) {
+        const enc = ENCHANT_MAP[enchantId];
+        if (!enc || !enemy || enemy.dying) return;
+        const src = sourceName || enc.name;
+        if (enchantId === 'fire') {
+            this.applyStatus(enemy, 'burn', 3, { source: src });
+        } else if (enchantId === 'frost') {
+            this.applyStatus(enemy, 'chill', 3, { source: src });
+        } else if (enchantId === 'poison') {
+            this.applyStatus(enemy, 'poison', 3, { source: src });
+        } else if (enchantId === 'void') {
+            this.applyStatus(enemy, 'cursed', 4, { source: src });
+        } else if (enchantId === 'bloodletter') {
+            this.applyStatus(enemy, 'bleed', 4, { source: src });
+        } else if (enchantId === 'radiant') {
+            const undead = UNDEAD_KEYS.has(enemy.codexKey);
+            const heal = Math.max(1, Math.round(this.player.maxHp * (undead ? 0.08 : 0.04)));
+            if (this.player && this.player.hp > 0) this.healPlayer(heal);
+            if (undead && enemy.hp > 0) {
+                const smite = this.applyDamageToEnemy(enemy, Math.max(4, Math.round(this.getPlayerAttack() * 0.25)));
+                enemy.hp -= smite;
+                this.spawnDamageNumber(enemy.x, enemy.y, `-${smite}`, '#fde68a');
+            }
+        } else if (enchantId === 'storm') {
+            this.applyStatus(enemy, 'shock', 3, { source: src });
+            const maxArcs = 1 + Math.max(0, Math.floor(upgradeLevel || 0));
+            const nearby = this.enemies
+                .filter(o => o !== enemy && !o.dying && o.hp > 0 && Math.max(Math.abs(o.x - enemy.x), Math.abs(o.y - enemy.y)) <= 3)
+                .sort((a, b) => Math.hypot(a.x - enemy.x, a.y - enemy.y) - Math.hypot(b.x - enemy.x, b.y - enemy.y))
+                .slice(0, maxArcs);
+            const arcRaw = Math.max(4, Math.round(this.getPlayerAttack() * 0.35));
+            for (const o of nearby) {
+                const d = this.applyDamageToEnemy(o, arcRaw);
+                o.hp -= d; o.aware = true;
+                this.triggerHitFlash(o); this.resetGhostDelay(o);
+                if (this.fxBeam) this.fxBeam(enemy.x, enemy.y, o.x, o.y, '#a5f3fc', 260);
+                this.spawnDamageNumber(o.x, o.y, `-${d}`, '#a5f3fc');
+            }
+        } else if (enchantId === 'gale') {
+            if (enemy.isBoss || enemy.hp <= 0) return;
+            const from = attackerPos || this.player;
+            const dx = Math.sign(enemy.x - from.x), dy = Math.sign(enemy.y - from.y);
+            if (dx === 0 && dy === 0) return;
+            const nx = enemy.x + dx, ny = enemy.y + dy;
+            if (this.isFreeSpawnTile(nx, ny)) {
+                enemy.x = nx; enemy.y = ny;
+                this.spawnFootstepDust(nx, ny);
+            } else if (!this.map[ny] || this.map[ny][nx] === 0 || this.map[ny][nx] === 4) {
+                this.applyStatus(enemy, 'stun', 1, { source: src });
+                this.spawnDamageNumber(enemy.x, enemy.y, 'SLAM!', '#7dd3fc');
+            }
+        }
     },
 
     // [old] 
@@ -241,10 +349,13 @@ export const combatMethods = {
         if (!calm) this.triggerCameraShake(isSneak ? 8 : (isCrit ? 6 : 4), isSneak ? 180 : (isCrit ? 140 : 100));
         this.spawnBloodParticles(enemy.x, enemy.y, '#fb7185');
 
-        // Enchanted weapons have a chance to inflict their elemental status
+        // Enchanted weapons have a chance to trigger their elemental effect
         if (this.equipped.weapon && this.equipped.weapon.enchant && Math.random() < 0.3) {
-            const map = { fire: 'burn', frost: 'chill', poison: 'poison' };
-            this.applyStatus(enemy, map[this.equipped.weapon.enchant], 3, { source: this.equipped.weapon.name });
+            this.triggerEnchantHit(enemy, this.equipped.weapon.enchant, {
+                upgradeLevel: this.equipped.weapon.upgradeLevel || 0,
+                sourceName: this.equipped.weapon.name,
+                attackerPos: this.player
+            });
         }
 
         if (dmg > 0) {
@@ -500,17 +611,33 @@ export const combatMethods = {
             }
 
             this.updateEnemyAwareness(enemy);
-            if (!enemy.aware) { if (enemy.search) this.stepSearch(enemy); return; }
+            const tickMoveBleed = (ox, oy) => {
+                if ((enemy.x !== ox || enemy.y !== oy) && enemy.hp > 0 && !enemy.dying && this.hasStatus(enemy, 'bleed')) {
+                    const bd = Math.max(1, Math.ceil((enemy.maxHp || 20) * 0.04));
+                    enemy.hp -= bd;
+                    this.spawnDamageNumber(enemy.x, enemy.y, `-${bd}`, '#dc2626');
+                    this.resetGhostDelay(enemy);
+                    if (enemy.hp <= 0) enemy.killedBy = 'bleed';
+                }
+            };
+            if (!enemy.aware) {
+                if (enemy.search) { const ox = enemy.x, oy = enemy.y; this.stepSearch(enemy); tickMoveBleed(ox, oy); }
+                return;
+            }
             delete enemy.search;
 
             if (tickStatuses) enemy.combatTurns = (enemy.combatTurns || 0) + 1;
+            const ox1 = enemy.x, oy1 = enemy.y;
             this.runEnemyAction(enemy);
+            tickMoveBleed(ox1, oy1);
             const swift = enemy.affixes && enemy.affixes.includes('swift');
             // Frenzied affix: once a fight drags on, it starts acting twice
             const frenzied = enemy.affixes && enemy.affixes.includes('frenzied') && enemy.combatTurns >= 6;
             if (tickStatuses && frenzied && enemy.combatTurns === 6) this.logMessage(`${enemy.name} works itself into a frenzy!`, 'log-combat-enemy');
             if ((swift || frenzied) && !enemy.dying && enemy.hp > 0 && this.player.hp > 0) {
+                const ox2 = enemy.x, oy2 = enemy.y;
                 this.runEnemyAction(enemy);
+                tickMoveBleed(ox2, oy2);
             }
         });
         this.checkEnemyDeaths();

@@ -24,7 +24,7 @@ export const companionMethods = {
             x: 0, y: 0, visualX: 0, visualY: 0,
             level, xp: 0, hp: 1, maxHp: 1, atk: 0, def: 0, spd: 100, crit: 0,
             affection: AFFECTION_START, gauge: 0, down: false, skillCd: 0, statuses: [],
-            gear: { weapon: null, armor: null }, barked: {}, hitFlash: 0, knockX: 0, knockY: 0
+            gear: { weapon: null, armor: null, collar: null }, barked: {}, hitFlash: 0, knockX: 0, knockY: 0
         };
         this.refreshCompanionStats(c);
         c.hp = c.maxHp;
@@ -252,6 +252,10 @@ export const companionMethods = {
                     const gain = Math.min(this.player.maxMp - this.player.mp, e.mp);
                     if (gain > 0) { this.player.mp += gain; this.spawnDamageNumber(this.player.x, this.player.y, `+${gain} MP`, '#60a5fa'); }
                 }
+            }
+            // Companion collar enchant: 30% chance to trigger elemental effect and combo with player statuses
+            if (enemy.hp > 0 && c.gear && c.gear.collar && c.gear.collar.enchant && Math.random() < 0.3) {
+                this.triggerEnchantHit(enemy, c.gear.collar.enchant, { upgradeLevel: 0, sourceName: `${c.name}'s collar`, attackerPos: c });
             }
         }
         // Omen (Corvus): every hit marks the foe (statuses tick before it acts: 3 turns = pass 4)

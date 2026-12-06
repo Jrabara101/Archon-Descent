@@ -5,6 +5,7 @@ import { SKILL_TUNING } from './data.js';
 import { COMPANION_DB, FOOD_DB } from './companionData.js';
 import { COMPANION_GEAR, gearTier, beastmasterPrice } from './companionGearData.js';
 import { ARSENAL_DB, arsenalFor, armoryPrice } from './arsenalData.js';
+import { ENCHANTS, ENCHANT_MAP, MAX_WEAPON_UPGRADE, UPGRADE_ATK_STEP, upgradeCost, weaponDisplayName } from './anvilData.js';
 
 export const itemMethods = {
     // [old] 
@@ -210,12 +211,25 @@ export const itemMethods = {
             if (this.inventory.filter(it => it && it.rarity === t && !it.arsenalId).length >= 3) { fuse = { from: t, to: nextTier[t] }; break; }
         }
         const weapon = this.equipped.weapon;
-        const enchants = [
-            { id: 'fire', name: 'Ember', effect: 'Burn on hit', icon: '🔥', cost: 75 },
-            { id: 'frost', name: 'Rime', effect: 'Chill on hit', icon: '❄️', cost: 75 },
-            { id: 'poison', name: 'Venom', effect: 'Poison on hit', icon: '☠️', cost: 75 }
-        ].map(e => ({ ...e, active: !!(weapon && weapon.enchant === e.id) }));
-        return { fuse, enchants, weapon: weapon ? { name: weapon.name, icon: weapon.icon, enchant: weapon.enchant || null } : null };
+        const enchants = ENCHANTS.map(e => ({ ...e, active: !!(weapon && weapon.enchant === e.id) }));
+        const lv = weapon ? (weapon.upgradeLevel || 0) : 0;
+        const nextCost = weapon ? upgradeCost(lv) : null;
+        const upgrade = weapon ? {
+            name: weapon.name,
+            nextName: nextCost !== null ? weaponDisplayName(weapon.name, lv + 1) : weapon.name,
+            icon: weapon.icon,
+            level: lv,
+            max: MAX_WEAPON_UPGRADE,
+            bonus: UPGRADE_ATK_STEP,
+            cost: nextCost
+        } : null;
+        const collars = this.companions().map(c => ({
+            cid: c.cid,
+            name: c.name,
+            icon: c.icon,
+            enchant: (c.gear && c.gear.collar && c.gear.collar.enchant) || null
+        }));
+        return { fuse, upgrade, enchants, collars, weapon: weapon ? { name: weapon.name, icon: weapon.icon, enchant: weapon.enchant || null, upgradeLevel: lv } : null };
     },
 
     openAnvil() {
@@ -242,20 +256,69 @@ export const itemMethods = {
         }
     },
 
+    upgradeWeapon() {
+        const w = this.equipped && this.equipped.weapon;
+        if (!w) return { ok: false, message: 'Equip a weapon first.' };
+        const lv = w.upgradeLevel || 0;
+        const cost = upgradeCost(lv);
+        if (cost === null) return { ok: false, message: 'Already at max upgrade (+5).' };
+        if (this.player.gold < cost) {
+            sfx.playHurt();
+            return { ok: false, message: `You need ${cost - this.player.gold} more gold.` };
+        }
+        this.player.gold -= cost;
+        w.upgradeLevel = lv + 1;
+        w.statBonus = (w.statBonus || 0) + UPGRADE_ATK_STEP;
+        w.name = weaponDisplayName(w.name, w.upgradeLevel);
+        sfx.playLevelUp();
+        this.logMessage(`Upgraded weapon to ${w.name} (+${UPGRADE_ATK_STEP} ATK)!`, 'log-loot');
+        this.refreshPlayerStats();
+        this.updateInventoryUI();
+        this.emitHud();
+        this.saveAutosave();
+        return { ok: true, message: `Upgraded to ${w.name}!` };
+    },
+
     // [old] 
     enchantWeapon(type, cost) {
-        if (!this.equipped.weapon) return;
-        if (this.player.gold >= cost) {
-            this.player.gold -= cost;
-            this.equipped.weapon.enchant = type;
-            sfx.playMagic();
-            this.logMessage(`Enchanted ${this.equipped.weapon.name} with ${type}!`, 'log-loot');
-            this.updateStatsUI(); this.updateInventoryUI();
-            this.saveAutosave();
-            this.openAnvil();
-        } else {
+        const w = this.equipped && this.equipped.weapon;
+        const enc = ENCHANT_MAP[type];
+        if (!w) return { ok: false, message: 'Equip a weapon first.' };
+        if (!enc) return { ok: false, message: 'Unknown enchant.' };
+        const price = cost !== undefined ? cost : enc.cost;
+        if (this.player.gold < price) {
+            sfx.playHurt();
             this.logMessage('Not enough gold!', 'log-combat-enemy');
+            return { ok: false, message: `You need ${price - this.player.gold} more gold.` };
         }
+        this.player.gold -= price;
+        w.enchant = type;
+        sfx.playMagic();
+        this.logMessage(`Enchanted ${w.name} with ${enc.name}!`, 'log-loot');
+        this.updateStatsUI(); this.updateInventoryUI();
+        this.emitHud();
+        this.saveAutosave();
+        return { ok: true, message: `Enchanted ${w.name} with ${enc.name}!` };
+    },
+
+    enchantCompanionCollar(cid, type, cost) {
+        const c = this.companions().find(x => x.cid === cid);
+        const enc = ENCHANT_MAP[type];
+        if (!c) return { ok: false, message: 'Companion is not in your party.' };
+        if (!enc) return { ok: false, message: 'Unknown enchant.' };
+        if (c.gear && c.gear.collar && c.gear.collar.enchant === type) return { ok: false, message: `${enc.name} is already active.` };
+        const price = cost !== undefined ? cost : enc.cost;
+        if (this.player.gold < price) {
+            sfx.playHurt();
+            return { ok: false, message: `You need ${price - this.player.gold} more gold.` };
+        }
+        this.player.gold -= price;
+        c.gear = { ...(c.gear || {}), collar: { enchant: type } };
+        sfx.playMagic();
+        this.logMessage(`Enchanted ${c.name}'s collar with ${enc.name}!`, 'log-loot');
+        this.emitHud();
+        this.saveAutosave();
+        return { ok: true, message: `Enchanted ${c.name}'s collar with ${enc.name}!` };
     },
 
     offerForgeSwap(shrineIndex, x, y) {

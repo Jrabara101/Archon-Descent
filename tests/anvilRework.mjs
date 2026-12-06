@@ -1,0 +1,233 @@
+// Phase 4: Arcane Anvil rework (Upgrade +1..+5, 8 Enchants, Companion Collars, 4 Element Reactions, Skill Swap, Tabbed UI).
+import { chromium } from 'playwright-core';
+
+const URL = process.argv[2] || 'http://localhost:5175/';
+const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+const errors = [];
+page.on('pageerror', e => errors.push('pageerror: ' + e.message));
+await page.goto(URL);
+await page.waitForFunction(() => !!window.game, null, { timeout: 20000 });
+
+let failed = 0;
+const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ' :: ' + detail}`); if (!ok) failed++; };
+const run = (fn, arg) => page.evaluate(fn, arg);
+
+await run(() => {
+    const g = window.game;
+    g.settings.showHowToPlay = false;
+    window.__arena = (cls = 'warrior', party = ['wolf']) => {
+        g.meta.companions = { ...g.meta.companions, wolf: { unlocked: true, tier: 1, bondXp: 0 }, drake: { unlocked: true, tier: 1, bondXp: 0 } };
+        g.meta.partySlots = Math.max(g.meta.partySlots || 1, party.length);
+        g.meta.party = party.slice();
+        g.startGame(cls); g.ui.closeAllModals(); g.transition = null;
+        const cx = Math.floor(g.mapWidth / 2), cy = Math.floor(g.mapHeight / 2);
+        for (let y = cy - 6; y <= cy + 6; y++) for (let x = cx - 6; x <= cx + 6; x++) {
+            g.map[y][x] = 1; g.fog[y][x] = 2;
+        }
+        // Wall border at cx + 5 for Gale wall-slam test
+        for (let y = cy - 6; y <= cy + 6; y++) g.map[y][cx + 5] = 0;
+        g.enemies = []; g.itemsOnGround = []; g.traps = []; g.playerTraps = []; g.zones = [];
+        g.player.x = cx; g.player.y = cy; g.player.visualX = cx; g.player.visualY = cy;
+        g.player.gold = 2000; g.relics = []; g.talents = [];
+        g.placeCompanionsNearPlayer(g.companions());
+        return { cx, cy };
+    };
+    window.__foe = (x, y, extra = {}) => {
+        const e = {
+            x, y, visualX: x, visualY: y, name: 'Dummy', codexKey: 'goblin_scout',
+            hp: 200, maxHp: 200, atk: 10, def: 0, xpReward: 10, icon: '👺', color: '#84cc16',
+            ai: 'melee', statuses: [], aware: true, elite: false, affixes: [],
+            hitFlash: 0, knockX: 0, knockY: 0, ghostHp: 200, ghostDelay: 0, dying: false, deathTimer: 0,
+            ...extra
+        };
+        g.enemies.push(e);
+        return e;
+    };
+});
+
+// ---------- Task 2.1: Weapon +1..+5 upgrades & save roundtrip ----------
+let r = await run(() => {
+    const g = window.game; window.__arena('warrior');
+    const w = g.equipped.weapon;
+    const baseName = w.name, baseStat = w.statBonus;
+    const costs = [];
+    for (let i = 0; i < 5; i++) {
+        const before = g.player.gold;
+        const res = g.upgradeWeapon();
+        costs.push({ ok: res && res.ok, spent: before - g.player.gold, lv: w.upgradeLevel, stat: w.statBonus, name: w.name });
+    }
+    const over = g.upgradeWeapon();
+    g.saveAutosave();
+    g.resumeRun(); g.ui.closeAllModals(); g.transition = null;
+    const rw = g.equipped.weapon;
+    return { baseName, baseStat, costs, overOk: over && over.ok, resumed: { lv: rw.upgradeLevel, stat: rw.statBonus, name: rw.name } };
+});
+check('Weapon upgrades +1..+5: rising gold (50,90,140,200,275), +3 ATK each, suffix, cap at +5, survives save',
+    r.costs.every(c => c.ok)
+    && JSON.stringify(r.costs.map(c => c.spent)) === '[50,90,140,200,275]'
+    && r.costs[4].lv === 5 && r.costs[4].stat === r.baseStat + 15
+    && r.costs[4].name === `${r.baseName} +5`
+    && !r.overOk
+    && r.resumed.lv === 5 && r.resumed.stat === r.baseStat + 15 && r.resumed.name === `${r.baseName} +5`,
+    JSON.stringify(r));
+
+// ---------- Task 2.2: All 5 new enchants (Storm, Bloodletter, Radiant, Void, Gale) ----------
+r = await run(() => {
+    const g = window.game; const { cx, cy } = window.__arena('warrior', []);
+    const rnd = Math.random; Math.random = () => 0.1; // guaranteed enchant proc (< 0.3)
+    try {
+        // Storm: arcs to 1 + upgradeLevel nearby foes within 3 tiles
+        g.enchantWeapon('storm', 90);
+        const t0 = window.__foe(cx + 1, cy);
+        const a1 = window.__foe(cx + 2, cy), a2 = window.__foe(cx + 2, cy + 1), a3 = window.__foe(cx + 2, cy - 1);
+        g.combatRound(0, false, {});
+        const storm0 = { shock: g.hasStatus(t0, 'shock'), arcs: [a1, a2, a3].filter(e => e.hp < e.maxHp).length };
+
+        g.upgradeWeapon(); g.upgradeWeapon(); // +2 -> 1 + 2 = 3 arcs
+        g.enemies = [];
+        const t2 = window.__foe(cx + 1, cy);
+        const b1 = window.__foe(cx + 2, cy), b2 = window.__foe(cx + 2, cy + 1), b3 = window.__foe(cx + 2, cy - 1);
+        g.combatRound(0, false, {});
+        const storm2 = { arcs: [b1, b2, b3].filter(e => e.hp < e.maxHp).length };
+
+        // Radiant: 4% maxHp on normal foe, 8% maxHp on undead
+        g.enchantWeapon('radiant', 90);
+        g.enemies = []; g.player.hp = 50;
+        window.__foe(cx + 1, cy, { codexKey: 'goblin_scout' });
+        g.combatRound(0, false, {});
+        const radNorm = g.player.hp - 50;
+        g.enemies = []; g.player.hp = 50;
+        window.__foe(cx + 1, cy, { codexKey: 'skeleton_archer' });
+        g.combatRound(0, false, {});
+        const radUndead = g.player.hp - 50;
+
+        // Void: applies cursed
+        g.enchantWeapon('void', 90);
+        g.enemies = [];
+        const tv = window.__foe(cx + 1, cy);
+        g.combatRound(0, false, {});
+        const voidCursed = g.hasStatus(tv, 'cursed');
+
+        // Gale: open floor shoves 1 tile; wall slam stuns 1 turn; boss never shoved
+        g.enchantWeapon('gale', 90);
+        g.enemies = [];
+        const tgOpen = window.__foe(cx + 1, cy);
+        g.combatRound(0, false, {});
+        const galeOpenX = tgOpen.x;
+
+        g.enemies = [];
+        g.player.x = cx + 3; g.player.y = cy;
+        const tgWall = window.__foe(cx + 4, cy); // wall is at cx + 5
+        g.combatRound(0, false, {});
+        const galeWall = { x: tgWall.x, stunned: g.hasStatus(tgWall, 'stun') };
+
+        g.enemies = [];
+        g.player.x = cx; g.player.y = cy;
+        const tgBoss = window.__foe(cx + 1, cy, { isBoss: true, hp: 500, maxHp: 500 });
+        g.combatRound(0, false, {});
+        const galeBossX = tgBoss.x;
+
+        return { storm0, storm2, radNorm, radUndead, voidCursed, galeOpenX, wantOpenX: cx + 2, galeWall, wantWallX: cx + 4, galeBossX, wantBossX: cx + 1 };
+    } finally { Math.random = rnd; }
+});
+check('New enchants: Storm arcs (1 -> 3 at +2), Radiant double vs undead, Void curses, Gale shoves/wall-stuns/spares boss',
+    r.storm0.shock && r.storm0.arcs === 1 && r.storm2.arcs === 3
+    && r.radNorm > 0 && r.radUndead >= r.radNorm * 2 - 1
+    && r.voidCursed
+    && r.galeOpenX === r.wantOpenX
+    && r.galeWall.x === r.wantWallX && r.galeWall.stunned
+    && r.galeBossX === r.wantBossX,
+    JSON.stringify(r));
+
+// ---------- Task 2.3: Bloodletter bleed-on-move & lethal bleed prevents swift 2nd action ----------
+r = await run(() => {
+    const g = window.game; const { cx, cy } = window.__arena('warrior', []);
+    const rnd = Math.random; Math.random = () => 0.1;
+    try {
+        g.enchantWeapon('bloodletter', 90);
+        const e = window.__foe(cx + 1, cy, { hp: 200, maxHp: 200 });
+        g.combatRound(0, false, {});
+        const bled = g.hasStatus(e, 'bleed');
+        // Move foe 3 tiles away so it walks toward player; compare HP after moving
+        e.x = cx + 3; e.y = cy;
+        const hpBeforeMove = e.hp;
+        g.processEnemyAI(false); // tickStatuses=false isolates movement bleed from turn bleed
+        const moveBleedLost = hpBeforeMove - e.hp;
+
+        // Swift foe at 1 HP with bleed 2 tiles away: steps next to player -> dies from move bleed -> does NOT attack player!
+        g.enemies = []; g.player.hp = g.player.maxHp;
+        const pHp0 = g.player.hp;
+        const sw = window.__foe(cx + 2, cy, { hp: 1, maxHp: 200, affixes: ['swift'], statuses: [{ type: 'bleed', turns: 4 }] });
+        g.processEnemyAI(false);
+        return { bled, moveBleedLost, swiftDead: sw.dying && sw.hp <= 0, playerUnhurt: g.player.hp === pHp0 };
+    } finally { Math.random = rnd; }
+});
+check('Bloodletter: applies bleed, extra damage when target moves, lethal move-bleed stops swift follow-up attack',
+    r.bled && r.moveBleedLost > 0 && r.swiftDead && r.playerUnhurt, JSON.stringify(r));
+
+// ---------- Task 2.4: Companion collar enchant, save/resume, downed guard & all 4 Element Reactions ----------
+r = await run(() => {
+    const g = window.game; const { cx, cy } = window.__arena('warrior', ['wolf']);
+    const wolf = g.companions()[0];
+    const collarRes = g.enchantCompanionCollar('wolf', 'frost', 75);
+    g.saveAutosave();
+    g.resumeRun(); g.ui.closeAllModals(); g.transition = null;
+    const rw = g.companions()[0];
+    const collarSaved = rw.gear && rw.gear.collar && rw.gear.collar.enchant === 'frost';
+
+    // Cross-character Shatter: Player Ember weapon burns foe -> Wolf Rime collar chills -> Shatter burst + chill cleared!
+    g.enchantWeapon('fire', 75);
+    g.enemies = [];
+    const sx = g.player.x, sy = g.player.y;
+    rw.x = sx + 1; rw.y = sy + 1;
+    const eShat = window.__foe(sx + 1, sy, { hp: 400, maxHp: 400 });
+    const rnd = Math.random; Math.random = () => 0.1;
+    try {
+        g.combatRound(0, false, {}); // applies burn
+        const burnedFirst = g.hasStatus(eShat, 'burn');
+        const hpBeforeWolf = eShat.hp;
+        g.companionAttack(rw, eShat); // collar applies chill -> triggers Shatter!
+        const shatterDmg = hpBeforeWolf - eShat.hp;
+        const chillCleared = !g.hasStatus(eShat, 'chill');
+
+        // Downed wolf never procs collar
+        rw.down = true;
+        const eDown = window.__foe(sx - 1, sy, { hp: 200, maxHp: 200 });
+        g.companionTurn(rw);
+        const downedClean = !g.hasStatus(eDown, 'chill');
+        rw.down = false;
+
+        // Direct checks of all 4 reactions (including reverse order & Toxic Flare non-recursion)
+        g.enemies = [];
+        const eSup = window.__foe(sx + 2, sy, { hp: 300, maxHp: 300 });
+        const eSupN = window.__foe(sx + 3, sy, { hp: 300, maxHp: 300 });
+        g.applyStatus(eSup, 'chill', 3);
+        g.applyStatus(eSup, 'shock', 3); // Superconduct!
+        const superOk = g.hasStatus(eSup, 'stun') && !g.hasStatus(eSup, 'shock') && eSupN.hp < 300;
+
+        g.enemies = [];
+        const eTox = window.__foe(sx + 2, sy, { hp: 300, maxHp: 300 });
+        const eToxN = window.__foe(sx + 3, sy, { hp: 300, maxHp: 300, statuses: [{ type: 'poison', turns: 4 }] });
+        g.applyStatus(eTox, 'burn', 3);
+        g.applyStatus(eTox, 'poison', 3); // Toxic Flare onto poisoned neighbour (must not infinitely recurse!)
+        const toxicOk = !g.hasStatus(eTox, 'poison') && eToxN.hp < 300 && g.hasStatus(eToxN, 'burn');
+
+        g.enemies = [];
+        const eHem = window.__foe(sx + 2, sy, { hp: 300, maxHp: 300 });
+        g.applyStatus(eHem, 'bleed', 3);
+        g.applyStatus(eHem, 'cursed', 4); // Hemorrhage!
+        const bleedObj = eHem.statuses.find(s => s.type === 'bleed');
+        const hemOk = !g.hasStatus(eHem, 'cursed') && eHem.hp < 300 && bleedObj && bleedObj.turns >= 6;
+
+        return { collarOk: collarRes && collarRes.ok, collarSaved, burnedFirst, shatterDmg, wolfAtk: rw.atk, chillCleared, downedClean, superOk, toxicOk, hemOk };
+    } finally { Math.random = rnd; }
+});
+check('Companion collar persists & cross-triggers Shatter with player; all 4 reactions work safely',
+    r.collarOk && r.collarSaved && r.burnedFirst && r.shatterDmg > r.wolfAtk * 2 && r.chillCleared && r.downedClean && r.superOk && r.toxicOk && r.hemOk,
+    JSON.stringify(r));
+
+check('no page errors', errors.length === 0, errors.join(' | '));
+await browser.close();
+console.log(failed === 0 ? 'ALL PASS' : `${failed} FAILED`);
+process.exit(failed === 0 ? 0 : 1);
