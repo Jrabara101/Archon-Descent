@@ -303,7 +303,7 @@ export const ACHIEVEMENTS_DB = [
     { id: 'tide_turner', name: 'Tide Turner', icon: '🌊', desc: 'Defeat the Tidemother.', check: (stats) => !!(stats.bossesDefeated && stats.bossesDefeated.includes('tidemother')) },
     { id: 'warden_breaker', name: 'Warden Breaker', icon: '🗝️', desc: 'Defeat all four floor guardians (across any runs).', check: (stats) => !!(stats.bossesDefeated && ['bone_colossus', 'molten_behemoth', 'tidemother', 'void_archon_prime'].every(k => stats.bossesDefeated.includes(k))) },
     { id: 'bestiary_complete', name: 'Cartographer of Horrors', icon: '📖', desc: 'Record every creature in the Bestiary.', check: (stats, meta) => Object.keys(meta.bestiary || {}).length >= Object.keys(BESTIARY_DB).length },
-    { id: 'lore_keeper', name: 'Lore Keeper', icon: '📜', desc: 'Recover every lore scrap.', check: (stats, meta) => (meta.unlockedLore || []).length >= LORE_DB.length },
+    { id: 'lore_keeper', name: 'Lore Keeper', icon: '📜', desc: 'Recover every lore scrap.', check: (stats, meta) => (meta.lore || meta.unlockedLore || []).length >= LORE_DB.length },
     { id: 'relic_hoarder', name: 'Relic Hoarder', icon: '🎒', desc: 'Hold 5 relics at once in a single run.', check: (stats) => (stats.maxRelicsHeld || 0) >= 5 },
     { id: 'talented', name: 'Talented', icon: '🧠', desc: 'Unlock 5 talents in a single run.', check: (stats) => (stats.maxTalentsUnlocked || 0) >= 5 },
     { id: 'rich_archon', name: 'Rich Archon', icon: '💰', desc: 'Carry 500 gold at once.', check: (stats) => (stats.maxGoldHeld || 0) >= 500 },
@@ -318,9 +318,14 @@ export const ACHIEVEMENTS_DB = [
     { id: 'boss_rush_champion', name: 'Boss Rush Champion', icon: '🏅', desc: 'Clear the Boss Rush gauntlet.', check: (stats) => (stats.bossRushCleared || 0) > 0 },
     { id: 'wave_survivor', name: 'Wave Survivor', icon: '🌊', desc: 'Reach Wave 10 in Endless Mode.', check: (stats) => (stats.bestWave || 0) >= 10 },
     { id: 'not_alone', name: 'Not Alone', icon: '🐾', desc: 'Fight alongside 2 companions at once.', check: (stats) => (stats.maxAllies || 0) >= 2 },
-    { id: 'ascendant', name: 'Ascendant', icon: '🔥', desc: 'Reach Ascension Tier 3 in Boss Rush.', check: (stats) => (stats.maxAscensionTier || 0) >= 3 },
+    { id: 'ascendant', name: 'Ascendant', icon: '🔥', desc: 'Reach Ascension Tier 3 in Boss Rush.', check: (stats) => (stats.maxAscension || stats.maxAscensionTier || 0) >= 3 },
     { id: 'masochist', name: 'Masochist', icon: '🎲', desc: 'Start a run with 3 Challenge Mutators active.', check: (stats) => (stats.maxMutatorsAtStart || 0) >= 3 },
-    { id: 'trial_master', name: 'Trial Master', icon: '🏵️', desc: 'Earn all three Archon Trial titles.', check: (stats, meta) => !!(meta.titles && TRIALS_DB.every(t => meta.titles.includes(t.title))) }
+    { id: 'trial_master', name: 'Trial Master', icon: '🏵️', desc: 'Earn all three Archon Trial titles.', check: (stats, meta) => !!(meta.titles && TRIALS_DB.every(t => meta.titles.includes(t.title))) },
+    { id: 'full_pack', name: 'Full Pack', icon: '🐺', desc: 'Fight alongside 3 companions at once.', check: (stats) => (stats.maxCompanions || 0) >= 3 },
+    { id: 'elemental_alchemist', name: 'Elemental Alchemist', icon: '⚗️', desc: 'Trigger an Element Reaction in combat.', check: (stats) => (stats.reactionsTriggered || 0) >= 1 },
+    { id: 'master_smith', name: 'Master Smith', icon: '⚒️', desc: 'Upgrade a weapon to +5 at the Arcane Anvil.', check: (stats) => (stats.maxWeaponUpgrade || 0) >= 5 },
+    { id: 'dark_bargain', name: 'Dark Bargain', icon: '🎭', desc: 'Seal a cursed pact at the Wandering Black Market.', check: (stats) => (stats.blackMarketPacts || 0) >= 1 },
+    { id: 'soulbound_friend', name: 'Soulbound', icon: '💛', desc: 'Reach 5 Bond Hearts with any companion.', check: (stats, meta) => Object.values(meta.companions || {}).some(c => (c.bondXp || 0) >= 200) }
 ];
 
 // Skill numbers moved out of skills.js (Phase 1). Phase 3 folds these into the skill registry.

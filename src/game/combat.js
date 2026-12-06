@@ -121,6 +121,14 @@ export const combatMethods = {
             this.spawnDamageNumber(enemy.x, enemy.y, reaction.name, reaction.color);
             this.fxNova(enemy.x, enemy.y, reaction.color, 1.8, 420);
             this.logMessage(`${reaction.name} erupts on ${enemy.name}!`, 'log-combat-magic');
+            if (this.meta) {
+                if (!this.meta.stats) this.meta.stats = {};
+                this.meta.stats.reactionsTriggered = (this.meta.stats.reactionsTriggered || 0) + 1;
+                if (!Array.isArray(this.meta.stats.reactionsSeen)) this.meta.stats.reactionsSeen = [];
+                if (!this.meta.stats.reactionsSeen.includes(reaction.id)) this.meta.stats.reactionsSeen.push(reaction.id);
+                if (this.saveMeta) this.saveMeta();
+                if (this.checkAchievements) this.checkAchievements();
+            }
             const atk = this.getPlayerAttack ? this.getPlayerAttack() : 15;
             if (reaction.id === 'shatter') {
                 const raw = Math.max(Math.round(atk * 1.2), Math.round((enemy.maxHp || 100) * (enemy.isBoss ? 0.08 : 0.2)));

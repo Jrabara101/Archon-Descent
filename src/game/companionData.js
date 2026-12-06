@@ -200,10 +200,47 @@ export const companionXpToNext = (level) => {
     return level < 10 ? 30 * level : xpToNext(level);
 };
 
-export const reviveCost = (level) => (level <= 10 ? 40 + 20 * level : Math.min(400, 240 + 5 * (level - 10)));
+export const BOND_THRESHOLDS = [0, 20, 60, 120, 200];
+
+export const BOND_PERKS = [
+    { hearts: 1, xp: 0, name: 'New Companion', desc: 'Joins runs at 60 affection.', startAffection: 60, gaugeMult: 1, reviveMult: 1, statMult: 1, memoryBark: false, canRename: false },
+    { hearts: 2, xp: 20, name: 'Warm Welcome', desc: 'Starts runs with 70 affection.', startAffection: 70, gaugeMult: 1, reviveMult: 1, statMult: 1, memoryBark: false, canRename: false },
+    { hearts: 3, xp: 60, name: 'Battle Memory', desc: '+10% Bond Gauge charge and deep-floor memory barks.', startAffection: 70, gaugeMult: 1.1, reviveMult: 1, statMult: 1, memoryBark: true, canRename: false },
+    { hearts: 4, xp: 120, name: 'Stalwart Heart', desc: 'Starts runs Devoted (80 affection) and -15% revive cost.', startAffection: 80, gaugeMult: 1.1, reviveMult: 0.85, statMult: 1, memoryBark: true, canRename: false },
+    { hearts: 5, xp: 200, name: 'Soulbound', desc: '+5% HP/ATK/DEF and custom companion nickname in the Menagerie.', startAffection: 80, gaugeMult: 1.1, reviveMult: 0.85, statMult: 1.05, memoryBark: true, canRename: true }
+];
+
+export const COMPANION_MEMORY_BARKS = {
+    wolf: 'The wolf sniffs the cold stone — it remembers these stairs from runs before.',
+    drake: 'The drake puffs a familiar ember, eyeing the dark like an old rival.',
+    golem: 'Moss shifts on the golem\'s shoulder. Stone does not forget who kept it standing.',
+    wisp: 'The wisp bobs closer, brightening the corridors you have walked together before.',
+    nyx: 'Nyx flicks her tail at the shadows. "Not our first trip down here."',
+    moth: 'The moth circles your helm once, steady as an old lantern in deep air.',
+    corvus: 'Corvus tilts his head and croaks — he still remembers the guardians waiting below.',
+    chompers: 'Chompers clacks its lid fondly, recalling every vault you cracked together.',
+    sporeling: 'The sporeling releases a warm puff of spores; these stones feel like home now.'
+};
+
+export function bondHearts(bondXp = 0) {
+    let hearts = 1;
+    for (let i = 0; i < BOND_THRESHOLDS.length; i++) if ((bondXp || 0) >= BOND_THRESHOLDS[i]) hearts = i + 1;
+    return hearts;
+}
+
+export function bondPerkFor(hearts = 1) {
+    const h = Math.max(1, Math.min(BOND_PERKS.length, Math.floor(hearts || 1)));
+    return BOND_PERKS[h - 1];
+}
+
+export const reviveCost = (level, hearts = 1) => {
+    const base = level <= 10 ? 40 + 20 * level : Math.min(400, 240 + 5 * (level - 10));
+    const mult = bondPerkFor(hearts).reviveMult;
+    return mult < 1 ? Math.max(1, Math.round(base * mult)) : base;
+};
 export const isEvolved = (tier) => tier >= 3;
 
-export function companionStats(id, { level = 1, tier = 1, gearStats = {}, loyalty = 'content' } = {}) {
+export function companionStats(id, { level = 1, tier = 1, gearStats = {}, loyalty = 'content', bondHearts: hearts = 1 } = {}) {
     const b = COMPANION_DB[id].base;
     const g = gearStats || {};
     const lvl = Math.min(COMPANION_LEVEL_CAP, Math.max(1, Math.floor(level || 1)));
@@ -211,11 +248,12 @@ export function companionStats(id, { level = 1, tier = 1, gearStats = {}, loyalt
     const hi = Math.max(0, lvl - 10);
     const tm = 1 + 0.08 * (tier - 1);
     const loy = loyalty === 'devoted' ? 1.10 : 1;
+    const bond = bondPerkFor(hearts).statMult;
     const gScale = 1 + 0.025 * hi;
     return {
-        maxHp: Math.round((b.hp * (1 + 0.10 * lo + 0.15 * hi) * tm + (g.hp || 0) * gScale) * loy),
-        atk: Math.round((b.atk * (1 + 0.08 * lo + 0.22 * hi) * tm + (g.atk || 0) * gScale) * loy),
-        def: Math.round(((b.def * (1 + 0.05 * lo + 0.14 * hi) + hi * 0.75) * tm + (g.def || 0) * gScale) * loy),
+        maxHp: Math.round((b.hp * (1 + 0.10 * lo + 0.15 * hi) * tm + (g.hp || 0) * gScale) * loy * bond),
+        atk: Math.round((b.atk * (1 + 0.08 * lo + 0.22 * hi) * tm + (g.atk || 0) * gScale) * loy * bond),
+        def: Math.round(((b.def * (1 + 0.05 * lo + 0.14 * hi) + hi * 0.75) * tm + (g.def || 0) * gScale) * loy * bond),
         spd: Math.min(200, b.spd + hi + (g.spd || 0)),
         crit: Math.min(65, Math.round(b.crit + hi * 0.5 + (g.crit || 0))),
         pierce: Math.min(40, hi),
@@ -231,11 +269,4 @@ export function loyaltyState(affection) {
 
 export function companionActions(spd, turnNo) {
     return Math.floor(turnNo * spd / 100) - Math.floor((turnNo - 1) * spd / 100);
-}
-
-const BOND_THRESHOLDS = [0, 20, 60, 120, 200];
-export function bondHearts(bondXp) {
-    let hearts = 1;
-    for (let i = 0; i < BOND_THRESHOLDS.length; i++) if (bondXp >= BOND_THRESHOLDS[i]) hearts = i + 1;
-    return hearts;
 }

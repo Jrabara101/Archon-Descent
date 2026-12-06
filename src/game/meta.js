@@ -7,7 +7,7 @@ import {
     HUB_UPGRADES, ALL_CLASSES, MASTERY_KILL_THRESHOLD, BOSS_ACT_LORE, todayKey, hashStr
 } from './data.js';
 import { starterKit, SKILL_DB, TIER_COSTS, MAX_TIER, ownedTier } from './skillData.js';
-import { COMPANION_DB, PARTY_SLOT_COSTS, MAX_PARTY_SLOTS } from './companionData.js';
+import { COMPANION_DB, PARTY_SLOT_COSTS, MAX_PARTY_SLOTS, bondHearts } from './companionData.js';
 import { COMPANION_GEAR } from './companionGearData.js';
 import { ARSENAL_DB } from './arsenalData.js';
 
@@ -248,8 +248,8 @@ export const metaMethods = {
     // --- Menagerie: companions, party slots, companion gear and class arsenal ---
     companionState(id) {
         const c = this.meta.companions && this.meta.companions[id];
-        if (c) return { unlocked: !!c.unlocked, tier: c.tier || 0, bondXp: c.bondXp || 0 };
-        return { unlocked: id === 'wolf', tier: id === 'wolf' ? 1 : 0, bondXp: 0 };
+        if (c) return { unlocked: !!c.unlocked, tier: c.tier || 0, bondXp: c.bondXp || 0, nickname: c.nickname || '' };
+        return { unlocked: id === 'wolf', tier: id === 'wolf' ? 1 : 0, bondXp: 0, nickname: '' };
     },
 
     _spendSouls(cost) {
@@ -272,6 +272,24 @@ export const metaMethods = {
         if (!COMPANION_DB[id] || !st.unlocked || st.tier >= MAX_TIER || !this._spendSouls(TIER_COSTS[st.tier + 1])) { if (!COMPANION_DB[id] || !st.unlocked || st.tier >= MAX_TIER) sfx.playHurt(); return false; }
         this.meta.companions = { ...this.meta.companions, [id]: { ...st, tier: st.tier + 1 } };
         return this._finishPurchase();
+    },
+
+    renameCompanion(id, name) {
+        const st = this.companionState(id);
+        if (!COMPANION_DB[id] || !st.unlocked || bondHearts(st.bondXp) < 5) return false;
+        const clean = String(name || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 20);
+        const next = { unlocked: st.unlocked, tier: st.tier, bondXp: st.bondXp };
+        if (clean) next.nickname = clean;
+        this.meta.companions = { ...this.meta.companions, [id]: next };
+        // Also reflect immediately if that companion is active in a paused/current run
+        if (this.companions) {
+            for (const c of this.companions()) {
+                if (c.cid === id) c.name = clean || COMPANION_DB[id].name;
+            }
+        }
+        this.saveMeta();
+        if (this.emitHud && this.player) this.emitHud();
+        return true;
     },
 
     buyPartySlot() {
@@ -441,9 +459,17 @@ export const metaMethods = {
         if (s.bossRushCleared) this.unlockAchievement('boss_rush_champion');
         if ((s.bestWave || 0) >= 10) this.unlockAchievement('wave_survivor');
         if (this.allies && this.allies.length >= 2) this.unlockAchievement('not_alone');
+        if (this.companions && this.companions().length >= 3) {
+            if (this.companions().length > (s.maxCompanions || 0)) { s.maxCompanions = this.companions().length; this.meta.stats = s; }
+            this.unlockAchievement('full_pack');
+        }
         if ((s.maxAscension || 0) >= 3) this.unlockAchievement('ascendant');
         if (this.activeMutators && this.activeMutators.length >= 3) this.unlockAchievement('masochist');
         if ((this.meta.titles || []).length >= TRIALS_DB.length) this.unlockAchievement('trial_master');
+        if ((s.reactionsTriggered || 0) >= 1) this.unlockAchievement('elemental_alchemist');
+        if ((s.maxWeaponUpgrade || 0) >= 5) this.unlockAchievement('master_smith');
+        if ((s.blackMarketPacts || 0) >= 1) this.unlockAchievement('dark_bargain');
+        if (Object.values(this.meta.companions || {}).some(c => bondHearts(c.bondXp || 0) >= 5)) this.unlockAchievement('soulbound_friend');
     },
 
     // Progress for the Codex achievement list (unlocked ones show their date instead).

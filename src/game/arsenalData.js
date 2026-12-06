@@ -7,6 +7,14 @@
 
 export const armoryPrice = (tier) => 80 + 40 * tier;
 
+// Deep-floor scaling for Armory purchases: keeps base stats exact through B04 and
+// scales smoothly on deeper floors so Hub Arsenal gear stays competitive into the Void.
+export function arsenalStatAtDepth(baseStat, depth = 1, slot = 'weapon') {
+    const extraDepth = Math.max(0, Math.floor((depth || 1) - 4));
+    const perFloor = slot === 'shield' ? 1.0 : 1.4;
+    return Math.round(baseStat) + Math.floor(extraDepth * perFloor);
+}
+
 const fire = { enchant: 'fire' };
 const frost = { enchant: 'frost' };
 const poison = { enchant: 'poison' };

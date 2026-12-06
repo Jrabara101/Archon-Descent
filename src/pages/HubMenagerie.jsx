@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { Pips, GameIcon, ROMAN } from '../components/ui.jsx';
-import { COMPANION_DB, FOOD_DB, companionStats, bondHearts, isEvolved, PARTY_SLOT_COSTS, MAX_PARTY_SLOTS, COMPANION_LEVEL_CAP } from '../game/companionData.js';
+import { COMPANION_DB, FOOD_DB, companionStats, bondHearts, bondPerkFor, BOND_THRESHOLDS, isEvolved, PARTY_SLOT_COSTS, MAX_PARTY_SLOTS, COMPANION_LEVEL_CAP } from '../game/companionData.js';
 import { gearFor, gearTier } from '../game/companionGearData.js';
 import { TIER_COSTS, MAX_TIER } from '../game/skillData.js';
 
@@ -54,22 +55,32 @@ function GearRow({ item, meta, engine }) {
 
 function CompanionCard({ c, meta, engine }) {
     const st = engine.companionState(c.id);
+    const [renaming, setRenaming] = useState(false);
+    const [draft, setDraft] = useState(st.nickname || '');
     const party = meta.party || [];
     const inParty = party.includes(c.id);
     const slots = meta.partySlots || 1;
     const full = !inParty && party.length >= slots;
     const evolved = isEvolved(st.tier);
-    const stats = companionStats(c.id, { level: 1, tier: Math.max(1, st.tier) });
     const hearts = bondHearts(st.bondXp);
+    const perk = bondPerkFor(hearts);
+    const nextXp = hearts < MAX_HEARTS ? BOND_THRESHOLDS[hearts] : null;
+    const stats = companionStats(c.id, { level: 1, tier: Math.max(1, st.tier), bondHearts: hearts });
+    const displayName = perk.canRename && st.nickname ? st.nickname : (evolved ? c.evolvedName : c.name);
     const food = FOOD_DB[c.favouriteFood];
     const descId = `menag-next-${c.id}`;
     const cost = st.unlocked ? TIER_COSTS[st.tier + 1] : c.unlockCost;
+    const saveRename = (e) => {
+        e.preventDefault();
+        engine.renameCompanion(c.id, draft);
+        setRenaming(false);
+    };
     return (
         <article className={`companion-card${st.unlocked ? '' : ' companion-card--locked'}${st.tier >= MAX_TIER ? ' companion-card--max' : ''}`} data-companion={c.id}>
             <header className="companion-card__head">
                 <span className="companion-card__icon" aria-hidden="true"><GameIcon glyph={evolved ? c.evolvedIcon : c.icon} /></span>
                 <div className="companion-card__title">
-                    <h3 className="companion-card__name">{evolved ? c.evolvedName : c.name}</h3>
+                    <h3 className="companion-card__name">{displayName}</h3>
                     <p className="muted">{c.role} · Max Lv {COMPANION_LEVEL_CAP}</p>
                 </div>
             </header>
@@ -80,6 +91,27 @@ function CompanionCard({ c, meta, engine }) {
                     {Array.from({ length: MAX_HEARTS }, (_, i) => <span key={i} className={`bond__heart${i < hearts ? ' bond__heart--on' : ''}`}>{i < hearts ? '♥' : '♡'}</span>)}
                 </span>}
             </div>
+            {st.unlocked && (
+                <p className="companion-card__bond muted" data-bond-perk>
+                    <strong>{perk.name}</strong> ({hearts}♥): {perk.desc}
+                    {nextXp !== null ? ` · Next ♥ at ${nextXp} XP (${st.bondXp}/${nextXp})` : ''}
+                </p>
+            )}
+            {st.unlocked && perk.canRename && (
+                renaming ? (
+                    <form className="companion-rename" onSubmit={saveRename}>
+                        <input className="companion-rename__input" type="text" maxLength={20} placeholder={c.name}
+                            aria-label={`Nickname for ${c.name}`} value={draft} onChange={e => setDraft(e.target.value)} />
+                        <button type="submit" className="btn btn--gold" data-rename-save>Save</button>
+                        <button type="button" className="btn btn--ghost" onClick={() => { setDraft(st.nickname || ''); setRenaming(false); }}>Cancel</button>
+                    </form>
+                ) : (
+                    <button type="button" className="btn btn--ghost companion-rename__btn" data-rename-companion
+                        onClick={() => { setDraft(st.nickname || ''); setRenaming(true); }}>
+                        {st.nickname ? 'Change nickname' : 'Rename (5♥)'}
+                    </button>
+                )
+            )}
             <dl className="companion-stats" aria-label="Level 1 stats">
                 {[['HP', stats.maxHp], ['ATK', stats.atk], ['DEF', stats.def], ['SPD', stats.spd], ['CRIT', `${stats.crit}%`]].map(([k, v]) => (
                     <div key={k}><dt>{k}</dt><dd className="num">{v}</dd></div>

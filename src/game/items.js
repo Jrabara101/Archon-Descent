@@ -4,7 +4,7 @@ import { derivePlayerStats, xpToNext, MAX_LEVEL, gearStatBonus, GEAR_RARITY_MULT
 import { SKILL_TUNING } from './data.js';
 import { COMPANION_DB, FOOD_DB } from './companionData.js';
 import { COMPANION_GEAR, gearTier, beastmasterPrice } from './companionGearData.js';
-import { ARSENAL_DB, arsenalFor, armoryPrice } from './arsenalData.js';
+import { ARSENAL_DB, arsenalFor, armoryPrice, arsenalStatAtDepth } from './arsenalData.js';
 import { ENCHANTS, ENCHANT_MAP, MAX_WEAPON_UPGRADE, UPGRADE_ATK_STEP, upgradeCost, weaponDisplayName, skillSwapCost } from './anvilData.js';
 import {
     SUPPLY_MAP, BEASTMASTER_SUPPLIES, BEASTMASTER_SUPPLY_MAP, COLLAR_MAP,
@@ -219,7 +219,11 @@ export const itemMethods = {
             const a = ARSENAL_DB[id];
             const tier = (this.meta.arsenal || {})[id] || 0;
             const t = a && tier > 0 && a.tiers[tier - 1];
-            return t ? { id, name: a.name, desc: `Tier ${tier}. ${t.text}`, price: armoryPrice(tier), icon: a.icon, kind: 'arsenal' } : null;
+            if (!t) return null;
+            const scaled = arsenalStatAtDepth(t.statBonus, this.level, a.slot);
+            const statLabel = a.slot === 'shield' ? 'DEF' : 'ATK';
+            const scaleNote = scaled > t.statBonus ? ` (+${scaled} ${statLabel} at B${String(this.level).padStart(2, '0')})` : '';
+            return { id, name: a.name, desc: `Tier ${tier}${scaleNote}. ${t.text}`, price: armoryPrice(tier), icon: a.icon, kind: 'arsenal' };
         }).filter(Boolean);
 
         const revives = this.getRevives().map(r => ({ id: `revive_${r.cid}`, name: `Revive ${r.name}`, desc: `Level ${r.level}. Returns at half health.`, price: r.price, icon: r.icon, kind: 'revive' }));
@@ -294,7 +298,8 @@ export const itemMethods = {
             const a = ARSENAL_DB[id];
             const tier = (this.meta.arsenal || {})[id];
             const t = a.tiers[tier - 1];
-            const item = { id: `it_${Math.random().toString(36).substr(2, 9)}`, name: a.name, type: a.slot, rarity: 'epic', statBonus: t.statBonus, icon: a.icon, arsenalId: id, arsenalTier: tier };
+            const statBonus = arsenalStatAtDepth(t.statBonus, this.level, a.slot);
+            const item = { id: `it_${Math.random().toString(36).substr(2, 9)}`, name: a.name, type: a.slot, rarity: 'epic', statBonus, icon: a.icon, arsenalId: id, arsenalTier: tier };
             if (t.enchant) item.enchant = t.enchant;
             if (t.uniqueEffect) item.uniqueEffect = t.uniqueEffect;
             if (t.skillMod) item.arsenalSkillMod = t.skillMod;
@@ -503,6 +508,12 @@ export const itemMethods = {
         } else {
             this.refreshPlayerStats();
         }
+        if (!this.meta.stats) this.meta.stats = {};
+        this.meta.stats.blackMarketPacts = (this.meta.stats.blackMarketPacts || 0) + 1;
+        if (!this.meta.stats.pactsSealed) this.meta.stats.pactsSealed = {};
+        this.meta.stats.pactsSealed[id] = (this.meta.stats.pactsSealed[id] || 0) + 1;
+        this.saveMeta();
+        if (this.checkAchievements) this.checkAchievements();
         sfx.playMagic();
         this.logMessage(`Black Market pact sealed: ${it.name}!`, 'log-combat-magic');
         this.emitHud();
@@ -607,6 +618,12 @@ export const itemMethods = {
         w.upgradeLevel = lv + 1;
         w.statBonus = (w.statBonus || 0) + UPGRADE_ATK_STEP;
         w.name = weaponDisplayName(w.name, w.upgradeLevel);
+        if (!this.meta.stats) this.meta.stats = {};
+        if (w.upgradeLevel > (this.meta.stats.maxWeaponUpgrade || 0)) {
+            this.meta.stats.maxWeaponUpgrade = w.upgradeLevel;
+            this.saveMeta();
+        }
+        if (this.checkAchievements) this.checkAchievements();
         sfx.playLevelUp();
         this.logMessage(`Upgraded weapon to ${w.name} (+${UPGRADE_ATK_STEP} ATK)!`, 'log-loot');
         this.refreshPlayerStats();

@@ -1,5 +1,5 @@
 // Companions (Phase 1): party members that join a run, follow across floors and survive saves.
-import { COMPANION_DB, GAUGE_MAX, ULT_UNLOCK_LEVEL, companionStats, loyaltyState, companionActions, companionXpToNext, AFFECTION_START, AFFECTION_DECAY, COMPANION_LEVEL_CAP, SKILL_UNLOCK_LEVEL, FOOD_DB, FOOD_AFFECTION, FAVOURITE_AFFECTION, reviveCost, COMPANION_DAMAGE_TAKEN, companionStartLevel } from './companionData.js';
+import { COMPANION_DB, GAUGE_MAX, ULT_UNLOCK_LEVEL, companionStats, loyaltyState, companionActions, companionXpToNext, AFFECTION_START, AFFECTION_DECAY, COMPANION_LEVEL_CAP, SKILL_UNLOCK_LEVEL, FOOD_DB, FOOD_AFFECTION, FAVOURITE_AFFECTION, reviveCost, COMPANION_DAMAGE_TAKEN, companionStartLevel, bondHearts, bondPerkFor, COMPANION_MEMORY_BARKS } from './companionData.js';
 import { COMPANION_GEAR, gearTier } from './companionGearData.js';
 import { AStar } from './astar.js';
 import { computeHit } from './progression.js';
@@ -19,11 +19,15 @@ export const companionMethods = {
 
     makeCompanion(id, level = 1) {
         const def = COMPANION_DB[id];
+        const st = this.companionState ? this.companionState(id) : { bondXp: 0, nickname: '' };
+        const hearts = bondHearts(st.bondXp);
+        const perk = bondPerkFor(hearts);
+        const displayName = perk.canRename && st.nickname ? st.nickname : def.name;
         const c = {
-            type: 'companion', cid: id, name: def.name, icon: def.icon, color: def.color,
+            type: 'companion', cid: id, name: displayName, icon: def.icon, color: def.color,
             x: 0, y: 0, visualX: 0, visualY: 0,
             level, xp: 0, hp: 1, maxHp: 1, atk: 0, def: 0, spd: 100, crit: 0,
-            affection: AFFECTION_START, gauge: 0, down: false, skillCd: 0, statuses: [],
+            affection: perk.startAffection || AFFECTION_START, gauge: 0, down: false, skillCd: 0, statuses: [],
             gear: { weapon: null, armor: null, collar: null }, barked: {}, hitFlash: 0, knockX: 0, knockY: 0
         };
         this.refreshCompanionStats(c);
@@ -44,8 +48,10 @@ export const companionMethods = {
         // Beastmaster collar (Merchant Camp v2): flat stats stack with gear; Anvil enchant lives beside them
         const collar = c.gear && c.gear.collar;
         if (collar && collar.stats) for (const [k, v] of Object.entries(collar.stats)) gearStats[k] = (gearStats[k] || 0) + v;
-        const tier = Math.max(1, this.companionState(c.cid).tier || 1);
-        const st = companionStats(c.cid, { level: c.level, tier, gearStats, loyalty: loyaltyState(c.affection) });
+        const cState = this.companionState(c.cid);
+        const tier = Math.max(1, cState.tier || 1);
+        const hearts = bondHearts(cState.bondXp);
+        const st = companionStats(c.cid, { level: c.level, tier, gearStats, loyalty: loyaltyState(c.affection), bondHearts: hearts });
         const ratio = c.maxHp > 0 && c.hp > 0 ? Math.min(1, c.hp / c.maxHp) : 1;
         // Alpha's Bargain (Black Market): companions +45% ATK and +25% Max HP
         if (this.hasCursedItem && this.hasCursedItem('alphas_bargain')) { st.atk = Math.round(st.atk * 1.45); st.maxHp = Math.round(st.maxHp * 1.25); }
@@ -94,6 +100,13 @@ export const companionMethods = {
             this.refreshCompanionStats(c);
             if (!c.down) c.hp = c.maxHp; // a new floor patches up everyone still standing
             this.companionKitFloorStart(c);
+            if (!c.down && !c.memoryBarked && this.level >= 5 && bondPerkFor(bondHearts(this.companionState(c.cid).bondXp)).memoryBark) {
+                const mem = COMPANION_MEMORY_BARKS[c.cid];
+                if (mem) {
+                    c.memoryBarked = true;
+                    this.showLoreToast(`${c.icon} ${c.name}: "${mem}"`);
+                }
+            }
         });
         this.placeCompanionsNearPlayer(list);
     },
@@ -434,6 +447,8 @@ export const companionMethods = {
     addGauge(c, n) {
         if (c.down || c.level < ULT_UNLOCK_LEVEL) return;
         let gain = loyaltyState(c.affection) === 'devoted' ? n * 1.25 : n;
+        const bondMult = bondPerkFor(bondHearts(this.companionState(c.cid).bondXp)).gaugeMult;
+        if (bondMult !== 1) gain *= bondMult;
         const collar = c.gear && c.gear.collar;
         if (collar && collar.gaugePct) gain *= 1 + collar.gaugePct / 100;
         c.gauge = Math.min(GAUGE_MAX, (c.gauge || 0) + Math.round(gain));
@@ -569,13 +584,16 @@ export const companionMethods = {
     },
 
     getRevives() {
-        return this.companions().filter(c => c.down).map(c => ({ cid: c.cid, name: c.name, icon: c.icon, level: c.level, price: reviveCost(c.level) }));
+        return this.companions().filter(c => c.down).map(c => {
+            const hearts = bondHearts(this.companionState(c.cid).bondXp);
+            return { cid: c.cid, name: c.name, icon: c.icon, level: c.level, price: reviveCost(c.level, hearts) };
+        });
     },
 
     reviveCompanion(cid) {
         const c = this.companions().find(x => x.cid === cid && x.down);
         if (!c) return { ok: false, message: 'Nobody there needs reviving.' };
-        const price = reviveCost(c.level);
+        const price = reviveCost(c.level, bondHearts(this.companionState(c.cid).bondXp));
         if (this.player.gold < price) return { ok: false, message: `You need ${price - this.player.gold} more gold.` };
         this.player.gold -= price;
         c.down = false;
@@ -629,8 +647,9 @@ export const companionMethods = {
         for (const c of list) {
             const st = this.companionState(c.cid);
             const bondXp = st.bondXp + Math.floor((c.affection || 0) / 10) + Math.floor((this.level || 0) / 2);
-            this.meta.companions = { ...this.meta.companions, [c.cid]: { unlocked: st.unlocked, tier: st.tier, bondXp } };
+            this.meta.companions = { ...this.meta.companions, [c.cid]: { unlocked: st.unlocked, tier: st.tier, bondXp, ...(st.nickname ? { nickname: st.nickname } : {}) } };
         }
         this.saveMeta();
+        if (this.checkAchievements) this.checkAchievements();
     },
 };
