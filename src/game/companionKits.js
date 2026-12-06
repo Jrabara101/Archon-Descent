@@ -338,7 +338,7 @@ Object.assign(companionKitMethods, {
         const tier5 = this.companionTier(c) >= 5;
         this.logMessage(`${c.name} splits into nine shadows!`, 'log-combat-player');
         let from = c, kills = 0;
-        for (let i = 0; i < 9; i++) {
+        for (let i = 0; i < 9 + mods.extra; i++) { // each point of gear extra adds a strike
             const e = this.ultimateTargets(c)
                 .sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y))[0];
             if (!e) break;
@@ -377,5 +377,6 @@ Object.assign(companionKitMethods, {
             if (mods.mult > 1) this.companionAttack(c, e, mods.mult - 1);
             if (e.hp > 0) for (const s of mods.statuses) this.applyStatus(e, s.type, s.turns, { source: c.name });
         }
+        c.gauge = 0; // bonus pecks must not recharge the gauge
     }
 });

@@ -696,15 +696,30 @@ r = await run(() => {
     const o = window.__one('corvus', { level: 6 }); const f = window.__foe(o.cx + 2, o.cy); const f2 = window.__foe(o.cx + 2, o.cy + 1);
     g.updateFOV(); const um = g.ultimateMods; g.ultimateMods = () => ({ mult: 2, extra: 1, heal: 0, statuses: [{ type: 'burn', turns: 3 }] });
     o.c.gauge = 100; g.fireCompanionUltimate(o.c); g.ultimateMods = um;
-    out.mult = f.hp < f.maxHp; out.extra = f.statuses.find(s => s.type === 'blind').turns; out.status = g.hasStatus(f, 'burn');
+    out.mult = f.hp < f.maxHp; out.extra = f.statuses.find(s => s.type === 'blind').turns; out.status = g.hasStatus(f, 'burn'); out.mgauge = o.c.gauge;
     return out;
 });
 check('corvus murder: blind 3 turns (4 ticks) + bleed 4 on every foe in view, none hidden',
     r.t1.blind === 4 && r.t1.bleed === 4 && r.t1.both && !r.t1.hidden && !r.t1.frenzy, JSON.stringify(r));
 check('corvus T5 frenzy: blinded foe hits a neighbour half the time, only with the flag',
     r.t5.frenzy && r.hit1 === true && r.yHurt && r.hit2 === true && r.yClean && r.noFlag, JSON.stringify(r));
-check('corvus murder: gear ultimate mods apply (mult pecks, extra blind turns, statuses)', r.mult && r.extra === 5 && r.status, JSON.stringify(r));
+check('corvus murder: gear ultimate mods apply (mult pecks, extra blind turns, statuses)', r.mult && r.extra === 5 && r.status && r.mgauge === 0, JSON.stringify(r));
 
+
+r = await run(() => {
+    const g = window.game; const out = {};
+    const { cx, cy, c } = window.__one('nyx', { level: 6 });
+    const calls = []; const oa = g.companionAttack;
+    g.companionAttack = function (cc, e, m, o) { calls.push(m); return oa.call(this, cc, e, m, o); };
+    const tank = window.__foe(cx + 3, cy, { hp: 100000, maxHp: 100000 });
+    g.updateFOV();
+    const um = g.ultimateMods; g.ultimateMods = () => ({ mult: 1.5, extra: 2, heal: 0, statuses: [{ type: 'burn', turns: 3 }] });
+    c.gauge = 100; g.fireCompanionUltimate(c);
+    g.ultimateMods = um; g.companionAttack = oa;
+    out.n = calls.length; out.m = calls[0]; out.burn = g.hasStatus(tank, 'burn');
+    return out;
+});
+check('nyx nine shadows: gear mods apply (extra adds strikes, mult scales damage, statuses land)', r.n === 11 && Math.abs(r.m - 1.2) < 1e-9 && r.burn, JSON.stringify(r));
 
 check('no page errors', errors.length === 0, errors.join(' | '));
 await browser.close();
