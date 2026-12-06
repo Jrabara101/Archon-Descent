@@ -6,7 +6,8 @@ const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 const errors = [];
 page.on('pageerror', e => errors.push('pageerror: ' + e.message));
-await page.goto(process.argv.slice(2).find(a => a.startsWith('http')) || 'http://localhost:5173/');
+const URL = process.argv.slice(2).find(a => a.startsWith('http')) || 'http://localhost:5173/';
+await page.goto(URL);
 await page.waitForFunction(() => !!window.game, null, { timeout: 20000 });
 
 let failed = 0;
@@ -115,20 +116,22 @@ if (SHOTS) {
 await page.setViewportSize({ width: 360, height: 740 });
 await openHub();
 r = await run(() => {
+    const cards = [...document.querySelectorAll('.hub-menagerie [data-companion]')];
     const gridCols = getComputedStyle(document.querySelector('.menagerie-grid')).gridTemplateColumns.split(' ').length;
     const buttons = [...document.querySelectorAll('.hub-menagerie [data-companion] [data-unlock], .hub-menagerie [data-companion] [data-upgrade-companion]')];
     const allInViewportWidth = buttons.every(b => { const rect = b.getBoundingClientRect(); return rect.width > 0 && rect.left >= 0 && rect.right <= 360.5; });
-    return { sw: document.documentElement.scrollWidth, gridCols, btnCount: buttons.length, allInViewportWidth };
+    const allMaxLv50 = cards.length === 9 && cards.every(el => /Max Lv 50/.test(el.textContent));
+    return { sw: document.documentElement.scrollWidth, gridCols, btnCount: buttons.length, allInViewportWidth, allMaxLv50 };
 });
-check('360 px wide: 1 column, no horizontal overflow, all 9 unlock/upgrade buttons reachable',
-    r.sw <= 360 && r.gridCols === 1 && r.btnCount === 9 && r.allInViewportWidth, JSON.stringify(r));
+check('360 px wide: 1 column, no horizontal overflow, all 9 unlock/upgrade buttons reachable, Max Lv 50 shown',
+    r.sw <= 360 && r.gridCols === 1 && r.btnCount === 9 && r.allInViewportWidth && r.allMaxLv50, JSON.stringify(r));
 if (SHOTS) {
     await page.click('[data-companion="wolf"] summary').catch(() => {});
     await page.screenshot({ path: SHOTS + '/menagerie-phone.png', fullPage: true });
 }
 
 await openHub();
-await page.goto('http://localhost:5173/').catch(() => {});
+await page.goto(URL).catch(() => {});
 await page.waitForFunction(() => !!window.game);
 await run(() => { const g = window.game; g.settings.showHowToPlay = false; g.ui.closeAllModals(); g.ui.navigate('title'); g.ui.navigate('settings'); });
 await page.waitForSelector('#set-manual-ult', { timeout: 5000 }).catch(() => {});

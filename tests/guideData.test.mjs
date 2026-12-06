@@ -114,7 +114,7 @@ test('the skills page notes that more skills are bought in the Archon Hub', () =
     assert.equal(guide.GUIDE_HUB_NOTE, 'More skills and passives — and their tiers — are bought with souls in the Archon Hub.');
 });
 
-test('Companions guide covers nine companions, five party slots, and personalities', () => {
+test('Companions guide covers nine companions, five party slots, personalities, Lv 50 scaling, and Endless recovery', () => {
     const card = GUIDE_INVENTORY.find(c => c.title === 'Companions');
     assert.ok(card, 'Companions guide card exists');
     const text = card.points.join(' ');
@@ -122,4 +122,6 @@ test('Companions guide covers nine companions, five party slots, and personaliti
     assert.match(text, /five party slots/i);
     assert.match(text, /guardians/i);
     assert.match(text, /skittish/i);
+    assert.match(text, /level 50|Lv 50/i);
+    assert.match(text, /endless/i);
 });

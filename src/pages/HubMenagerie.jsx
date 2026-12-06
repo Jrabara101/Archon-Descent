@@ -1,5 +1,5 @@
 import { Pips, GameIcon, ROMAN } from '../components/ui.jsx';
-import { COMPANION_DB, FOOD_DB, companionStats, bondHearts, isEvolved, PARTY_SLOT_COSTS, MAX_PARTY_SLOTS } from '../game/companionData.js';
+import { COMPANION_DB, FOOD_DB, companionStats, bondHearts, isEvolved, PARTY_SLOT_COSTS, MAX_PARTY_SLOTS, COMPANION_LEVEL_CAP } from '../game/companionData.js';
 import { gearFor, gearTier } from '../game/companionGearData.js';
 import { TIER_COSTS, MAX_TIER } from '../game/skillData.js';
 
@@ -70,7 +70,7 @@ function CompanionCard({ c, meta, engine }) {
                 <span className="companion-card__icon" aria-hidden="true"><GameIcon glyph={evolved ? c.evolvedIcon : c.icon} /></span>
                 <div className="companion-card__title">
                     <h3 className="companion-card__name">{evolved ? c.evolvedName : c.name}</h3>
-                    <p className="muted">{c.role}</p>
+                    <p className="muted">{c.role} · Max Lv {COMPANION_LEVEL_CAP}</p>
                 </div>
             </header>
             <div className="skill-card__tier">

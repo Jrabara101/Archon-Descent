@@ -174,9 +174,10 @@ export const GUIDE_INVENTORY = [
         icon: '🐺',
         points: [
             'The Spirit Wolf is free and joins your first run. Unlock up to nine companions and five party slots in the Hub Menagerie.',
+            'Companions level alongside you up to Level 50: fast through Level 10 (Skill at Lv 3, Ultimate at Lv 6), then gaining boosted HP, ATK, DEF, CRIT, SPD, armor pierce, blind resist, and scaling gear bonuses through Level 50.',
             'Each companion has a personality: guardians stay at your side, skittish ones back off early, and greedy ones fetch nearby gold out of combat.',
             'Food feeds your whole party (favourites count double). Loyalty shows as Devoted, Content or Sulking; a sulking companion fights half-heartedly but never leaves you.',
-            'A companion at 0 HP is knocked down, not lost. It stays down until you revive it for gold at a Merchant Camp or the Anvil.',
+            'A companion at 0 HP is knocked down, not lost. Revive it for gold at a Merchant Camp or the Anvil (capped at 400g). In Endless Mode, standing companions heal 25% between waves and downed companions auto-revive every 3rd wave cleared.',
             'Companions fill the Bond Gauge as they fight and unleash their ultimate automatically by default. Turn on "Let me call companion ultimates" in Settings to fire them yourself with C or 7.',
             'The Beastmaster shelf sells companion gear (five weapons and five armors per companion). The Armory shelf sells Warrior class gear, which is unlocked in the Hub Arsenal.',
         ],

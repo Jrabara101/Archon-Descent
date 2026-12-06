@@ -264,6 +264,40 @@ for (const [w, h] of [[800, 360], [667, 375]]) {
         land.isChips && land.count === 5 && land.singleRow && land.clearOfChrome, JSON.stringify(land));
 }
 
+// Lv 50 HUD layout check on desktop (1280x800) and phone (360x740)
+await page.setViewportSize({ width: 1280, height: 800 });
+await run(() => {
+    const g = window.game;
+    g.companions().forEach(c => { c.level = 50; g.refreshCompanionStats(c); c.hp = c.maxHp; });
+    g.updateStatsUI();
+});
+await settle();
+const lv50Desktop = await run(() => ({
+    lv50Rows: [...document.querySelectorAll('.party__lvl')].filter(el => el.textContent.trim() === 'Lv 50').length,
+    sw: document.documentElement.scrollWidth,
+    cw: document.documentElement.clientWidth
+}));
+check('Lv 50 renders cleanly in all 5 desktop party rows without overflow', lv50Desktop.lv50Rows === 5 && lv50Desktop.sw <= lv50Desktop.cw, JSON.stringify(lv50Desktop));
+
+await page.setViewportSize({ width: 360, height: 740 });
+await run(() => {
+    const g = window.game;
+    g.player.titanWall = 0; g.player.statuses = [];
+    g.settings.touchControls = 'on'; g.updateStatsUI();
+});
+await settle();
+const lv50Phone = await run(() => {
+    const vitals = document.querySelector('.vitals');
+    const chips = [...document.querySelectorAll('.party__chip')];
+    return {
+        chips: chips.length,
+        labelsHaveLv50: chips.every(el => /Lv 50/.test(el.getAttribute('aria-label') || '')),
+        vitalsShare: vitals ? vitals.getBoundingClientRect().height / 740 : 1,
+        sw: document.documentElement.scrollWidth
+    };
+});
+check('Lv 50 renders cleanly on 360x740 phone chips within 34% vitals budget and no overflow', lv50Phone.chips === 5 && lv50Phone.labelsHaveLv50 && lv50Phone.vitalsShare <= 0.34 && lv50Phone.sw <= 360, JSON.stringify(lv50Phone));
+
 // Canvas render handles risen allies and Sporeling Minis cleanly
 const renderRisen = await run(() => {
     const g = window.game;
