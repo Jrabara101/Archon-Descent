@@ -79,7 +79,9 @@ export const combatMethods = {
         // Ratio mitigation by the enemy's DEF (reduced by armor pierce if supplied), ±10% spread, rounded once (spec 5.2)
         const pierce = Math.min(75, Math.max(0, opts.pierce || 0));
         const effDef = Math.max(0, (enemy.def || 0) * (1 - pierce / 100));
-        return computeHit(rawDmg, effDef, { mult });
+        const dmg = computeHit(rawDmg, effDef, { mult });
+        enemy._lastHitDmg = dmg;
+        return dmg;
     },
 
     // [old] 
@@ -288,21 +290,6 @@ export const combatMethods = {
         if (shot === 'ranged' && isCrit && this.passiveT5('steady_aim')) this.pierceBehind(enemy, rawDmg);
 
         if (enemy.hp <= 0 && !calm) { this.hitStop(70); this.triggerCameraShake(10, 150); }
-        // Arsenal kill effect: a melee kill splashes pct% of the killing blow onto every enemy beside the victim
-        if (!shot && enemy.hp <= 0 && dmg > 0) {
-            for (const it of [this.equipped.weapon, this.equipped.shield]) {
-                const k = it && it.arsenalOnKill;
-                if (!k || k.kind !== 'explode') continue;
-                this.enemies.forEach(o => {
-                    if (o === enemy || o.dying || o.hp <= 0 || Math.max(Math.abs(o.x - enemy.x), Math.abs(o.y - enemy.y)) !== 1) return;
-                    const bd = this.applyDamageToEnemy(o, Math.ceil(dmg * k.pct / 100));
-                    o.hp -= bd; o.aware = true;
-                    this.triggerHitFlash(o); this.resetGhostDelay(o);
-                    if (bd > 0) this.spawnDamageNumber(o.x, o.y, `-${bd}`, '#fb923c');
-                });
-                this.spawnSparks(enemy.x, enemy.y);
-            }
-        }
         this.checkEnemyDeaths();
 
         // Berserker's Fury talent: below 30% HP, chance to immediately strike again
@@ -310,6 +297,42 @@ export const combatMethods = {
             this.logMessage(`Berserker's Fury! You strike again!`, 'log-combat-player');
             this.combatRound(enemyIdx, true, opts);
         }
+    },
+
+    triggerArsenalOnKill(enemy) {
+        let blasted = false;
+        const p = this.player;
+        if (!p || p.hp <= 0) return false;
+        for (const it of [this.equipped && this.equipped.weapon, this.equipped && this.equipped.shield]) {
+            const k = it && it.arsenalOnKill;
+            if (!k) continue;
+            if (k.kind === 'explode' && !this._arsenalSplash) {
+                const baseDmg = enemy._lastHitDmg || Math.max(10, this.getPlayerAttack());
+                this._arsenalSplash = true;
+                try {
+                    this.enemies.forEach(o => {
+                        if (o === enemy || o.dying || o.hp <= 0 || Math.max(Math.abs(o.x - enemy.x), Math.abs(o.y - enemy.y)) !== 1) return;
+                        const bd = this.applyDamageToEnemy(o, Math.ceil(baseDmg * k.pct / 100));
+                        o.hp -= bd; o.aware = true;
+                        this.triggerHitFlash(o); this.resetGhostDelay(o);
+                        if (bd > 0) this.spawnDamageNumber(o.x, o.y, `-${bd}`, '#fb923c');
+                        if (o.hp <= 0) blasted = true;
+                    });
+                } finally { this._arsenalSplash = false; }
+                this.spawnSparks(enemy.x, enemy.y);
+            } else if (k.kind === 'healHp') {
+                this.healPlayer(Math.max(1, Math.round(p.maxHp * k.pct / 100)));
+            } else if (k.kind === 'healMp') {
+                const gain = Math.min(p.maxMp - p.mp, k.amount);
+                if (gain > 0) { p.mp += gain; this.spawnDamageNumber(p.x, p.y, `+${gain} MP`, '#60a5fa'); }
+            } else if (k.kind === 'cdRefund') {
+                const cut = k.turns || 1;
+                for (const key of ['skillCooldown', 'skillCooldown2', 'skillCooldown3', 'ultimateCooldown']) {
+                    if (p[key] > 0) p[key] = Math.max(0, p[key] - cut);
+                }
+            }
+        }
+        return blasted;
     },
 
     checkEnemyDeaths() {
@@ -343,11 +366,23 @@ export const combatMethods = {
                     }
                 }
                 if (this.talents.includes('deaths_due')) this.player.mp = Math.min(this.player.maxMp, this.player.mp + 8);
-                if (this.equipped.accessory && this.equipped.accessory.uniqueEffect === 'soul_heal') {
-                    const heal = Math.ceil(this.player.maxHp * 0.05);
-                    this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
-                    this.spawnDamageNumber(this.player.x, this.player.y, `+${heal}`, '#a855f7');
+                for (const it of [this.equipped.accessory, this.equipped.shield]) {
+                    if (it && it.uniqueEffect === 'soul_heal') {
+                        const heal = Math.ceil(this.player.maxHp * 0.05);
+                        this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
+                        this.spawnDamageNumber(this.player.x, this.player.y, `+${heal}`, '#a855f7');
+                    }
                 }
+                for (const it of [this.equipped.weapon, this.equipped.shield]) {
+                    if (it && it.uniqueEffect === 'mana_on_kill') {
+                        const gain = Math.min(this.player.maxMp - this.player.mp, 6);
+                        if (gain > 0) {
+                            this.player.mp += gain;
+                            this.spawnDamageNumber(this.player.x, this.player.y, `+${gain} MP`, '#60a5fa');
+                        }
+                    }
+                }
+                if (this.triggerArsenalOnKill(enemy)) blasted = true;
                 if (this.relics.includes('momentum')) this.momentumReady = true;
 
                 // Exploders burst on death

@@ -257,6 +257,210 @@ r = await run(async () => {
 check('T6 beastmaster with [moth] offers unlocked Moth item at beastmasterPrice(3) and buying equips it',
     r.found && r.price === r.wantPrice && r.ok && r.equipped && r.equipped.id === 'sunpollen' && r.equipped.tier === 3 && r.gold === 500 - r.wantPrice && r.grew, JSON.stringify(r));
 
+// ---------- Phase 3: Remaining 5 Class Arsenals & runtime hooks ----------
+r = await run(() => {
+    const g = window.game;
+    g.meta.arsenal = { cinderjaw_greataxe: 3, ashwood_staff: 3 };
+    g.startGame('mage'); g.ui.closeAllModals(); g.transition = null;
+    g.level = 4; g.shopOffer = null;
+    const ids = g.getShopStock().arsenal.map(x => x.id);
+    return { ids };
+});
+check('P3 cross-class Armory isolation: Mage is offered only Mage arsenal items', r.ids.length === 1 && r.ids[0] === 'ashwood_staff', JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game;
+    g.meta.arsenal = { stormglass_wand: 3, tome_of_embers: 3, reliquary_shield: 3 };
+    g.startGame('mage'); g.ui.closeAllModals(); g.transition = null;
+    g.player.gold = 2000; g.relics = []; g.talents = [];
+    const baseCrit = g.getCritChance();
+    g.shopOffer = { level: g.level, gear: [], arsenal: ['stormglass_wand', 'tome_of_embers'] };
+    g.buyShopItem('stormglass_wand');
+    g.buyShopItem('tome_of_embers');
+    g.equipItem(g.inventory.findIndex(i => i && i.arsenalId === 'stormglass_wand'));
+    g.equipItem(g.inventory.findIndex(i => i && i.arsenalId === 'tome_of_embers'));
+    const boostedCrit = g.getCritChance();
+    g.enemies = []; g.player.mp = 10;
+    const foe = window.__foe(g.player.x + 1, g.player.y); foe.hp = 0;
+    g.checkEnemyDeaths();
+    const mpAfterKill = g.player.mp;
+
+    g.startGame('paladin'); g.ui.closeAllModals(); g.transition = null;
+    g.player.gold = 2000; g.relics = []; g.talents = [];
+    g.shopOffer = { level: g.level, gear: [], arsenal: ['reliquary_shield'] };
+    g.buyShopItem('reliquary_shield');
+    g.equipItem(g.inventory.findIndex(i => i && i.arsenalId === 'reliquary_shield'));
+    g.enemies = []; g.player.hp = 40;
+    const foe2 = window.__foe(g.player.x + 1, g.player.y); foe2.hp = 0;
+    g.checkEnemyDeaths();
+    return { baseCrit, boostedCrit, mpAfterKill, hpAfterKill: g.player.hp, wantHp: 40 + Math.ceil(g.player.maxHp * 0.05) };
+});
+check('P3 Tier III effects: crit_bonus (+10), mana_on_kill (+6 MP), shield soul_heal (+5% HP)',
+    r.boostedCrit === r.baseCrit + 10 && r.mpAfterKill === 16 && r.hpAfterKill === r.wantHp, JSON.stringify(r));
+
+r = await run(async () => {
+    const g = window.game;
+    const { SKILL_ACTIONS } = await import('/src/game/skillActions.js');
+    const equipArsenal = (cls, id, tier) => {
+        g.meta.arsenal = { [id]: tier };
+        g.startGame(cls); g.ui.closeAllModals(); g.transition = null;
+        g.player.gold = 2000; g.player.mp = g.player.maxMp; g.enemies = [];
+        g.shopOffer = { level: g.level, gear: [], arsenal: [id] };
+        g.buyShopItem(id);
+        g.equipItem(g.inventory.findIndex(i => i && i.arsenalId === id));
+    };
+
+    // Paladin Dawnhammer T4 -> Holy Strike burns
+    equipArsenal('paladin', 'dawnhammer', 4);
+    const ePal = window.__foe(g.player.x + 1, g.player.y);
+    SKILL_ACTIONS.holy_strike.call(g, { power: 1, t5: false });
+    const palBurn = g.hasStatus(ePal, 'burn');
+
+    // Mage Frostspire Rod T4 -> Frost Nova stuns
+    equipArsenal('mage', 'frostspire_rod', 4);
+    const eMag = window.__foe(g.player.x + 1, g.player.y);
+    SKILL_ACTIONS.frost_nova.call(g, { power: 1, t5: false });
+    const magStun = g.hasStatus(eMag, 'stun');
+
+    // Necromancer Gravecaller Scythe T4 -> Drain Life projectile callback curses
+    equipArsenal('necromancer', 'gravecaller_scythe', 4);
+    const eNec = window.__foe(g.player.x + 2, g.player.y);
+    g.fog[eNec.y][eNec.x] = 2;
+    g.particles = [];
+    SKILL_ACTIONS.drain_life.call(g, { power: 1, t5: false });
+    const proj = g.particles.find(p => p.type === 'projectile' && p.cb);
+    if (proj) proj.cb();
+    const necCurse = g.hasStatus(eNec, 'cursed');
+
+    // Ranger Thornbow T4 -> Piercing Shot poisons
+    equipArsenal('ranger', 'thornbow', 4);
+    const eRng = window.__foe(g.player.x + 2, g.player.y);
+    g.fog[eRng.y][eRng.x] = 2;
+    SKILL_ACTIONS.piercing_shot.call(g, { power: 1, t5: false });
+    const rngPoison = g.hasStatus(eRng, 'poison');
+
+    return { palBurn, magStun, necCurse, rngPoison };
+});
+check('P3 Tier IV addStatus mods fire for Paladin, Mage, Necromancer (projectile), and Ranger',
+    r.palBurn && r.magStun && r.necCurse && r.rngPoison, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game;
+    const rnd = Math.random; Math.random = () => 0.5;
+    try {
+        // Mage Ashwood Staff T4 -> Fireball +25% bonusPowerPct via useSlot
+        g.meta.arsenal = { ashwood_staff: 4, orb_of_stillness: 4 };
+        g.startGame('mage'); g.ui.closeAllModals(); g.transition = null;
+        g.player.gold = 2000; g.player.mp = g.player.maxMp; g.enemies = [];
+        g.loadout.actives[0] = 'fireball'; g.loadout.actives[1] = 'blink'; g.refreshSkillCooldowns();
+        const e1 = window.__foe(g.player.x + 2, g.player.y, { def: 0 });
+        g.fog[e1.y][e1.x] = 2; g.particles = [];
+        g.useSlot(0);
+        const p1 = g.particles.find(p => p.type === 'projectile' && p.cb); if (p1) p1.cb();
+        const plainDmg = 1000 - e1.hp;
+
+        // Equip Ashwood Staff T4 and compare (same base ATK so only bonusPowerPct is measured)
+        g.shopOffer = { level: g.level, gear: [], arsenal: ['ashwood_staff', 'orb_of_stillness'] };
+        g.buyShopItem('ashwood_staff');
+        g.buyShopItem('orb_of_stillness');
+        const staffIdx = g.inventory.findIndex(i => i && i.arsenalId === 'ashwood_staff');
+        const orbIdx = g.inventory.findIndex(i => i && i.arsenalId === 'orb_of_stillness');
+        const baseWeaponBonus = (g.equipped.weapon && g.equipped.weapon.statBonus) || 0;
+        const baseAtk = g.getPlayerAttack();
+        g.equipItem(staffIdx);
+        g.equipped.weapon.statBonus = baseWeaponBonus; // isolate bonusPowerPct from flat ATK
+        g.refreshPlayerStats();
+        g.player.skillCooldown = 0; g.player.mp = g.player.maxMp; g.enemies = [];
+        const e2 = window.__foe(g.player.x + 2, g.player.y, { def: 0 });
+        g.fog[e2.y][e2.x] = 2; g.particles = [];
+        g.useSlot(0);
+        const p2 = g.particles.find(p => p.type === 'projectile' && p.cb); if (p2) p2.cb();
+        const modDmg = 1000 - e2.hp;
+
+        // Orb of Stillness T4 -> Blink bonusMp: 12 only when fired, NOT when refused
+        g.equipItem(orbIdx);
+        g.enemies = []; g.player.skillCooldown2 = 0; g.player.mp = 40;
+        const refused = g.useSlot(1);
+        const mpAfterRefused = g.player.mp;
+        const e3 = window.__foe(g.player.x + 1, g.player.y); g.fog[e3.y][e3.x] = 2;
+        g.player.skillCooldown2 = 0; g.player.mp = 40;
+        const firedBlink = g.useSlot(1); // costs 15 MP, refunds +12 MP -> net 37 MP
+        const mpAfterBlink = g.player.mp;
+
+        // Paladin Sunward Aegis T4 -> Divine Shield bonusHealPct: 15
+        g.meta.arsenal = { sunward_aegis: 4 };
+        g.startGame('paladin'); g.ui.closeAllModals(); g.transition = null;
+        g.player.gold = 2000; g.player.mp = g.player.maxMp;
+        g.loadout.actives[0] = 'divine_shield'; g.refreshSkillCooldowns();
+        g.shopOffer = { level: g.level, gear: [], arsenal: ['sunward_aegis'] };
+        g.buyShopItem('sunward_aegis');
+        g.equipItem(g.inventory.findIndex(i => i && i.arsenalId === 'sunward_aegis'));
+        g.player.hp = 50;
+        const firedShield = g.useSlot(0);
+        const hpAfterShield = g.player.hp;
+        const wantShieldHp = 50 + Math.max(1, Math.round(g.player.maxHp * 0.15));
+
+        return { baseAtk, plainDmg, modDmg, refused, mpAfterRefused, firedBlink, mpAfterBlink, firedShield, hpAfterShield, wantShieldHp };
+    } finally { Math.random = rnd; }
+});
+check('P3 Tier IV bonusPowerPct, bonusMp (guarded on refuse), and bonusHealPct work via useSlot',
+    r.modDmg > r.plainDmg && !r.refused && r.mpAfterRefused === 40 && r.firedBlink && r.mpAfterBlink === 37 && r.firedShield && r.hpAfterShield >= r.wantShieldHp, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game;
+    // Ranger Hunter's Crossbow T5 -> ranged shot kill explodes onto 1-HP neighbour without infinite recursion
+    g.meta.arsenal = { hunters_crossbow: 5 };
+    g.startGame('ranger'); g.ui.closeAllModals(); g.transition = null;
+    g.player.gold = 2000; g.enemies = [];
+    g.shopOffer = { level: g.level, gear: [], arsenal: ['hunters_crossbow'] };
+    g.buyShopItem('hunters_crossbow');
+    g.equipItem(g.inventory.findIndex(i => i && i.arsenalId === 'hunters_crossbow'));
+    const v = window.__foe(g.player.x + 3, g.player.y); v.hp = 1; v.maxHp = 1;
+    const n = window.__foe(g.player.x + 4, g.player.y); n.hp = 1; n.maxHp = 1;
+    g.fog[v.y][v.x] = 2; g.fog[n.y][n.x] = 2;
+    g.combatRound(0, false, { shot: 'ranged' });
+    const rangerChainOk = v.dying && n.dying;
+
+    // Rogue Twinfang Daggers T5 -> cdRefund cuts active cooldowns by 1, clamps ready slots at 0
+    g.meta.arsenal = { twinfang_daggers: 5 };
+    g.startGame('rogue'); g.ui.closeAllModals(); g.transition = null;
+    g.player.gold = 2000; g.enemies = []; g.relics = []; g.talents = [];
+    g.shopOffer = { level: g.level, gear: [], arsenal: ['twinfang_daggers'] };
+    g.buyShopItem('twinfang_daggers');
+    g.equipItem(g.inventory.findIndex(i => i && i.arsenalId === 'twinfang_daggers'));
+    g.player.skillCooldown = 3; g.player.skillCooldown2 = 0; g.player.skillCooldown3 = 1; g.player.ultimateCooldown = 5;
+    const rv = window.__foe(g.player.x + 1, g.player.y); rv.hp = 1; rv.maxHp = 1;
+    g.combatRound(0, false, {});
+    const cds = [g.player.skillCooldown, g.player.skillCooldown2, g.player.skillCooldown3, g.player.ultimateCooldown];
+
+    // Paladin Dawnhammer T5 -> healHp (8%) on kill; Mage Frostspire Rod T5 -> healMp (10) on spell kill
+    g.meta.arsenal = { dawnhammer: 5 };
+    g.startGame('paladin'); g.ui.closeAllModals(); g.transition = null;
+    g.player.gold = 2000; g.enemies = []; g.relics = []; g.talents = [];
+    g.shopOffer = { level: g.level, gear: [], arsenal: ['dawnhammer'] };
+    g.buyShopItem('dawnhammer');
+    g.equipItem(g.inventory.findIndex(i => i && i.arsenalId === 'dawnhammer'));
+    g.player.hp = 50;
+    const pv = window.__foe(g.player.x + 1, g.player.y); pv.hp = 1; pv.maxHp = 1;
+    g.combatRound(0, false, {});
+    const palHp = g.player.hp, wantPalHp = 50 + Math.max(1, Math.round(g.player.maxHp * 0.08));
+
+    g.meta.arsenal = { frostspire_rod: 5 };
+    g.startGame('mage'); g.ui.closeAllModals(); g.transition = null;
+    g.player.gold = 2000; g.enemies = []; g.relics = []; g.talents = [];
+    g.shopOffer = { level: g.level, gear: [], arsenal: ['frostspire_rod'] };
+    g.buyShopItem('frostspire_rod');
+    g.equipItem(g.inventory.findIndex(i => i && i.arsenalId === 'frostspire_rod'));
+    g.player.mp = 20;
+    const mv = window.__foe(g.player.x + 1, g.player.y); mv.hp = 0;
+    g.checkEnemyDeaths();
+    const magMp = g.player.mp;
+
+    return { rangerChainOk, cds, palHp, wantPalHp, magMp };
+});
+check('P3 Tier V onKill (ranged explode chain, cdRefund clamped, healHp, spell healMp)',
+    r.rangerChainOk && JSON.stringify(r.cds) === '[2,0,0,4]' && r.palHp === r.wantPalHp && r.magMp === 30, JSON.stringify(r));
+
 check('no page errors', errors.length === 0, errors.join(' | '));
 await browser.close();
 console.log(failed === 0 ? 'ALL PASS' : `${failed} FAILED`);

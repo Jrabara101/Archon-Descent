@@ -25,6 +25,17 @@ function nearestVisible(g, range, extra = () => true) {
     return target;
 }
 
+// Tier IV Arsenal addStatus mods attached to equipped weapon or off-hand shield
+function applyArsenalSkillStatus(g, skillId, enemy) {
+    if (!enemy || enemy.dying) return;
+    for (const it of [g.equipped && g.equipped.weapon, g.equipped && g.equipped.shield]) {
+        const mod = it && it.arsenalSkillMod;
+        if (mod && mod.skill === skillId && mod.addStatus) {
+            g.applyStatus(enemy, mod.addStatus.type, mod.addStatus.turns, { source: it.name });
+        }
+    }
+}
+
 export const SKILL_ACTIONS = {
     // ---------------- Warrior ----------------
     shield_slam(ctx) {
@@ -34,10 +45,7 @@ export const SKILL_ACTIONS = {
             const enemy = this.enemies.find(e => e.x === tx && e.y === ty && !e.dying);
             if (enemy) {
                 this.applyStatus(enemy, 'stun', ctx.t5 ? 3 : 2);
-                for (const it of [this.equipped.weapon, this.equipped.shield]) {
-                    const mod = it && it.arsenalSkillMod;
-                    if (mod && mod.skill === 'shield_slam') this.applyStatus(enemy, mod.addStatus.type, mod.addStatus.turns, { source: it.name });
-                }
+                applyArsenalSkillStatus(this, 'shield_slam', enemy);
                 enemy.hp -= this.applyDamageToEnemy(enemy, this.getPlayerAttack() * ctx.power);
                 this.triggerHitFlash(enemy); this.triggerKnockback(enemy, this.player.x, this.player.y, KNOCK.heavy); this.resetGhostDelay(enemy);
                 this.spawnDamageNumber(tx, ty, 'SLAM!', '#facc15');
@@ -108,6 +116,7 @@ export const SKILL_ACTIONS = {
             const fireballDmg = this.applyDamageToEnemy(target, this.getPlayerAttack() * SKILL_TUNING.fireballMult * ctx.power);
             target.hp -= fireballDmg;
             this.applyStatus(target, 'burn', 3, { source: 'Fireball' });
+            applyArsenalSkillStatus(this, 'fireball', target);
             if (ctx.t5) this.enemies.forEach(o => {
                 // Tier V: the blast splashes the 8 tiles around the target for half damage
                 if (o === target || o.dying || Math.max(Math.abs(o.x - target.x), Math.abs(o.y - target.y)) !== 1) return;
@@ -137,6 +146,7 @@ export const SKILL_ACTIONS = {
                 enemy.hp -= dmg;
                 this.applyStatus(enemy, 'chill', 4);
                 if (ctx.t5) this.applyStatus(enemy, 'stun', 1); // freeze
+                applyArsenalSkillStatus(this, 'frost_nova', enemy);
                 this.triggerHitFlash(enemy); this.resetGhostDelay(enemy);
                 this.spawnDamageNumber(enemy.x, enemy.y, `-${dmg}`, '#60a5fa');
                 this.fxImpact(enemy.x, enemy.y, '#bfdbfe', 340);
@@ -220,6 +230,7 @@ export const SKILL_ACTIONS = {
                 const dmg = this.applyDamageToEnemy(enemy, Math.round(this.getPlayerAttack() * SKILL_TUNING.poisonBladeMult * ctx.power));
                 enemy.hp -= dmg;
                 this.applyStatus(enemy, 'poison', 5, { source: 'Poison Blade', spreads: !!ctx.t5 });
+                applyArsenalSkillStatus(this, 'poison_blade', enemy);
                 this.triggerHitFlash(enemy); this.triggerKnockback(enemy, this.player.x, this.player.y); this.resetGhostDelay(enemy);
                 this.spawnDamageNumber(enemy.x, enemy.y, `-${dmg}`, '#84cc16');
                 this.fxSlash(this.player.x, this.player.y, enemy.x, enemy.y, '#84cc16');
@@ -269,6 +280,7 @@ export const SKILL_ACTIONS = {
             if (enemy) {
                 const dmg = this.applyDamageToEnemy(enemy, Math.round(this.getPlayerAttack() * SKILL_TUNING.holyStrikeMult * ctx.power));
                 enemy.hp -= dmg;
+                applyArsenalSkillStatus(this, 'holy_strike', enemy);
                 const heal = Math.floor(dmg * (ctx.t5 ? 0.5 : 0.3));
                 this.triggerHitFlash(enemy); this.triggerKnockback(enemy, this.player.x, this.player.y, KNOCK.medium); this.resetGhostDelay(enemy);
                 this.spawnAttackSwipe(this.player.x, this.player.y, tx, ty);
@@ -368,6 +380,7 @@ export const SKILL_ACTIONS = {
             if (!target || target.hp <= 0 || target.dying) return;
             const dmg = this.applyDamageToEnemy(target, Math.round(this.getPlayerAttack() * SKILL_TUNING.drainLifeMult * ctx.power));
             target.hp -= dmg;
+            applyArsenalSkillStatus(this, 'drain_life', target);
             const heal = Math.floor(dmg * (ctx.t5 ? 0.7 : 0.4));
             this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
             this.triggerHitFlash(target); this.triggerKnockback(target, this.player.x, this.player.y); this.resetGhostDelay(target);
@@ -421,6 +434,7 @@ export const SKILL_ACTIONS = {
                 const dmg = this.applyDamageToEnemy(hitEnemy, Math.round(this.getPlayerAttack() * SKILL_TUNING.piercingShotMult * ctx.power));
                 hitEnemy.hp -= dmg;
                 if (ctx.t5 && !hitAny) this.applyStatus(hitEnemy, 'stun', 2); // Tier V: pins the first enemy
+                applyArsenalSkillStatus(this, 'piercing_shot', hitEnemy);
                 this.triggerHitFlash(hitEnemy); this.triggerKnockback(hitEnemy, this.player.x, this.player.y, KNOCK.light); this.resetGhostDelay(hitEnemy);
                 this.spawnDamageNumber(hitEnemy.x, hitEnemy.y, `-${dmg}`, '#14b8a6');
                 this.fxImpact(hitEnemy.x, hitEnemy.y, '#14b8a6');
@@ -460,6 +474,7 @@ export const SKILL_ACTIONS = {
             const dmg = this.applyDamageToEnemy(t, Math.floor(this.getPlayerAttack() * 1.4 * ctx.power));
             t.hp -= dmg;
             if (ctx.t5) this.applyStatus(t, 'chill', 2);
+            applyArsenalSkillStatus(this, 'rain_of_arrows', t);
             this.triggerHitFlash(t); this.resetGhostDelay(t);
             this.spawnDamageNumber(t.x, t.y, `-${dmg}`, '#14b8a6');
             this.later(() => this.fxSkyfall(t.x, t.y, '#14b8a6', 440), i * 70);
@@ -478,6 +493,7 @@ export const SKILL_ACTIONS = {
             const dmg = this.applyDamageToEnemy(enemy, this.getPlayerAttack() * 1.2 * ctx.power);
             enemy.hp -= dmg;
             if (ctx.t5) this.applyStatus(enemy, 'stun', 1);
+            applyArsenalSkillStatus(this, 'whirlwind', enemy);
             this.triggerHitFlash(enemy); this.triggerKnockback(enemy, p.x, p.y, KNOCK.medium); this.resetGhostDelay(enemy);
             this.spawnDamageNumber(enemy.x, enemy.y, `-${dmg}`, '#f87171');
         });
@@ -510,6 +526,7 @@ export const SKILL_ACTIONS = {
         const dmg = this.applyDamageToEnemy(enemy, this.getPlayerAttack() * 1.5 * ctx.power);
         enemy.hp -= dmg;
         if (ctx.t5) this.applyStatus(enemy, 'stun', 2);
+        applyArsenalSkillStatus(this, 'charge', enemy);
         // Heavy knockback: the enemy is shoved one tile back if there is room
         const px = enemy.x + n.x, py = enemy.y + n.y;
         if (enemy.hp > 0 && !enemy.isBoss && this.isFreeSpawnTile(px, py)) { enemy.x = px; enemy.y = py; }
@@ -542,6 +559,7 @@ export const SKILL_ACTIONS = {
         hit.forEach((e, i) => {
             const dmg = this.applyDamageToEnemy(e, this.getPlayerAttack() * (i === 0 ? 1.3 : 0.8) * ctx.power);
             e.hp -= dmg;
+            applyArsenalSkillStatus(this, 'chain_lightning', e);
             this.triggerHitFlash(e); this.triggerKnockback(e, from.x, from.y, KNOCK.light); this.resetGhostDelay(e);
             this.spawnDamageNumber(e.x, e.y, `-${dmg}`, '#a5f3fc');
             from = e;
@@ -583,6 +601,7 @@ export const SKILL_ACTIONS = {
             const dmg = this.applyDamageToEnemy(enemy, this.getPlayerAttack() * 0.8 * ctx.power);
             enemy.hp -= dmg;
             this.applyStatus(enemy, 'poison', 3, { source: 'Fan of Knives' });
+            applyArsenalSkillStatus(this, 'fan_of_knives', enemy);
             this.triggerHitFlash(enemy); this.triggerKnockback(enemy, p.x, p.y, KNOCK.light); this.resetGhostDelay(enemy);
             this.spawnDamageNumber(enemy.x, enemy.y, `-${dmg}`, '#84cc16');
         });
@@ -638,6 +657,7 @@ export const SKILL_ACTIONS = {
         });
         victims.forEach(e => {
             this.applyStatus(e, 'cursed', 5);
+            applyArsenalSkillStatus(this, 'curse_of_weakness', e);
             e.aware = true;
             this.spawnDamageNumber(e.x, e.y, 'CURSED', '#c4b5fd');
         });
@@ -688,6 +708,7 @@ export const SKILL_ACTIONS = {
         targets.forEach(t => {
             const dmg = this.applyDamageToEnemy(t, this.getPlayerAttack() * 0.9 * ctx.power);
             t.hp -= dmg; t.aware = true;
+            applyArsenalSkillStatus(this, 'multishot', t);
             this.triggerHitFlash(t); this.triggerKnockback(t, this.player.x, this.player.y, KNOCK.light); this.resetGhostDelay(t);
             this.spawnDamageNumber(t.x, t.y, `-${dmg}`, '#14b8a6');
         });

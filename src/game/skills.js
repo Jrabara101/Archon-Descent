@@ -74,15 +74,29 @@ export const skillMethods = {
         if (freeSpell) cost = 0;
         if (p.mp < cost) { this.logMessage('Not enough mana!', 'log-system'); return false; }
         const tier = this.skillTier(id);
+        const arsenalMods = [this.equipped && this.equipped.weapon, this.equipped && this.equipped.shield]
+            .map(it => it && it.arsenalSkillMod)
+            .filter(m => m && m.skill === id);
+        const arsenalPower = 1 + arsenalMods.reduce((s, m) => s + (m.bonusPowerPct || 0), 0) / 100;
         // MP is paid before the skill resolves so a spell kill (Arcane Flow) can refund into it
         p.mp -= cost;
         this.spellCast = { id, cost, refunded: false };
         // Tier visuals (spec 5.11): every effect, shake and hit-stop drawn by this cast reads the tier's modifiers
         this.fxMods = this.tierFx(tier);
         let fired;
-        try { fired = action.call(this, { tier, power: tierPower(tier), t5: tier >= 5, slot }); }
+        try { fired = action.call(this, { tier, power: tierPower(tier) * arsenalPower, t5: tier >= 5, slot }); }
         finally { this.fxMods = null; }
         if (!fired) { p.mp += cost; this.spellCast = null; return false; }
+        for (const m of arsenalMods) {
+            if (m.bonusHealPct) this.healPlayer(Math.max(1, Math.round(p.maxHp * m.bonusHealPct / 100)));
+            if (m.bonusMp) {
+                const gain = Math.min(p.maxMp - p.mp, m.bonusMp);
+                if (gain > 0) {
+                    p.mp += gain;
+                    this.spawnDamageNumber(p.x, p.y, `+${gain} MP`, '#60a5fa');
+                }
+            }
+        }
         this.snapIfCalm();
         if (freeSpell) p.freeSpell = false;
         if (cost > 0 && this.hasPassive('devotion')) this.passiveSignal('devotion'); // the cheaper cast is Devotion's doing

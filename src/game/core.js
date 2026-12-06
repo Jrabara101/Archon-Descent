@@ -377,6 +377,9 @@ export class DungeonEngine {
         if (this.hasPassive && this.hasPassive('steady_aim') && this.stoodStill()) crit += this.passiveValue('steady_aim', 20);
         // Eagle Eye Tier III+: a range bonus can't grow by 20%, so the tier sharpens the eye instead
         if (this.passiveTier && this.passiveTier('eagle_eye') >= 3) crit += 10;
+        for (const it of [this.equipped && this.equipped.weapon, this.equipped && this.equipped.shield]) {
+            if (it && it.uniqueEffect === 'crit_bonus') crit += 10;
+        }
         return Math.min(60, crit);
     }
 
