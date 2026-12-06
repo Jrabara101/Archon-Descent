@@ -306,19 +306,16 @@ export const combatMethods = {
         for (const it of [this.equipped && this.equipped.weapon, this.equipped && this.equipped.shield]) {
             const k = it && it.arsenalOnKill;
             if (!k) continue;
-            if (k.kind === 'explode' && !this._arsenalSplash) {
+            if (k.kind === 'explode' && !enemy._noArsenalExplode) {
                 const baseDmg = enemy._lastHitDmg || Math.max(10, this.getPlayerAttack());
-                this._arsenalSplash = true;
-                try {
-                    this.enemies.forEach(o => {
-                        if (o === enemy || o.dying || o.hp <= 0 || Math.max(Math.abs(o.x - enemy.x), Math.abs(o.y - enemy.y)) !== 1) return;
-                        const bd = this.applyDamageToEnemy(o, Math.ceil(baseDmg * k.pct / 100));
-                        o.hp -= bd; o.aware = true;
-                        this.triggerHitFlash(o); this.resetGhostDelay(o);
-                        if (bd > 0) this.spawnDamageNumber(o.x, o.y, `-${bd}`, '#fb923c');
-                        if (o.hp <= 0) blasted = true;
-                    });
-                } finally { this._arsenalSplash = false; }
+                this.enemies.forEach(o => {
+                    if (o === enemy || o.dying || o.hp <= 0 || Math.max(Math.abs(o.x - enemy.x), Math.abs(o.y - enemy.y)) !== 1) return;
+                    const bd = this.applyDamageToEnemy(o, Math.ceil(baseDmg * k.pct / 100));
+                    o.hp -= bd; o.aware = true;
+                    this.triggerHitFlash(o); this.resetGhostDelay(o);
+                    if (bd > 0) this.spawnDamageNumber(o.x, o.y, `-${bd}`, '#fb923c');
+                    if (o.hp <= 0) { o._noArsenalExplode = true; blasted = true; }
+                });
                 this.spawnSparks(enemy.x, enemy.y);
             } else if (k.kind === 'healHp') {
                 this.healPlayer(Math.max(1, Math.round(p.maxHp * k.pct / 100)));

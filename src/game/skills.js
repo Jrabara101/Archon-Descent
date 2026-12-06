@@ -78,15 +78,16 @@ export const skillMethods = {
             .map(it => it && it.arsenalSkillMod)
             .filter(m => m && m.skill === id);
         const arsenalPower = 1 + arsenalMods.reduce((s, m) => s + (m.bonusPowerPct || 0), 0) / 100;
-        // MP is paid before the skill resolves so a spell kill (Arcane Flow) can refund into it
+        // MP and cooldown are charged before the skill resolves so a synchronous kill (Arcane Flow / cdRefund) can refund into them
         p.mp -= cost;
+        p[cdKey] = p[maxKey];
         this.spellCast = { id, cost, refunded: false };
         // Tier visuals (spec 5.11): every effect, shake and hit-stop drawn by this cast reads the tier's modifiers
         this.fxMods = this.tierFx(tier);
         let fired;
         try { fired = action.call(this, { tier, power: tierPower(tier) * arsenalPower, t5: tier >= 5, slot }); }
         finally { this.fxMods = null; }
-        if (!fired) { p.mp += cost; this.spellCast = null; return false; }
+        if (!fired) { p.mp += cost; p[cdKey] = 0; this.spellCast = null; return false; }
         for (const m of arsenalMods) {
             if (m.bonusHealPct) this.healPlayer(Math.max(1, Math.round(p.maxHp * m.bonusHealPct / 100)));
             if (m.bonusMp) {
@@ -100,7 +101,6 @@ export const skillMethods = {
         this.snapIfCalm();
         if (freeSpell) p.freeSpell = false;
         if (cost > 0 && this.hasPassive('devotion')) this.passiveSignal('devotion'); // the cheaper cast is Devotion's doing
-        p[cdKey] = p[maxKey];
         if (this.resetSlotCooldown) { p[cdKey] = 0; this.resetSlotCooldown = false; } // Death Mark Tier V
         this.pulseSkillIcon(iconId);
         this.postTurnSystems();

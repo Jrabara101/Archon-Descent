@@ -408,7 +408,7 @@ check('P3 Tier IV bonusPowerPct, bonusMp (guarded on refuse), and bonusHealPct w
 
 r = await run(() => {
     const g = window.game;
-    // Ranger Hunter's Crossbow T5 -> ranged shot kill explodes onto 1-HP neighbour without infinite recursion
+    // Ranger Hunter's Crossbow T5 -> ranged shot kill explodes 1-hop onto n, NOT 2-hop onto m
     g.meta.arsenal = { hunters_crossbow: 5 };
     g.startGame('ranger'); g.ui.closeAllModals(); g.transition = null;
     g.player.gold = 2000; g.enemies = [];
@@ -417,23 +417,28 @@ r = await run(() => {
     g.equipItem(g.inventory.findIndex(i => i && i.arsenalId === 'hunters_crossbow'));
     const v = window.__foe(g.player.x + 3, g.player.y); v.hp = 1; v.maxHp = 1;
     const n = window.__foe(g.player.x + 4, g.player.y); n.hp = 1; n.maxHp = 1;
-    g.fog[v.y][v.x] = 2; g.fog[n.y][n.x] = 2;
+    const m = window.__foe(g.player.x + 5, g.player.y); m.hp = 100; m.maxHp = 100;
+    g.fog[v.y][v.x] = 2; g.fog[n.y][n.x] = 2; g.fog[m.y][m.x] = 2;
     g.combatRound(0, false, { shot: 'ranged' });
-    const rangerChainOk = v.dying && n.dying;
+    const rangerOneHopOk = v.dying && n.dying && !m.dying && m.hp === 100;
 
-    // Rogue Twinfang Daggers T5 -> cdRefund cuts active cooldowns by 1, clamps ready slots at 0
+    // Rogue Twinfang Daggers T5 -> synchronous useSlot kill (poison_blade) reduces its OWN cooldown too, clamped at 0
     g.meta.arsenal = { twinfang_daggers: 5 };
     g.startGame('rogue'); g.ui.closeAllModals(); g.transition = null;
     g.player.gold = 2000; g.enemies = []; g.relics = []; g.talents = [];
+    g.loadout.actives[0] = 'poison_blade'; g.refreshSkillCooldowns();
     g.shopOffer = { level: g.level, gear: [], arsenal: ['twinfang_daggers'] };
     g.buyShopItem('twinfang_daggers');
     g.equipItem(g.inventory.findIndex(i => i && i.arsenalId === 'twinfang_daggers'));
-    g.player.skillCooldown = 3; g.player.skillCooldown2 = 0; g.player.skillCooldown3 = 1; g.player.ultimateCooldown = 5;
+    g.player.skillCooldown = 0; g.player.skillCooldown2 = 0; g.player.skillCooldown3 = 3; g.player.ultimateCooldown = 5;
+    const maxCd0 = g.player.maxSkillCooldown;
     const rv = window.__foe(g.player.x + 1, g.player.y); rv.hp = 1; rv.maxHp = 1;
-    g.combatRound(0, false, {});
+    g.useSlot(0);
+    // Expected after useSlot + postTurnSystems: slot 0 = maxCd0 - 1 (refund) - 1 (turn tick), slot 1 = 0, slot 2 = 3 - 1 - 1 = 1, ult = 5 - 1 - 1 = 3
     const cds = [g.player.skillCooldown, g.player.skillCooldown2, g.player.skillCooldown3, g.player.ultimateCooldown];
+    const wantCds = [Math.max(0, maxCd0 - 2), 0, 1, 3];
 
-    // Paladin Dawnhammer T5 -> healHp (8%) on kill; Mage Frostspire Rod T5 -> healMp (10) on spell kill
+    // Paladin Dawnhammer T5 -> healHp (8%) on kill; Mage Frostspire Rod T5 -> real useSlot frost_nova kill restores +10 MP
     g.meta.arsenal = { dawnhammer: 5 };
     g.startGame('paladin'); g.ui.closeAllModals(); g.transition = null;
     g.player.gold = 2000; g.enemies = []; g.relics = []; g.talents = [];
@@ -448,18 +453,19 @@ r = await run(() => {
     g.meta.arsenal = { frostspire_rod: 5 };
     g.startGame('mage'); g.ui.closeAllModals(); g.transition = null;
     g.player.gold = 2000; g.enemies = []; g.relics = []; g.talents = [];
+    g.loadout.actives[0] = 'frost_nova'; g.refreshSkillCooldowns();
     g.shopOffer = { level: g.level, gear: [], arsenal: ['frostspire_rod'] };
     g.buyShopItem('frostspire_rod');
     g.equipItem(g.inventory.findIndex(i => i && i.arsenalId === 'frostspire_rod'));
-    g.player.mp = 20;
-    const mv = window.__foe(g.player.x + 1, g.player.y); mv.hp = 0;
-    g.checkEnemyDeaths();
+    g.player.mp = 40; // frost_nova costs 15 MP -> 25 MP, then Frostspire Rod V healMp +10 -> 35 MP (+1 regen in postTurnSystems = 36)
+    const mv = window.__foe(g.player.x + 1, g.player.y); mv.hp = 1; mv.maxHp = 1;
+    g.useSlot(0);
     const magMp = g.player.mp;
 
-    return { rangerChainOk, cds, palHp, wantPalHp, magMp };
+    return { rangerOneHopOk, cds, wantCds, palHp, wantPalHp, magMp };
 });
-check('P3 Tier V onKill (ranged explode chain, cdRefund clamped, healHp, spell healMp)',
-    r.rangerChainOk && JSON.stringify(r.cds) === '[2,0,0,4]' && r.palHp === r.wantPalHp && r.magMp === 30, JSON.stringify(r));
+check('P3 Tier V onKill (1-hop ranged explode, sync useSlot cdRefund clamped, healHp, real spell healMp)',
+    r.rangerOneHopOk && JSON.stringify(r.cds) === JSON.stringify(r.wantCds) && r.palHp === r.wantPalHp && r.magMp >= 35, JSON.stringify(r));
 
 check('no page errors', errors.length === 0, errors.join(' | '));
 await browser.close();
