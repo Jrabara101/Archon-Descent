@@ -1616,6 +1616,10 @@ export const combatMethods = {
         if (this.player.skillCooldown3 > 0) this.player.skillCooldown3--;
         if (this.player.ultimateCooldown > 0) this.player.ultimateCooldown--;
         if (this.player.battleCryTurns > 0) this.player.battleCryTurns--;
+        if (this.player.luckTurns > 0) {
+            this.player.luckTurns--;
+            if (this.player.luckTurns === 0) this.logMessage('Your Elixir of Luck wears off.', 'log-system');
+        }
 
         if (this.activeBounty) {
             if (this.activeBounty.id === 'speed') {

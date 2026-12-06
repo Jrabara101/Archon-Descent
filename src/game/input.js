@@ -105,6 +105,10 @@ export const inputMethods = {
             else if (e.key === ' ' || e.key === '.') { e.preventDefault(); this.waitTurn(); }
             else if ((e.code === 'KeyC' || e.key === '7') && this.settings.manualCompanionUlt) { e.preventDefault(); this.fireCompanionUltimate(); }
             else if (e.code === 'KeyF' && this.player.classType === 'ranger') { e.preventDefault(); this.shootNearest(); }
+            // Merchant Camp v2 carried consumables
+            else if (e.code === 'KeyB') { e.preventDefault(); this.useConsumable('bomb'); }
+            else if (e.code === 'KeyT') { e.preventDefault(); this.useConsumable('teleport_scroll'); }
+            else if (e.code === 'KeyR') { e.preventDefault(); this.useConsumable('revive_token'); }
         };
         document.addEventListener('keydown', this._onKeyDown);
         document.addEventListener('keyup', this._onKeyUp);

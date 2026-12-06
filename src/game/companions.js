@@ -41,9 +41,14 @@ export const companionMethods = {
         }
         // Devour (Chompers): stats eaten from bag items stack on top of gear for the run
         if (c.devoured) for (const [k, v] of Object.entries(c.devoured)) gearStats[k] = (gearStats[k] || 0) + v;
+        // Beastmaster collar (Merchant Camp v2): flat stats stack with gear; Anvil enchant lives beside them
+        const collar = c.gear && c.gear.collar;
+        if (collar && collar.stats) for (const [k, v] of Object.entries(collar.stats)) gearStats[k] = (gearStats[k] || 0) + v;
         const tier = Math.max(1, this.companionState(c.cid).tier || 1);
         const st = companionStats(c.cid, { level: c.level, tier, gearStats, loyalty: loyaltyState(c.affection) });
         const ratio = c.maxHp > 0 && c.hp > 0 ? Math.min(1, c.hp / c.maxHp) : 1;
+        // Alpha's Bargain (Black Market): companions +45% ATK and +25% Max HP
+        if (this.hasCursedItem && this.hasCursedItem('alphas_bargain')) { st.atk = Math.round(st.atk * 1.45); st.maxHp = Math.round(st.maxHp * 1.25); }
         Object.assign(c, { maxHp: st.maxHp, atk: st.atk, def: st.def, spd: st.spd, crit: st.crit, pierce: st.pierce, blindResist: st.blindResist });
         c.hp = c.down ? 0 : (keepHp ? Math.min(st.maxHp, Math.max(1, c.hp || st.maxHp)) : Math.max(1, Math.round(st.maxHp * ratio)));
     },
@@ -254,7 +259,7 @@ export const companionMethods = {
                 }
             }
             // Companion collar enchant: 30% chance to trigger elemental effect and combo with player statuses
-            if (enemy.hp > 0 && c.gear && c.gear.collar && c.gear.collar.enchant && Math.random() < 0.3) {
+            if (enemy.hp > 0 && c.gear && c.gear.collar && c.gear.collar.enchant && Math.random() < 0.3 + (c.gear.collar.procBonus || 0)) {
                 this.triggerEnchantHit(enemy, c.gear.collar.enchant, { upgradeLevel: 0, sourceName: `${c.name}'s collar`, attackerPos: c });
             }
         }
@@ -428,7 +433,9 @@ export const companionMethods = {
 
     addGauge(c, n) {
         if (c.down || c.level < ULT_UNLOCK_LEVEL) return;
-        const gain = loyaltyState(c.affection) === 'devoted' ? n * 1.25 : n;
+        let gain = loyaltyState(c.affection) === 'devoted' ? n * 1.25 : n;
+        const collar = c.gear && c.gear.collar;
+        if (collar && collar.gaugePct) gain *= 1 + collar.gaugePct / 100;
         c.gauge = Math.min(GAUGE_MAX, (c.gauge || 0) + Math.round(gain));
     },
 

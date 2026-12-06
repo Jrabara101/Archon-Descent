@@ -380,6 +380,8 @@ export class DungeonEngine {
         for (const it of [this.equipped && this.equipped.weapon, this.equipped && this.equipped.shield]) {
             if (it && it.uniqueEffect === 'crit_bonus') crit += 10;
         }
+        if (this.player.luckTurns > 0) crit += 15; // Elixir of Luck
+        if (this.hasCursedItem && this.hasCursedItem('shattered_crown')) return Math.min(85, crit + 25); // Crown of Glass
         return Math.min(60, crit);
     }
 

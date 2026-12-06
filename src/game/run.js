@@ -38,7 +38,10 @@ export const runMethods = {
         this.relics = [];
         this.allies = [];
         this.companionsPaid = false;
+        this.runSeed = this.dailyMode ? (this.dailySeed || 1337) : (Math.floor(Math.random() * 0x7fffffff) + 1);
         this.shopOffer = null;
+        this.blackMarketOffer = null;
+        this.cursedItems = [];
         this.playerTraps = [];
         this.ambushTriggers = [];
         this.hordeTriggers = []; this.hordeState = null; this.hordeBreatherTimer = 0;
@@ -65,9 +68,10 @@ export const runMethods = {
             skillCooldown2: 0, maxSkillCooldown2: 8,
             skillCooldown3: 0, maxSkillCooldown3: 5,
             ultimateCooldown: 0, maxUltimateCooldown: 20,
-            battleCryTurns: 0, hasteTurns: 0,
+            battleCryTurns: 0, hasteTurns: 0, luckTurns: 0,
             statuses: [],
             potions: { hp: 1 + this.hubRank('provisioner'), mp: 1 },
+            consumables: { bomb: 0, teleport_scroll: 0, revive_token: 0 },
             keys: 0,
             hitFlash: 0, knockX: 0, knockY: 0, ghostHp: 100, ghostDelay: 0
         };
@@ -269,7 +273,9 @@ export const runMethods = {
             return;
         }
         // Brief respite between guardians - not a full heal, to keep the gauntlet tense
-        this.player.hp = Math.min(this.player.maxHp, this.player.hp + Math.ceil(this.player.maxHp * 0.35));
+        if (!this.canPlayerHeal || this.canPlayerHeal()) {
+            this.player.hp = Math.min(this.player.maxHp, this.player.hp + Math.ceil(this.player.maxHp * 0.35));
+        }
         this.player.mp = Math.min(this.player.maxMp, this.player.mp + Math.ceil(this.player.maxMp * 0.35));
         this.player.statuses = [];
         this.logMessage('Guardian defeated! Brace yourself for the next...', 'log-level');
@@ -316,7 +322,7 @@ export const runMethods = {
         this.ui.closeModal('bossRushVictory');
         this.gameOverHandled = false;
         this.bossRushIndex = 0;
-        this.player.hp = this.player.maxHp;
+        this.player.hp = (!this.canPlayerHeal || this.canPlayerHeal()) ? this.player.maxHp : Math.max(1, this.player.hp);
         this.player.mp = this.player.maxMp;
         this.player.statuses = [];
         if (!this.meta.stats) this.meta.stats = {};
@@ -483,7 +489,9 @@ export const runMethods = {
             talents: this.talents, relics: this.relics,
             // lastTarget points at a live enemy object: never write it (it would duplicate the enemy into the save)
             allies: this.allies.map(a => { if (!a || !('lastTarget' in a)) return a; const { lastTarget, ...rest } = a; return rest; }),
-            shopOffer: this.shopOffer || null, playerTraps: this.playerTraps,
+            shopOffer: this.shopOffer || null, blackMarketOffer: this.blackMarketOffer || null,
+            runSeed: this.runSeed || 1337, cursedItems: this.cursedItems || [],
+            playerTraps: this.playerTraps,
             ambushTriggers: this.ambushTriggers, hordeTriggers: this.hordeTriggers, hordeState: this.hordeState,
             secretWalls: this.secretWalls, classLockedWalls: this.classLockedWalls, switchLinks: this.switchLinks, shaftLinks: this.shaftLinks, currents: this.currents,
             map: this.map, fog: this.fog, tileVariants: this.tileVariants,
@@ -556,6 +564,11 @@ export const runMethods = {
         this.bagBonus = data.bagBonus || 0; // Deep Pockets slots are already in the saved inventory
         this.player.path = [];
         this.talents = data.talents || []; this.relics = data.relics || []; this.allies = data.allies || [];
+        this.runSeed = data.runSeed || (data.dailyMode ? (data.dailySeed || 1337) : 1337);
+        this.cursedItems = Array.isArray(data.cursedItems) ? data.cursedItems.slice() : [];
+        this.blackMarketOffer = data.blackMarketOffer || null;
+        this.player.consumables = { bomb: 0, teleport_scroll: 0, revive_token: 0, ...(this.player.consumables || {}) };
+        this.player.luckTurns = this.player.luckTurns || 0;
         this.migrateLegacyPet();
         for (const c of this.companions()) this.refreshCompanionStats(c, { keepHp: true });
         this.shopOffer = data.shopOffer || null;

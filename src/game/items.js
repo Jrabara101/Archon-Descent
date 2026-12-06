@@ -6,6 +6,11 @@ import { COMPANION_DB, FOOD_DB } from './companionData.js';
 import { COMPANION_GEAR, gearTier, beastmasterPrice } from './companionGearData.js';
 import { ARSENAL_DB, arsenalFor, armoryPrice } from './arsenalData.js';
 import { ENCHANTS, ENCHANT_MAP, MAX_WEAPON_UPGRADE, UPGRADE_ATK_STEP, upgradeCost, weaponDisplayName, skillSwapCost } from './anvilData.js';
+import {
+    SUPPLY_MAP, BEASTMASTER_SUPPLIES, BEASTMASTER_SUPPLY_MAP, COLLAR_MAP,
+    BLACK_MARKET_MAP, BLACK_MARKET_BARKS, LUCK_DURATION,
+    rerollCost, treatXp, shopRng, pickSeeded, pickSupplies, pickCollars, pickBlackMarket
+} from './merchantData.js';
 import { SKILL_DB, skillsForClass, ownedTier } from './skillData.js';
 
 export const itemMethods = {
@@ -19,7 +24,8 @@ export const itemMethods = {
             this.player.lvl++;
             this.player.xpNeeded = this.player.lvl >= MAX_LEVEL ? xpToNext(MAX_LEVEL - 1) : xpToNext(this.player.lvl);
             this.refreshPlayerStats();
-            this.player.hp = this.player.maxHp; this.player.mp = this.player.maxMp;
+            if (!this.canPlayerHeal || this.canPlayerHeal()) this.player.hp = this.player.maxHp;
+            this.player.mp = this.player.maxMp;
             this.logMessage(`LEVEL UP! You reached Level ${this.player.lvl}!`, 'log-level');
             // Owed talent picks live on the player so they are autosaved and survive a closed tab
             this.player.pendingTalents = (this.player.pendingTalents || 0) + 1;
@@ -101,38 +107,94 @@ export const itemMethods = {
         this.checkAchievements();
     },
 
-    // The Merchant's rotating shelves for this floor: chosen once (Math.random, so the daily seeded stream is
-    // untouched), stored on the engine and in the run save.
+    hasCursedItem(id) {
+        return !!(this.cursedItems && this.cursedItems.includes(id));
+    },
+
+    canPlayerHeal() {
+        return !this.hasCursedItem('blood_oath');
+    },
+
+    ensureConsumables() {
+        if (!this.player) return { bomb: 0, teleport_scroll: 0, revive_token: 0 };
+        if (!this.player.consumables) this.player.consumables = { bomb: 0, teleport_scroll: 0, revive_token: 0 };
+        return this.player.consumables;
+    },
+
+    shopSeedBase() {
+        return this.dailyMode ? (this.dailySeed || 1337) : (this.runSeed || 1337);
+    },
+
+    buildShopOffer(rerollCount = 0) {
+        const seed = this.shopSeedBase();
+        const party = new Set(this.companions().map(c => c.cid));
+        const ownedGear = Object.values(COMPANION_GEAR)
+            .filter(g => party.has(g.companion) && ((this.meta.companionGear || {})[g.id] || 0) > 0)
+            .map(g => g.id);
+        const cls = this.player ? this.player.classType : null;
+        const ownedArsenal = arsenalFor(cls)
+            .filter(a => ((this.meta.arsenal || {})[a.id] || 0) > 0)
+            .map(a => a.id);
+        return {
+            level: this.level,
+            rerollCount,
+            supplies: pickSupplies(seed, this.level, rerollCount, 4),
+            gear: pickSeeded(ownedGear, 3, shopRng(seed, this.level, rerollCount, 3)),
+            collars: pickCollars(seed, this.level, rerollCount, 2),
+            arsenal: pickSeeded(ownedArsenal, 2, shopRng(seed, this.level, rerollCount, 4))
+        };
+    },
+
+    // The Merchant's rotating shelves for this floor: seeded from runSeed/dailySeed + level + rerollCount
+    // (never touches Math.random so the daily dungeon stream is untouched), stored in the run save.
     getShopOffer() {
         if (this.shopOffer && this.shopOffer.level === this.level) return this.shopOffer;
-        const pick = (list, n) => {
-            const pool = list.slice();
-            const out = [];
-            while (out.length < n && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
-            return out;
-        };
-        const party = new Set(this.companions().map(c => c.cid));
-        const ownedGear = Object.values(COMPANION_GEAR).filter(g => party.has(g.companion) && ((this.meta.companionGear || {})[g.id] || 0) > 0).map(g => g.id);
-        const cls = this.player ? this.player.classType : null;
-        const ownedArsenal = arsenalFor(cls).filter(a => ((this.meta.arsenal || {})[a.id] || 0) > 0).map(a => a.id);
-        this.shopOffer = { level: this.level, gear: pick(ownedGear, 3), arsenal: pick(ownedArsenal, 2) };
+        this.shopOffer = this.buildShopOffer(0);
         return this.shopOffer;
     },
 
+    rerollShop() {
+        const offer = this.getShopOffer();
+        const count = offer.rerollCount || 0;
+        const cost = rerollCost(count);
+        if (this.player.gold < cost) {
+            sfx.playHurt();
+            return { ok: false, message: `You need ${cost - this.player.gold} more gold to reroll.` };
+        }
+        this.player.gold -= cost;
+        this.shopOffer = this.buildShopOffer(count + 1);
+        sfx.playLoot();
+        this.logMessage(`Rerolled Merchant shelves for ${cost} gold.`, 'log-system');
+        this.emitHud();
+        this.saveAutosave();
+        return { ok: true, message: `Merchant restocks the shelves (-${cost}g).` };
+    },
+
     getShopStock() {
-        const supplies = [
-            { id: 'pot_hp', name: 'Health Potion', desc: 'Restores 50 HP.', price: 20, icon: '🍎', kind: 'supply' },
-            { id: 'pot_mp', name: 'Mana Potion', desc: 'Restores 50 MP.', price: 20, icon: '🧪', kind: 'supply' },
-            { id: 'gear', name: 'Mystery Gear', desc: 'A random piece of equipment.', price: 100, icon: '💎', kind: 'supply' }
-        ];
+        const offer = this.getShopOffer();
+        const seed = this.shopSeedBase();
+        const rerolls = offer.rerollCount || 0;
+        const standing = this.companions().filter(c => !c.down);
+        const avgLv = standing.length ? standing.reduce((s, c) => s + (c.level || 1), 0) / standing.length : 1;
+        const supplyXp = treatXp(avgLv, 0.55);
+        const beastXp = treatXp(avgLv, 0.65);
+
+        const supplyIds = Array.isArray(offer.supplies) ? offer.supplies : pickSupplies(seed, this.level, rerolls, 4);
+        const supplies = supplyIds.map(id => {
+            const def = SUPPLY_MAP[id];
+            if (!def) return null;
+            if (id === 'treat') return { ...def, desc: `Grants standing companions ${supplyXp} XP.` };
+            return { ...def };
+        }).filter(Boolean);
+
         const foodIds = ['trail_ration'];
         for (const c of this.companions()) {
             const fav = COMPANION_DB[c.cid] && COMPANION_DB[c.cid].favouriteFood;
             if (fav && FOOD_DB[fav] && !foodIds.includes(fav)) foodIds.push(fav);
         }
         const foods = foodIds.map(id => FOOD_DB[id]).map(f => ({ id: f.id, name: f.name, desc: 'Feeds your whole party. Favourites count double.', price: f.price, icon: f.icon, kind: 'food' }));
-        const offer = this.getShopOffer();
-        const gear = offer.gear.map(id => {
+
+        const gear = (offer.gear || []).map(id => {
             const g = COMPANION_GEAR[id];
             const tier = (this.meta.companionGear || {})[id] || 0;
             const t = g && tier > 0 && gearTier(g, tier);
@@ -140,14 +202,35 @@ export const itemMethods = {
             const worn = !!(wearer && wearer.gear && wearer.gear[g.slot] && wearer.gear[g.slot].id === id && wearer.gear[g.slot].tier === tier);
             return t ? { id, name: g.name, desc: `${COMPANION_DB[g.companion].name} ${g.slot}, Tier ${tier}. ${t.text}`, price: beastmasterPrice(tier), icon: g.icon, kind: 'gear', equipped: worn } : null;
         }).filter(Boolean);
-        const arsenal = offer.arsenal.map(id => {
+
+        const collarIds = Array.isArray(offer.collars) ? offer.collars : pickCollars(seed, this.level, rerolls, 2);
+        const collars = collarIds.map(id => {
+            const col = COLLAR_MAP[id];
+            return col ? { ...col, kind: 'collar' } : null;
+        }).filter(Boolean);
+
+        const beastmasterSupplies = BEASTMASTER_SUPPLIES.map(s => (
+            s.id === 'beast_treat'
+                ? { ...s, desc: `Grants standing companions ${beastXp} XP and +10 affection.` }
+                : { ...s }
+        ));
+
+        const arsenal = (offer.arsenal || []).map(id => {
             const a = ARSENAL_DB[id];
             const tier = (this.meta.arsenal || {})[id] || 0;
             const t = a && tier > 0 && a.tiers[tier - 1];
             return t ? { id, name: a.name, desc: `Tier ${tier}. ${t.text}`, price: armoryPrice(tier), icon: a.icon, kind: 'arsenal' } : null;
         }).filter(Boolean);
+
         const revives = this.getRevives().map(r => ({ id: `revive_${r.cid}`, name: `Revive ${r.name}`, desc: `Level ${r.level}. Returns at half health.`, price: r.price, icon: r.icon, kind: 'revive' }));
-        return { supplies, foods, gear, arsenal, revives };
+        const party = this.companions().map(c => ({
+            cid: c.cid, name: c.name, icon: c.icon, down: !!c.down,
+            collar: c.gear && c.gear.collar ? { ...c.gear.collar } : null
+        }));
+        return {
+            supplies, foods, gear, collars, beastmasterSupplies, arsenal, revives, party,
+            rerollCost: rerollCost(rerolls), rerollCount: rerolls
+        };
     },
 
     openShop() {
@@ -156,9 +239,12 @@ export const itemMethods = {
         this.ui.openModal('shop', { bark: MERCHANT_BARKS[Math.floor(Math.random() * MERCHANT_BARKS.length)] });
     },
 
-    buyShopItem(id) {
+    buyShopItem(id, targetCid = null) {
         const stock = this.getShopStock();
-        const it = [...stock.supplies, ...stock.foods, ...stock.gear, ...stock.arsenal, ...stock.revives].find(x => x.id === id);
+        const it = [
+            ...stock.supplies, ...stock.foods, ...stock.gear, ...stock.collars,
+            ...stock.beastmasterSupplies, ...stock.arsenal, ...stock.revives
+        ].find(x => x.id === id);
         if (!it) return { ok: false, message: 'That item is sold out.' };
         if (it.equipped) return { ok: false, message: 'Already equipped.' };
         if (this.player.gold < it.price) {
@@ -180,6 +266,29 @@ export const itemMethods = {
             c.gear = { ...c.gear, [g.slot]: { id, tier: (this.meta.companionGear || {})[id] } };
             this.refreshCompanionStats(c);
             msg = `${c.name} equips ${g.name}.`;
+        } else if (it.kind === 'collar') {
+            const col = COLLAR_MAP[id];
+            const list = this.companions();
+            const c = targetCid
+                ? list.find(x => x.cid === targetCid)
+                : (list.find(x => !(x.gear && x.gear.collar && x.gear.collar.id === id)) || list[0]);
+            if (!c) return refuse('You have no companions in your party.');
+            const prev = (c.gear && c.gear.collar) || null;
+            if (prev && prev.id === col.id && (!col.enchant || prev.enchant === col.enchant)) {
+                return refuse(`${c.name} already wears ${col.name}.`);
+            }
+            const nextCollar = {
+                id: col.id,
+                name: col.name,
+                icon: col.icon,
+                ...(col.stats ? { stats: { ...col.stats } } : {}),
+                ...(col.gaugePct ? { gaugePct: col.gaugePct } : {}),
+                ...(col.procBonus ? { procBonus: col.procBonus } : {}),
+                enchant: col.enchant || (prev && prev.enchant) || null
+            };
+            c.gear = { ...(c.gear || {}), collar: nextCollar };
+            this.refreshCompanionStats(c);
+            msg = `${c.name} equips ${col.name}.`;
         } else if (it.kind === 'arsenal') {
             if (!this.inventory.includes(null)) return refuse('Your bag is full. Drop something first.');
             const a = ARSENAL_DB[id];
@@ -191,6 +300,42 @@ export const itemMethods = {
             if (t.skillMod) item.arsenalSkillMod = t.skillMod;
             if (t.onKill) item.arsenalOnKill = t.onKill;
             this.addItemToInventory(item);
+        } else if (id === 'treat' || id === 'beast_treat') {
+            const standing = this.companions().filter(c => !c.down);
+            if (standing.length === 0) return refuse('No standing companion to enjoy a treat.');
+            const avgLv = standing.reduce((s, c) => s + (c.level || 1), 0) / standing.length;
+            const xp = treatXp(avgLv, id === 'beast_treat' ? 0.65 : 0.55);
+            this.grantCompanionXp(xp);
+            if (id === 'beast_treat') {
+                for (const c of standing) {
+                    c.affection = Math.min(100, (c.affection || 0) + 10);
+                    this.refreshCompanionStats(c);
+                }
+                msg = `Standing companions gain ${xp} XP and +10 affection!`;
+            } else {
+                msg = `Standing companions gain ${xp} XP!`;
+            }
+        } else if (id === 'spiced_jerky') {
+            const standing = this.companions().filter(c => !c.down);
+            const canHeal = this.canPlayerHeal() && this.player.hp < this.player.maxHp;
+            if (!canHeal && standing.length === 0) return refuse('Already at full health with no companions to share it.');
+            let healed = 0;
+            if (canHeal) healed = this.healPlayer(Math.ceil(this.player.maxHp * 0.3));
+            for (const c of standing) {
+                c.affection = Math.min(100, (c.affection || 0) + 20);
+                this.refreshCompanionStats(c);
+            }
+            const parts = [];
+            if (healed > 0) parts.push(`restored ${healed} HP`);
+            if (standing.length > 0) parts.push('party +20 affection');
+            msg = parts.length ? `Spiced Jerky: ${parts.join(', ')}.` : 'Shared Spiced Jerky with the party.';
+        } else if (id === 'elixir_luck') {
+            this.player.luckTurns = (this.player.luckTurns || 0) + LUCK_DURATION;
+            msg = `Drank Elixir of Luck (+${LUCK_DURATION} turns).`;
+        } else if (id === 'bomb' || id === 'teleport_scroll' || id === 'revive_token') {
+            const cons = this.ensureConsumables();
+            cons[id] = (cons[id] || 0) + 1;
+            msg = `Stowed ${it.name} (now ${cons[id]}).`;
         } else {
             if (id === 'gear' && !this.inventory.includes(null)) return { ok: false, message: 'Your bag is full. Drop something first.' };
             if (id === 'pot_hp') this.player.potions.hp++;
@@ -203,6 +348,164 @@ export const itemMethods = {
         this.emitHud();
         this.saveAutosave();
         return { ok: true, message: msg };
+    },
+
+    useConsumable(id) {
+        if (!this.player || this.player.hp <= 0 || this.transition || this.paused || this.isMenuOverlayOpen()) return false;
+        const cons = this.ensureConsumables();
+        const def = SUPPLY_MAP[id] || BEASTMASTER_SUPPLY_MAP[id];
+        if (!def || !(cons[id] > 0)) {
+            this.logMessage(`No ${def ? def.name : 'supply'} remaining!`, 'log-combat-enemy');
+            return false;
+        }
+        const p = this.player;
+        if (id === 'bomb') {
+            cons.bomb--;
+            const raw = Math.max(20 + this.level * 4, Math.round(this.getPlayerAttack() * 1.6));
+            let hits = 0;
+            this.enemies.forEach(e => {
+                if (e.dying || e.hp <= 0) return;
+                if (Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y)) <= 2) {
+                    const dmg = this.applyDamageToEnemy(e, raw);
+                    e.hp -= dmg;
+                    e.aware = true;
+                    this.triggerHitFlash(e); this.resetGhostDelay(e);
+                    this.triggerKnockback(e, p.x, p.y, 6);
+                    this.spawnDamageNumber(e.x, e.y, `-${dmg}`, '#f97316');
+                    hits++;
+                }
+            });
+            const nearDestruct = (this.destructibles || []).filter(d => Math.max(Math.abs(d.x - p.x), Math.abs(d.y - p.y)) <= 2);
+            for (const d of nearDestruct) {
+                const idx = this.destructibles.indexOf(d);
+                if (idx === -1) continue;
+                this.destructibles.splice(idx, 1);
+                this.map[d.y][d.x] = 1;
+                if (d.type === 'barrel') this.explodeBarrel(d.x, d.y);
+                else this.spawnShards(d.x, d.y, '#92400e');
+            }
+            sfx.playExplosion();
+            if (this.fxNova) this.fxNova(p.x, p.y, '#f97316', 2.4, 480);
+            this.triggerCameraShake(10, 220);
+            this.logMessage(hits > 0 ? `Alchemist Bomb blasts ${hits} ${hits === 1 ? 'foe' : 'foes'}!` : 'Alchemist Bomb detonates!', 'log-combat-player');
+            this.checkEnemyDeaths();
+            if (this.player.hp <= 0) { this.handleGameOver(); return true; }
+            this.postTurnSystems();
+            return true;
+        }
+        if (id === 'teleport_scroll') {
+            const occupied = new Set();
+            for (const e of this.enemies) if (!e.dying && e.hp > 0) occupied.add(`${e.x},${e.y}`);
+            for (const c of this.chests || []) if (!c.opened) occupied.add(`${c.x},${c.y}`);
+            for (const s of this.shrines || []) occupied.add(`${s.x},${s.y}`);
+            for (const d of this.destructibles || []) occupied.add(`${d.x},${d.y}`);
+            const far = [], mid = [], any = [];
+            for (let y = 1; y < this.mapHeight - 1; y++) {
+                for (let x = 1; x < this.mapWidth - 1; x++) {
+                    if (this.map[y][x] !== 1) continue;
+                    if (x === p.x && y === p.y) continue;
+                    if (occupied.has(`${x},${y}`)) continue;
+                    const dist = Math.hypot(x - p.x, y - p.y);
+                    const cell = { x, y };
+                    if (dist >= 6) far.push(cell);
+                    else if (dist >= 3) mid.push(cell);
+                    else any.push(cell);
+                }
+            }
+            const pool = far.length ? far : (mid.length ? mid : any);
+            if (pool.length === 0) {
+                this.logMessage('Nowhere safe to teleport!', 'log-system');
+                return false;
+            }
+            const dest = pool[Math.floor(Math.random() * pool.length)];
+            cons.teleport_scroll--;
+            p.path = [];
+            p.x = dest.x; p.y = dest.y;
+            p.visualX = dest.x; p.visualY = dest.y;
+            this.camX = null; this.camY = null;
+            const standing = this.companions().filter(c => !c.down);
+            if (standing.length > 0) this.placeCompanionsNearPlayer(standing);
+            sfx.playMagic();
+            if (this.fxNova) this.fxNova(dest.x, dest.y, '#38bdf8', 1.8, 420);
+            this.logMessage('The Teleport Scroll flashes — you blink across the floor!', 'log-combat-magic');
+            this.updateFOV();
+            this.postTurnSystems();
+            return true;
+        }
+        if (id === 'revive_token') {
+            const target = this.companions().find(c => c.down);
+            if (!target) {
+                this.logMessage('No companion needs reviving!', 'log-system');
+                return false;
+            }
+            cons.revive_token--;
+            target.down = false;
+            target.gauge = 0;
+            target.statuses = [];
+            this.refreshCompanionStats(target);
+            target.hp = Math.max(1, Math.ceil(target.maxHp * 0.5));
+            this.placeCompanionsNearPlayer([target]);
+            sfx.playLevelUp();
+            this.spawnLevelUpParticles();
+            this.logMessage(`Revive Token! ${target.name} rises at half health.`, 'log-level');
+            this.companionBark(target, 'revived');
+            this.emitHud();
+            this.saveAutosave();
+            return true;
+        }
+        return false;
+    },
+
+    getBlackMarketOffer() {
+        if (this.blackMarketOffer && this.blackMarketOffer.level === this.level) return this.blackMarketOffer;
+        this.blackMarketOffer = {
+            level: this.level,
+            items: pickBlackMarket(this.shopSeedBase(), this.level, this.cursedItems || [], 3)
+        };
+        return this.blackMarketOffer;
+    },
+
+    getBlackMarketStock() {
+        const offer = this.getBlackMarketOffer();
+        return (offer.items || []).map(id => {
+            const it = BLACK_MARKET_MAP[id];
+            return it ? { ...it, owned: this.hasCursedItem(id) } : null;
+        }).filter(Boolean);
+    },
+
+    openBlackMarket() {
+        this.getBlackMarketOffer();
+        this.emitHud();
+        this.ui.openModal('blackMarket', { bark: BLACK_MARKET_BARKS[Math.floor(Math.random() * BLACK_MARKET_BARKS.length)] });
+    },
+
+    buyBlackMarketItem(id) {
+        const stock = this.getBlackMarketStock();
+        const it = stock.find(x => x.id === id);
+        if (!it) return { ok: false, message: 'That bargain is not on the table.' };
+        if (it.owned) return { ok: false, message: 'Already bound to you.' };
+        if (this.player.gold < it.price) {
+            sfx.playHurt();
+            return { ok: false, message: `You need ${it.price - this.player.gold} more gold.` };
+        }
+        this.player.gold -= it.price;
+        if (!this.cursedItems) this.cursedItems = [];
+        this.cursedItems.push(id);
+        if (id === 'shattered_crown') {
+            this.addPlayerModifier({ id: 'curse_shattered_crown', stat: 'maxHp', type: 'pct', value: -35 });
+        } else if (id === 'void_hourglass') {
+            this.addPlayerModifier({ id: 'curse_void_hourglass', stat: 'maxMp', type: 'pct', value: 25 });
+            if (this.refreshSkillCooldowns) this.refreshSkillCooldowns();
+        } else if (id === 'alphas_bargain') {
+            for (const c of this.companions()) this.refreshCompanionStats(c);
+        } else {
+            this.refreshPlayerStats();
+        }
+        sfx.playMagic();
+        this.logMessage(`Black Market pact sealed: ${it.name}!`, 'log-combat-magic');
+        this.emitHud();
+        this.saveAutosave();
+        return { ok: true, message: `Sealed pact: ${it.name}.` };
     },
 
     getAnvilOptions() {
@@ -228,6 +531,7 @@ export const itemMethods = {
             cid: c.cid,
             name: c.name,
             icon: c.icon,
+            collarName: (c.gear && c.gear.collar && c.gear.collar.name) || null,
             enchant: (c.gear && c.gear.collar && c.gear.collar.enchant) || null
         }));
         const cls = this.player ? this.player.classType : null;
@@ -344,7 +648,8 @@ export const itemMethods = {
             return { ok: false, message: `You need ${price - this.player.gold} more gold.` };
         }
         this.player.gold -= price;
-        c.gear = { ...(c.gear || {}), collar: { enchant: type } };
+        const prevCollar = (c.gear && c.gear.collar) || {};
+        c.gear = { ...(c.gear || {}), collar: { ...prevCollar, enchant: type } };
         sfx.playMagic();
         this.logMessage(`Enchanted ${c.name}'s collar with ${enc.name}!`, 'log-loot');
         this.emitHud();
@@ -492,7 +797,9 @@ export const itemMethods = {
     // [old] 
     dropGoldAt(x, y, amount) {
         const relicBonus = (this.relics && this.relics.includes('scavenger')) ? 0.3 : 0;
-        const finalAmount = Math.floor(amount * (1 + this.hubRank('fortune') * 0.05 + relicBonus) * this.companionGoldMult());
+        const luckMult = (this.player && this.player.luckTurns > 0) ? 1.35 : 1;
+        const ledgerMult = (this.hasCursedItem && this.hasCursedItem('abyssal_ledger')) ? 2 : 1;
+        const finalAmount = Math.floor(amount * (1 + this.hubRank('fortune') * 0.05 + relicBonus) * this.companionGoldMult() * luckMult * ledgerMult);
         this.itemsOnGround.push({ isGold: true, amount: finalAmount, x, y, icon: '🪙', name: 'Gold Coins', popZ: 0, popVz: 3.5 + Math.random() });
     },
 
@@ -602,7 +909,10 @@ export const itemMethods = {
 
     // [old] 
     generateProceduralItem(forcedRarity = null) {
-        const rarities = [ { id: 'common', w: 0.60 }, { id: 'rare', w: 0.25 }, { id: 'epic', w: 0.12 }, { id: 'legendary', w: 0.03 } ];
+        const lucky = !forcedRarity && this.player && this.player.luckTurns > 0;
+        const rarities = lucky
+            ? [ { id: 'common', w: 0.25 }, { id: 'rare', w: 0.42 }, { id: 'epic', w: 0.24 }, { id: 'legendary', w: 0.09 } ]
+            : [ { id: 'common', w: 0.60 }, { id: 'rare', w: 0.25 }, { id: 'epic', w: 0.12 }, { id: 'legendary', w: 0.03 } ];
         let pool = rarities;
         if (forcedRarity === 'rare_plus') pool = rarities.filter(r => r.id !== 'common');
         else if (forcedRarity && rarities.some(r => r.id === forcedRarity)) pool = [{ id: forcedRarity, w: 1 }];
@@ -705,8 +1015,10 @@ export const itemMethods = {
         const before = { hp: this.player.maxHp, mp: this.player.maxMp };
         this.addPlayerModifier({ id: `talent_${id}`, stat: t.stat, type: 'pct', value: t.value });
         if (grantNow) {
-            // Like the old flat talents, the newly added maximum arrives filled
-            this.player.hp = Math.min(this.player.maxHp, this.player.hp + Math.max(0, this.player.maxHp - before.hp));
+            // Like the old flat talents, the newly added maximum arrives filled (unless Blood Oath forbids healing)
+            if (!this.canPlayerHeal || this.canPlayerHeal()) {
+                this.player.hp = Math.min(this.player.maxHp, this.player.hp + Math.max(0, this.player.maxHp - before.hp));
+            }
             this.player.mp = Math.min(this.player.maxMp, this.player.mp + Math.max(0, this.player.maxMp - before.mp));
         }
     },
@@ -760,6 +1072,9 @@ export const itemMethods = {
     getPlayerAttack() {
         let mult = (this.relics && this.relics.includes('glass_cannon')) ? 1.3 : 1;
         if (this.activeMutators && this.activeMutators.includes('glass')) mult *= 1.3;
+        if (this.hasCursedItem && this.hasCursedItem('blood_oath')) mult *= 1.5;
+        if (this.hasCursedItem && this.hasCursedItem('abyssal_ledger')) mult *= 1.15;
+        if (this.hasCursedItem && this.hasCursedItem('alphas_bargain')) mult *= 0.75;
         return Math.round(this.getDerivedStats().atk * mult);
     },
 
