@@ -126,3 +126,16 @@ test('Companions guide covers nine companions, five party slots, personalities, 
     assert.match(text, /endless/i);
     assert.match(text, /six classes|all six classes/i);
 });
+
+test('Arcane Anvil guide covers +1..+5 upgrades, 8 enchants/collars, element reactions, and Skill Swap', () => {
+    const card = GUIDE_INVENTORY.find(c => /Arcane Anvil/i.test(c.title));
+    assert.ok(card, 'Arcane Anvil guide card exists');
+    const text = card.points.join(' ');
+    assert.match(text, /\+1.*\+5/);
+    assert.match(text, /collar/i);
+    assert.match(text, /Shatter/);
+    assert.match(text, /Superconduct/);
+    assert.match(text, /Toxic Flare/);
+    assert.match(text, /Hemorrhage/);
+    assert.match(text, /Skill Swap/i);
+});

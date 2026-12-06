@@ -165,8 +165,8 @@ export const GUIDE_INVENTORY = [
         icon: '⚒️',
         points: [
             'Merchant Camps sell Health/Mana potions, Mystery Gear, companion food and gear (Beastmaster), and class Arsenal gear (Armory).',
-            'Arcane Anvils let you Fuse 3 items of the same rarity for free into one higher-tier item (Common → Rare → Epic → Legendary).',
-            'Spend 75 gold at an Anvil to Enchant your equipped weapon with Ember (Burn), Rime (Chill), or Venom (Poison).',
+            'Arcane Anvils offer five services: Upgrade weapons from +1 to +5 (+3 ATK each), Enchant your weapon or a companion collar with 8 elements (Ember, Rime, Venom, Storm, Bloodletter, Radiant, Void, Gale), Fuse 3 plain items of the same rarity for free, Skill Swap owned skills mid-run, and Revive downed companions.',
+            'Combining elements triggers Element Reactions across your hits and companion collars: Ember + Rime = Shatter, Storm + Rime = Superconduct, Venom + Ember = Toxic Flare, and Bloodletter + Void = Hemorrhage.',
         ],
     },
     {
