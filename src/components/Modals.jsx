@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Camera, Home, RotateCcw, Flame, Play as PlayIcon, Settings as SettingsIcon, Star, LogOut, Skull, HelpCircle } from 'lucide-react';
 import { useStore, ui } from '../bridge/store.js';
 import { getEngine } from '../bridge/engine.js';
@@ -62,51 +62,178 @@ function Shop({ bark }) {
     );
 }
 
+const ANVIL_TABS = [
+    ['upgrade', 'Upgrade'],
+    ['enchant', 'Enchant'],
+    ['fuse', 'Fuse'],
+    ['skill_swap', 'Skill Swap'],
+    ['revive', 'Revive']
+];
+
 function Anvil() {
     const engine = getEngine();
-    useStore(s => s.hud); // re-read options whenever gold or inventory changes
+    useStore(s => s.hud); // re-read options whenever gold, inventory or loadout changes
+    const [tab, setTab] = useState('upgrade');
+    const [target, setTarget] = useState('weapon');
+    const [msg, setMsg] = useState(null);
+    const tabRefs = useRef({});
     const opts = engine.getAnvilOptions();
     const gold = engine.player ? engine.player.gold : 0;
-    const revives = engine.getRevives();
+    const revives = opts.revives || engine.getRevives();
+
+    const onTabKey = e => {
+        const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+        if (!step) return;
+        e.preventDefault();
+        const ids = ANVIL_TABS.map(t => t[0]);
+        const next = ids[(ids.indexOf(tab) + step + ids.length) % ids.length];
+        setTab(next);
+        tabRefs.current[next] && tabRefs.current[next].focus();
+    };
+
+    const activeCollar = target.startsWith('collar:')
+        ? (opts.collars || []).find(c => c.cid === target.slice(7))
+        : null;
+    const activeEnchant = activeCollar ? activeCollar.enchant : (opts.weapon ? opts.weapon.enchant : null);
+    const canEnchantTarget = activeCollar ? true : !!opts.weapon;
+
     return (
-        <Modal title="Arcane anvil" tone="orange"
-            actions={<button className="btn" onClick={() => ui.closeModal('anvil')}>Leave the anvil</button>}>
-            <h3 className="modal__section">Fuse</h3>
-            {opts.fuse ? (
-                <button className="stock__item" onClick={() => engine.craftUpgrade(opts.fuse.from, opts.fuse.to)}>
-                    <span className="stock__icon" aria-hidden="true">⬆️</span>
-                    <span className="stock__name">Fuse 3 {opts.fuse.from} items<span className="stock__desc">Get one random {opts.fuse.to} item.</span></span>
-                    <span className="stock__price">Free</span>
-                </button>
-            ) : <p className="muted">Fusing needs three items of the same rarity in your bag.</p>}
+        <Modal title="Arcane anvil" tone="orange" wide
+            actions={<>
+                <span className="gold-readout">Gold: <strong className="num">{gold}</strong></span>
+                <button className="btn" onClick={() => ui.closeModal('anvil')}>Leave the anvil</button>
+            </>}>
+            <div className="tabs anvil__tabs" role="tablist" aria-label="Anvil services" onKeyDown={onTabKey}>
+                {ANVIL_TABS.map(([id, label]) => (
+                    <button key={id} role="tab" data-anvil-tab={id} aria-selected={tab === id}
+                        ref={el => { tabRefs.current[id] = el; }}
+                        className={`tab${tab === id ? ' tab--on' : ''}`}
+                        onClick={() => { setTab(id); setMsg(null); }}>
+                        {id === 'revive' && revives.length > 0 ? `${label} (${revives.length})` : label}
+                    </button>
+                ))}
+            </div>
 
-            <h3 className="modal__section">Enchant {opts.weapon ? opts.weapon.name : 'your weapon'}</h3>
-            {opts.weapon ? (
-                <div className="stock">
-                    {opts.enchants.map(e => (
-                        <button key={e.id} className={`stock__item${e.active ? ' stock__item--on' : ''}`} disabled={e.active || gold < e.cost} onClick={() => engine.enchantWeapon(e.id, e.cost)}>
-                            <span className="stock__icon" aria-hidden="true">{e.icon}</span>
-                            <span className="stock__name">{e.name}<span className="stock__desc">{e.effect} (30% chance){e.active ? ' · active' : ''}</span></span>
-                            <span className="stock__price num">{e.cost}</span>
-                        </button>
-                    ))}
+            {tab === 'upgrade' && (
+                <div role="tabpanel" aria-label="Upgrade weapon">
+                    <h3 className="modal__section">Upgrade weapon</h3>
+                    {opts.upgrade ? (
+                        opts.upgrade.cost !== null ? (
+                            <button className={`stock__item${opts.upgrade.level > 0 ? ' stock__item--upgraded' : ''}`}
+                                data-anvil-upgrade disabled={gold < opts.upgrade.cost}
+                                onClick={() => setMsg(engine.upgradeWeapon())}>
+                                <span className="stock__icon" aria-hidden="true"><GameIcon glyph={opts.upgrade.icon} /></span>
+                                <span className="stock__name">
+                                    {opts.upgrade.name} → {opts.upgrade.nextName}
+                                    <span className="stock__desc">+{opts.upgrade.bonus} ATK (level {opts.upgrade.level}/{opts.upgrade.max}). Also boosts Storm arcs.</span>
+                                </span>
+                                <span className="stock__price num">{opts.upgrade.cost}</span>
+                            </button>
+                        ) : (
+                            <p className="muted">{opts.upgrade.name} is fully upgraded (+{opts.upgrade.max}).</p>
+                        )
+                    ) : <p className="muted">Equip a weapon to upgrade it.</p>}
                 </div>
-            ) : <p className="muted">Equip a weapon to enchant it.</p>}
+            )}
 
-            {revives.length > 0 && (
-                <>
-                    <h3 className="modal__section">Revive companions</h3>
-                    <div className="stock">
-                        {revives.map(r => (
-                            <button key={r.cid} className="stock__item" disabled={gold < r.price} onClick={() => engine.reviveCompanion(r.cid)}>
-                                <span className="stock__icon" aria-hidden="true">{r.icon}</span>
-                                <span className="stock__name">Revive {r.name}<span className="stock__desc">Level {r.level}. Returns at half health.</span></span>
-                                <span className="stock__price num">{r.price}</span>
+            {tab === 'enchant' && (
+                <div role="tabpanel" aria-label="Enchant weapon or collar">
+                    <h3 className="modal__section">Enchant {activeCollar ? `${activeCollar.name}'s collar` : (opts.weapon ? opts.weapon.name : 'your weapon')}</h3>
+                    <div className="anvil__targets" role="group" aria-label="Enchant target">
+                        <button type="button" data-enchant-target="weapon"
+                            className={`btn anvil__target${target === 'weapon' ? ' btn--gold' : ' btn--ghost'}`}
+                            aria-pressed={target === 'weapon'} onClick={() => setTarget('weapon')}>
+                            Your weapon
+                        </button>
+                        {(opts.collars || []).map(c => (
+                            <button key={c.cid} type="button" data-enchant-target={`collar:${c.cid}`}
+                                className={`btn anvil__target${target === `collar:${c.cid}` ? ' btn--gold' : ' btn--ghost'}`}
+                                aria-pressed={target === `collar:${c.cid}`} onClick={() => setTarget(`collar:${c.cid}`)}>
+                                <GameIcon glyph={c.icon} /> {c.name} collar
                             </button>
                         ))}
                     </div>
-                </>
+                    {canEnchantTarget ? (
+                        <div className="stock">
+                            {opts.enchants.map(e => {
+                                const isOn = activeEnchant === e.id;
+                                return (
+                                    <button key={e.id} data-anvil-enchant={e.id}
+                                        className={`stock__item${isOn ? ' stock__item--on' : ''}`}
+                                        disabled={isOn || gold < e.cost}
+                                        onClick={() => setMsg(activeCollar ? engine.enchantCompanionCollar(activeCollar.cid, e.id, e.cost) : engine.enchantWeapon(e.id, e.cost))}>
+                                        <span className="stock__icon" aria-hidden="true">{e.icon}</span>
+                                        <span className="stock__name">{e.name}<span className="stock__desc">{e.effect} (30% chance){isOn ? ' · active' : ''}</span></span>
+                                        <span className="stock__price num">{e.cost}</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    ) : <p className="muted">Equip a weapon to enchant it.</p>}
+                    <p className="muted anvil__reactions">Reactions: Ember+Rime = Shatter · Storm+Rime = Superconduct · Venom+Ember = Toxic Flare · Bloodletter+Void = Hemorrhage.</p>
+                </div>
             )}
+
+            {tab === 'fuse' && (
+                <div role="tabpanel" aria-label="Fuse items">
+                    <h3 className="modal__section">Fuse</h3>
+                    {opts.fuse ? (
+                        <button className="stock__item" data-anvil-fuse onClick={() => { engine.craftUpgrade(opts.fuse.from, opts.fuse.to); setMsg({ ok: true, message: `Fused 3 ${opts.fuse.from} items into a ${opts.fuse.to} item.` }); }}>
+                            <span className="stock__icon" aria-hidden="true">⬆️</span>
+                            <span className="stock__name">Fuse 3 {opts.fuse.from} items<span className="stock__desc">Get one random {opts.fuse.to} item.</span></span>
+                            <span className="stock__price">Free</span>
+                        </button>
+                    ) : <p className="muted">Fusing needs three plain items of the same rarity in your bag.</p>}
+                </div>
+            )}
+
+            {tab === 'skill_swap' && (
+                <div role="tabpanel" aria-label="Swap equipped skills">
+                    <h3 className="modal__section">Skill Swap <span className="muted num">· {opts.skillSwap.cost} gold per swap</span></h3>
+                    <div className="anvil__swaps">
+                        {opts.skillSwap.slots.map(sl => (
+                            <div key={String(sl.slot)} className="anvil__swap-group">
+                                <p className="anvil__swap-head">
+                                    <strong>{sl.label}</strong>: {sl.currentName}
+                                    {sl.locked && <span className="muted"> · unlocks at Lv {sl.unlock}</span>}
+                                </p>
+                                {!sl.locked && (sl.candidates.length > 0 ? (
+                                    <div className="stock">
+                                        {sl.candidates.map(cand => (
+                                            <button key={cand.id} className="stock__item" data-anvil-swap={`${sl.slot}:${cand.id}`}
+                                                disabled={gold < opts.skillSwap.cost}
+                                                onClick={() => setMsg(engine.anvilSwapSkill(sl.slot, cand.id))}>
+                                                <span className="stock__name">{cand.name}<span className="stock__desc">{cand.desc}</span></span>
+                                                <span className="stock__price num">{opts.skillSwap.cost}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                ) : <p className="muted">No other owned {sl.kind}s available.</p>)}
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
+
+            {tab === 'revive' && (
+                <div role="tabpanel" aria-label="Revive companions">
+                    <h3 className="modal__section">Revive companions</h3>
+                    {revives.length > 0 ? (
+                        <div className="stock">
+                            {revives.map(r => (
+                                <button key={r.cid} className="stock__item" data-anvil-revive={r.cid} disabled={gold < r.price}
+                                    onClick={() => setMsg(engine.reviveCompanion(r.cid))}>
+                                    <span className="stock__icon" aria-hidden="true"><GameIcon glyph={r.icon} /></span>
+                                    <span className="stock__name">Revive {r.name}<span className="stock__desc">Level {r.level}. Returns at half health.</span></span>
+                                    <span className="stock__price num">{r.price}</span>
+                                </button>
+                            ))}
+                        </div>
+                    ) : <p className="muted">All companions are on their feet.</p>}
+                </div>
+            )}
+
+            {msg && <p className={msg.ok ? 'ok' : 'warn'} role="status">{msg.message}</p>}
         </Modal>
     );
 }

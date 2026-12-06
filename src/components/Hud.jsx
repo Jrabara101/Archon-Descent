@@ -5,6 +5,7 @@ import { getEngine, useMeta } from '../bridge/engine.js';
 import { Meter, ItemGlyph, GameIcon, itemStatLine, formatTime } from './ui.jsx';
 import { SKILL_ICON_ART, skillArtFor } from '../game/skillArt.js';
 import { CLASS_INFO } from '../game/data.js';
+import { ENCHANT_MAP } from '../game/anvilData.js';
 
 const CD_RING = 2 * Math.PI * 19.5;
 const STATUS_LABEL = { burn: '🔥 Burning', poison: '☠️ Poisoned', chill: '❄️ Chilled', stun: '💫 Stunned', immune: '✨ Immune', titan_wall: '🗿 Titan Wall', bone_armor: '🦴 Bone Armor', cursed: '🕸️ Cursed', bleed: '🩸 Bleeding' };
@@ -328,13 +329,13 @@ function ItemDetail({ item, where, onClose }) {
             <div className="item-detail__head">
                 <ItemGlyph item={item} size="lg" />
                 <div>
-                    <p className={`item-detail__name rarity-text-${item.rarity}`}>{item.name}</p>
+                    <p className={`item-detail__name rarity-text-${item.rarity}${item.upgradeLevel > 0 ? ' item-detail__name--upgraded' : ''}`}>{item.name}</p>
                     <p className="item-detail__meta">{item.rarity} {item.type} · {itemStatLine(item)}</p>
                 </div>
             </div>
             {item.lore && <p className="item-detail__lore">“{item.lore}”</p>}
             {item.weaponTrait && <p className="item-detail__trait">{item.weaponTrait === 'cleave' ? 'Cleave: attacks also hit enemies next to your target.' : 'Ricochet: attacks may chain to a second nearby enemy.'}</p>}
-            {item.enchant && <p className="item-detail__trait">Enchanted: {item.enchant}</p>}
+            {item.enchant && <p className="item-detail__trait">Enchanted: {ENCHANT_MAP[item.enchant] ? `${ENCHANT_MAP[item.enchant].icon} ${ENCHANT_MAP[item.enchant].name}` : item.enchant}</p>}
             {where.type === 'bag' && equipped && <p className="item-detail__cmp">Replaces {equipped.name} ({itemStatLine(equipped)})</p>}
             <div className="row">
                 {where.type === 'bag' ? (
@@ -378,7 +379,7 @@ function CharacterDrawer({ hud, onClose }) {
             <h3 className="drawer__label">Equipped</h3>
             <div className="gear">
                 {['weapon', 'armor', 'shield', 'accessory'].map(slot => (
-                    <button key={slot} className={`slot${sel && sel.slot === slot ? ' slot--sel' : ''}`} aria-label={hud.equipped[slot] ? `${slot}: ${hud.equipped[slot].name}` : `${slot}: empty`}
+                    <button key={slot} className={`slot${sel && sel.slot === slot ? ' slot--sel' : ''}${hud.equipped[slot] && hud.equipped[slot].upgradeLevel > 0 ? ' slot--upgraded' : ''}`} aria-label={hud.equipped[slot] ? `${slot}: ${hud.equipped[slot].name}` : `${slot}: empty`}
                         onClick={() => hud.equipped[slot] && setSel({ type: 'gear', slot })}>
                         <ItemGlyph item={hud.equipped[slot]} />
                         <span className="slot__label">{slot}</span>
@@ -389,7 +390,7 @@ function CharacterDrawer({ hud, onClose }) {
             <h3 className="drawer__label">Bag <span className="muted num">{hud.inventory.filter(Boolean).length}/{hud.inventory.length}</span></h3>
             <div className="bag">
                 {hud.inventory.map((it, i) => (
-                    <button key={i} className={`slot${sel && sel.type === 'bag' && sel.index === i ? ' slot--sel' : ''}`} disabled={!it}
+                    <button key={i} className={`slot${sel && sel.type === 'bag' && sel.index === i ? ' slot--sel' : ''}${it && it.upgradeLevel > 0 ? ' slot--upgraded' : ''}`} disabled={!it}
                         aria-label={it ? `${it.name}, ${it.rarity} ${it.type}` : 'Empty slot'} onClick={() => it && setSel({ type: 'bag', index: i })}>
                         <ItemGlyph item={it} />
                     </button>

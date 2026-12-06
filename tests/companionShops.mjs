@@ -150,7 +150,9 @@ r = await run(async () => {
     const items = document.querySelectorAll('.stock__item').length;
     g.ui.closeAllModals();
     g.openAnvil();
-    await new Promise(res => setTimeout(res, 400));
+    await new Promise(res => setTimeout(res, 250));
+    const revTab = document.querySelector('[data-anvil-tab="revive"]');
+    if (revTab) { revTab.click(); await new Promise(res => setTimeout(res, 150)); }
     const anvil = [...document.querySelectorAll('h3')].map(h => h.textContent.trim());
     g.ui.closeAllModals();
     return { shop, items, anvil };

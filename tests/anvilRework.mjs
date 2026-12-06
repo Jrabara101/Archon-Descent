@@ -275,6 +275,75 @@ check('Anvil Skill Swap: rising fee (60->100->140), validates ownership/class/du
     && r.resumedCount === 2 && r.resumedActive0 === 'whirlwind' && r.resumedPassive === 'bloodrage',
     JSON.stringify(r));
 
+// ---------- Task 4: Five-tab Arcane Anvil Modal UI + mobile/landscape layout ----------
+r = await run(async () => {
+    const g = window.game; window.__arena('warrior', ['wolf']);
+    g.meta.skills = { ...g.meta.skills, whirlwind: 1, bloodrage: 1 };
+    g.player.gold = 1000;
+    g.knockDownCompanion(g.companions()[0], 'test');
+    g.openAnvil();
+    await new Promise(res => setTimeout(res, 200));
+    const tabs = [...document.querySelectorAll('[data-anvil-tab]')].map(b => b.getAttribute('data-anvil-tab'));
+    return { tabs };
+});
+check('Anvil modal renders all 5 tabs (upgrade, enchant, fuse, skill_swap, revive)',
+    JSON.stringify(r.tabs) === '["upgrade","enchant","fuse","skill_swap","revive"]', JSON.stringify(r));
+
+// Upgrade tab click upgrades weapon
+await page.click('[data-anvil-tab="upgrade"]', { timeout: 3000 });
+await page.click('[data-anvil-upgrade]', { timeout: 3000 });
+r = await run(() => ({ lv: window.game.equipped.weapon.upgradeLevel, name: window.game.equipped.weapon.name }));
+check('Anvil Upgrade tab upgrades equipped weapon to +1 via click', r.lv === 1 && /\+1$/.test(r.name), JSON.stringify(r));
+
+// Enchant tab: lists 8 enchants + switches to Wolf collar
+await page.click('[data-anvil-tab="enchant"]', { timeout: 3000 });
+await page.waitForTimeout(100);
+r = await run(() => ({
+    enchantCount: document.querySelectorAll('[data-anvil-enchant]').length,
+    targets: [...document.querySelectorAll('[data-enchant-target]')].map(b => b.getAttribute('data-enchant-target'))
+}));
+check('Anvil Enchant tab shows all 8 enchants and weapon + companion collar targets',
+    r.enchantCount === 8 && r.targets.includes('weapon') && r.targets.includes('collar:wolf'), JSON.stringify(r));
+
+await page.click('[data-enchant-target="collar:wolf"]', { timeout: 3000 });
+await page.click('[data-anvil-enchant="storm"]', { timeout: 3000 });
+r = await run(() => {
+    const w = window.game.companions().find(c => c.cid === 'wolf');
+    return w && w.gear && w.gear.collar && w.gear.collar.enchant;
+});
+check('Anvil Enchant tab enchants companion collar via click', r === 'storm', String(r));
+
+// Skill Swap tab click swaps active skill
+await page.click('[data-anvil-tab="skill_swap"]', { timeout: 3000 });
+await page.waitForTimeout(100);
+await page.click('[data-anvil-swap="0:whirlwind"]', { timeout: 3000 });
+r = await run(() => window.game.loadout.actives[0]);
+check('Anvil Skill Swap tab swaps active skill via click', r === 'whirlwind', String(r));
+
+// Revive tab revives downed companion
+await page.click('[data-anvil-tab="revive"]', { timeout: 3000 });
+await page.waitForTimeout(100);
+r = await run(() => [...document.querySelectorAll('h3')].map(h => h.textContent.trim()));
+check('Anvil Revive tab shows Revive companions heading', r.includes('Revive companions'), JSON.stringify(r));
+
+// Mobile 360x740 & Landscape 800x360: no horizontal overflow and >=44px tab tap targets
+for (const [w, h] of [[360, 740], [800, 360]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.waitForTimeout(120);
+    const m = await run(() => {
+        const tabs = [...document.querySelectorAll('[data-anvil-tab]')];
+        return {
+            sw: document.documentElement.scrollWidth,
+            cw: document.documentElement.clientWidth,
+            minTabH: tabs.length ? Math.min(...tabs.map(b => Math.round(b.getBoundingClientRect().height))) : 0
+        };
+    });
+    check(`Anvil modal fits ${w}x${h} without horizontal overflow and >=44px tabs`,
+        m.sw <= m.cw + 1 && m.minTabH >= 44, JSON.stringify(m));
+}
+await page.setViewportSize({ width: 1280, height: 800 });
+await run(() => window.game.ui.closeAllModals());
+
 check('no page errors', errors.length === 0, errors.join(' | '));
 await browser.close();
 console.log(failed === 0 ? 'ALL PASS' : `${failed} FAILED`);
