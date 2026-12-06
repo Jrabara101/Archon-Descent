@@ -227,6 +227,54 @@ check('Companion collar persists & cross-triggers Shatter with player; all 4 rea
     r.collarOk && r.collarSaved && r.burnedFirst && r.shatterDmg > r.wolfAtk * 2 && r.chillCleared && r.downedClean && r.superOk && r.toxicOk && r.hemOk,
     JSON.stringify(r));
 
+// ---------- Task 3: Mid-run Anvil Skill Swap ----------
+r = await run(() => {
+    const g = window.game; window.__arena('warrior', ['wolf']);
+    g.meta.skills = { ...g.meta.skills, whirlwind: 1, charge: 1, bloodrage: 1, fireball: 1 };
+    g.player.lvl = 1; g.player.gold = 500;
+    const opt0 = g.getAnvilOptions().skillSwap;
+    const cost0 = opt0 && opt0.cost;
+    // Refusals: unowned, wrong class, duplicate active, locked slot 2 at Lv 1, short gold
+    const badUnowned = g.anvilSwapSkill('passive', 'bulwark');
+    const badClass = g.anvilSwapSkill(0, 'fireball');
+    const badDup = g.anvilSwapSkill(0, g.loadout.actives[1]);
+    const badLocked = g.anvilSwapSkill(2, 'whirlwind');
+    const goldAfterBad = g.player.gold;
+
+    // Valid active swap (slot 0 -> whirlwind, costs 60g) + cooldown clamp
+    g.player.skillCooldown = 99;
+    const swapAct = g.anvilSwapSkill(0, 'whirlwind');
+    const cost1 = g.getAnvilOptions().skillSwap.cost;
+    const cdClamped = g.player.skillCooldown <= g.player.maxSkillCooldown;
+
+    // Valid passive swap (passive -> bloodrage, costs 100g) + save/resume persistence of skillSwapCount
+    const swapPas = g.anvilSwapSkill('passive', 'bloodrage');
+    const cost2 = g.getAnvilOptions().skillSwap.cost;
+    g.saveAutosave();
+    g.resumeRun(); g.ui.closeAllModals(); g.transition = null;
+    const resumedCount = g.skillSwapCount;
+    const resumedActive0 = g.loadout.actives[0];
+    const resumedPassive = g.loadout.passive;
+
+    // Short gold refusal
+    g.player.gold = 10;
+    const badGold = g.anvilSwapSkill(0, 'charge');
+
+    return {
+        cost0, cost1, cost2,
+        badAll: !badUnowned.ok && !badClass.ok && !badDup.ok && !badLocked.ok && !badGold.ok,
+        goldAfterBad,
+        swapOk: swapAct.ok && swapPas.ok,
+        cdClamped,
+        resumedCount, resumedActive0, resumedPassive
+    };
+});
+check('Anvil Skill Swap: rising fee (60->100->140), validates ownership/class/dup/lock/gold, clamps cd, saves',
+    r.cost0 === 60 && r.cost1 === 100 && r.cost2 === 140
+    && r.badAll && r.goldAfterBad === 500 && r.swapOk && r.cdClamped
+    && r.resumedCount === 2 && r.resumedActive0 === 'whirlwind' && r.resumedPassive === 'bloodrage',
+    JSON.stringify(r));
+
 check('no page errors', errors.length === 0, errors.join(' | '));
 await browser.close();
 console.log(failed === 0 ? 'ALL PASS' : `${failed} FAILED`);

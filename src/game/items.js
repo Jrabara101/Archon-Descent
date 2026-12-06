@@ -5,7 +5,8 @@ import { SKILL_TUNING } from './data.js';
 import { COMPANION_DB, FOOD_DB } from './companionData.js';
 import { COMPANION_GEAR, gearTier, beastmasterPrice } from './companionGearData.js';
 import { ARSENAL_DB, arsenalFor, armoryPrice } from './arsenalData.js';
-import { ENCHANTS, ENCHANT_MAP, MAX_WEAPON_UPGRADE, UPGRADE_ATK_STEP, upgradeCost, weaponDisplayName } from './anvilData.js';
+import { ENCHANTS, ENCHANT_MAP, MAX_WEAPON_UPGRADE, UPGRADE_ATK_STEP, upgradeCost, weaponDisplayName, skillSwapCost } from './anvilData.js';
+import { SKILL_DB, skillsForClass, ownedTier } from './skillData.js';
 
 export const itemMethods = {
     // [old] 
@@ -229,7 +230,37 @@ export const itemMethods = {
             icon: c.icon,
             enchant: (c.gear && c.gear.collar && c.gear.collar.enchant) || null
         }));
-        return { fuse, upgrade, enchants, collars, weapon: weapon ? { name: weapon.name, icon: weapon.icon, enchant: weapon.enchant || null, upgradeLevel: lv } : null };
+        const cls = this.player ? this.player.classType : null;
+        const loadout = this.loadout || { passive: null, actives: [null, null, null] };
+        const isOwned = (s) => !!(s && (s.starter || ownedTier(this.meta, s.id) > 0));
+        const ownedPassives = cls ? skillsForClass(cls, 'passive').filter(isOwned).map(s => ({ id: s.id, name: s.name, desc: s.desc })) : [];
+        const ownedActives = cls ? skillsForClass(cls, 'active').filter(isOwned).map(s => ({ id: s.id, name: s.name, desc: s.desc })) : [];
+        const skillSwap = {
+            cost: skillSwapCost(this.skillSwapCount || 0),
+            swaps: this.skillSwapCount || 0,
+            slots: [
+                {
+                    slot: 'passive', label: 'Passive', kind: 'passive',
+                    current: loadout.passive || null,
+                    currentName: (loadout.passive && SKILL_DB[loadout.passive] && SKILL_DB[loadout.passive].name) || 'None',
+                    locked: false,
+                    candidates: ownedPassives.filter(s => s.id !== loadout.passive)
+                },
+                ...[0, 1, 2].map(i => {
+                    const cur = (loadout.actives && loadout.actives[i]) || null;
+                    return {
+                        slot: i, label: `Skill ${i + 1}`, kind: 'active',
+                        current: cur,
+                        currentName: (cur && SKILL_DB[cur] && SKILL_DB[cur].name) || 'Empty',
+                        locked: this.isSlotLocked ? this.isSlotLocked(i) : false,
+                        unlock: this.getSlotUnlockLevel ? this.getSlotUnlockLevel(i) : 1,
+                        candidates: ownedActives.filter(s => !(loadout.actives || []).includes(s.id))
+                    };
+                })
+            ]
+        };
+        const revives = this.getRevives ? this.getRevives() : [];
+        return { fuse, upgrade, enchants, collars, skillSwap, revives, weapon: weapon ? { name: weapon.name, icon: weapon.icon, enchant: weapon.enchant || null, upgradeLevel: lv } : null };
     },
 
     openAnvil() {
@@ -319,6 +350,43 @@ export const itemMethods = {
         this.emitHud();
         this.saveAutosave();
         return { ok: true, message: `Enchanted ${c.name}'s collar with ${enc.name}!` };
+    },
+
+    anvilSwapSkill(slot, newSkillId) {
+        const refuse = (message) => { sfx.playHurt(); return { ok: false, message }; };
+        if (!this.player || !this.loadout) return refuse('No active run.');
+        const s = SKILL_DB[newSkillId];
+        if (!s) return refuse('Unknown skill.');
+        if (s.cls !== this.player.classType) return refuse('That skill belongs to another class.');
+        if (!s.starter && ownedTier(this.meta, newSkillId) <= 0) return refuse('You do not own that skill yet.');
+        if (slot === 'passive') {
+            if (s.kind !== 'passive') return refuse('Only a passive fits that slot.');
+            if (this.loadout.passive === newSkillId) return refuse('Already equipped.');
+        } else if (slot === 0 || slot === 1 || slot === 2) {
+            if (s.kind !== 'active') return refuse('Only an active skill fits that slot.');
+            if (this.isSlotLocked && this.isSlotLocked(slot)) return refuse(`Unlocks at level ${this.getSlotUnlockLevel(slot)}.`);
+            if ((this.loadout.actives || []).includes(newSkillId)) return refuse('Already equipped in another slot.');
+        } else {
+            return refuse('Invalid skill slot.');
+        }
+        const cost = skillSwapCost(this.skillSwapCount || 0);
+        if (this.player.gold < cost) return refuse(`You need ${cost - this.player.gold} more gold.`);
+        this.player.gold -= cost;
+        this.skillSwapCount = (this.skillSwapCount || 0) + 1;
+        if (slot === 'passive') {
+            this.loadout = { ...this.loadout, passive: newSkillId };
+        } else {
+            const actives = (this.loadout.actives || [null, null, null]).slice();
+            actives[slot] = newSkillId;
+            this.loadout = { ...this.loadout, actives };
+        }
+        if (this.refreshSkillCooldowns) this.refreshSkillCooldowns();
+        if (this.refreshPlayerStats) this.refreshPlayerStats();
+        sfx.playMagic();
+        this.logMessage(`Anvil Skill Swap: equipped ${s.name}!`, 'log-system');
+        this.emitHud();
+        this.saveAutosave();
+        return { ok: true, message: `Equipped ${s.name}!` };
     },
 
     offerForgeSwap(shrineIndex, x, y) {
