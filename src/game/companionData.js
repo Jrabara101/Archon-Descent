@@ -4,7 +4,9 @@
 // No game state is touched here; behaviour lives elsewhere.
 // ============================================================================
 
-export const COMPANION_LEVEL_CAP = 10;
+import { xpToNext } from './progression.js';
+
+export const COMPANION_LEVEL_CAP = 50;
 export const SKILL_UNLOCK_LEVEL = 3;
 export const ULT_UNLOCK_LEVEL = 6;
 export const GAUGE_MAX = 100;
@@ -191,25 +193,33 @@ export const COMPANION_DB = {
 export const MAX_PARTY_SLOTS = Math.min(5, Object.keys(COMPANION_DB).length, PARTY_SLOT_COSTS.length - 1);
 
 // Start level for a companion joining a run already in progress (deep-start modes, legacy pet saves).
-export const companionStartLevel = (playerLevel) => Math.min(COMPANION_LEVEL_CAP, Math.max(1, Math.floor((playerLevel || 1) / 2)));
+export const companionStartLevel = (playerLevel) => Math.min(COMPANION_LEVEL_CAP, Math.max(1, Math.round((playerLevel || 1) * 0.8)));
 
-export const companionXpToNext = (level) => 30 * level;
-export const reviveCost = (level) => 40 + 20 * level;
+export const companionXpToNext = (level) => {
+    if (level >= COMPANION_LEVEL_CAP) return Infinity;
+    return level < 10 ? 30 * level : xpToNext(level);
+};
+
+export const reviveCost = (level) => (level <= 10 ? 40 + 20 * level : Math.min(400, 240 + 5 * (level - 10)));
 export const isEvolved = (tier) => tier >= 3;
 
 export function companionStats(id, { level = 1, tier = 1, gearStats = {}, loyalty = 'content' } = {}) {
     const b = COMPANION_DB[id].base;
     const g = gearStats || {};
-    const lv = level - 1;
+    const lvl = Math.min(COMPANION_LEVEL_CAP, Math.max(1, Math.floor(level || 1)));
+    const lo = Math.min(lvl - 1, 9);
+    const hi = Math.max(0, lvl - 10);
     const tm = 1 + 0.08 * (tier - 1);
     const loy = loyalty === 'devoted' ? 1.10 : 1;
-    const scale = (base, perLevel, add) => Math.round((base * (1 + perLevel * lv) * tm + (add || 0)) * loy);
+    const gScale = 1 + 0.025 * hi;
     return {
-        maxHp: scale(b.hp, 0.10, g.hp),
-        atk: scale(b.atk, 0.08, g.atk),
-        def: scale(b.def, 0.05, g.def),
-        spd: b.spd + (g.spd || 0),
-        crit: b.crit + (g.crit || 0)
+        maxHp: Math.round((b.hp * (1 + 0.10 * lo + 0.15 * hi) * tm + (g.hp || 0) * gScale) * loy),
+        atk: Math.round((b.atk * (1 + 0.08 * lo + 0.22 * hi) * tm + (g.atk || 0) * gScale) * loy),
+        def: Math.round(((b.def * (1 + 0.05 * lo + 0.14 * hi) + hi * 0.75) * tm + (g.def || 0) * gScale) * loy),
+        spd: Math.min(200, b.spd + hi + (g.spd || 0)),
+        crit: Math.min(65, Math.round(b.crit + hi * 0.5 + (g.crit || 0))),
+        pierce: Math.min(40, hi),
+        blindResist: Math.min(60, Math.round(hi * 1.5))
     };
 }
 
