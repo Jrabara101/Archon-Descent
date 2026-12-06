@@ -249,7 +249,7 @@ export const companionMethods = {
                     const heal = Math.min(c.maxHp - c.hp, Math.max(1, Math.round(dmg * e.pct / 100)));
                     if (heal > 0) { c.hp += heal; this.spawnDamageNumber(c.x, c.y, `+${heal}`, '#34d399'); }
                 }
-                if (e.kind === 'healPlayerOnHit' && this.player.hp > 0 && this.player.hp < this.player.maxHp) {
+                if (e.kind === 'healPlayerOnHit' && this.player.hp > 0 && this.player.hp < this.player.maxHp && this.canPlayerHeal()) {
                     const heal = Math.min(this.player.maxHp - this.player.hp, e.hp);
                     if (heal > 0) { this.player.hp += heal; this.spawnDamageNumber(this.player.x, this.player.y, `+${heal}`, '#34d399'); }
                 }
@@ -477,7 +477,7 @@ export const companionMethods = {
         if (!this.calmMotion()) this.triggerCameraShake(10, 250);
         this.spawnLevelUpParticles();
         this[handler](who, mods);
-        if (mods.heal > 0 && this.player.hp > 0) {
+        if (mods.heal > 0 && this.player.hp > 0 && this.canPlayerHeal()) {
             const heal = Math.min(this.player.maxHp - this.player.hp, Math.ceil(this.player.maxHp * mods.heal / 100));
             if (heal > 0) { this.player.hp += heal; this.spawnDamageNumber(this.player.x, this.player.y, `+${heal}`, '#34d399'); }
         }

@@ -50,7 +50,8 @@ export const skillMethods = {
             const id = this.getSlotSkill(slot);
             const base = id ? SKILL_DB[id].cooldown : (slot === 'ult' ? 20 : 5);
             const flow = this.passiveT5('arcane_flow') ? 1 : 0; // Arcane Flow Tier V: −1 to all cooldowns
-            const cut = (id ? tierCooldownCut(this.skillTier(id)) : 0) + (rhythm && slot !== 'ult' ? 1 : 0) + flow;
+            const hourglass = this.hasCursedItem && this.hasCursedItem('void_hourglass') ? 2 : 0; // Void Hourglass pact
+            const cut = (id ? tierCooldownCut(this.skillTier(id)) : 0) + (rhythm && slot !== 'ult' ? 1 : 0) + flow + hourglass;
             p[maxKey] = Math.max(1, base - cut);
             if (!(p[cdKey] > 0)) p[cdKey] = 0;
             if (p[cdKey] > p[maxKey]) p[cdKey] = p[maxKey];
@@ -97,6 +98,12 @@ export const skillMethods = {
                     this.spawnDamageNumber(p.x, p.y, `+${gain} MP`, '#60a5fa');
                 }
             }
+        }
+        // Void Hourglass curse: every cast bleeds 8% of max HP (never below 1)
+        if (this.hasCursedItem && this.hasCursedItem('void_hourglass') && p.hp > 1) {
+            const drain = Math.min(p.hp - 1, Math.max(1, Math.ceil(p.maxHp * 0.08)));
+            p.hp -= drain;
+            this.spawnDamageNumber(p.x, p.y, `-${drain}`, '#a78bfa');
         }
         this.snapIfCalm();
         if (freeSpell) p.freeSpell = false;

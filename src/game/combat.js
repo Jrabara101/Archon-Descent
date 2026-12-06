@@ -19,7 +19,8 @@ export const combatMethods = {
 
     // Hazards (traps, lava, barrels, exploders) ignore DEF and grow with depth (spec 5.2)
     hazardDamage(base) {
-        return Math.max(1, Math.round(base * hazardScale(this.level)));
+        const plague = (this.hasCursedItem && this.hasCursedItem('plague_censer')) ? 2 : 1; // Plague Censer curse
+        return Math.max(1, Math.round(base * hazardScale(this.level))) * plague;
     },
 
     // [old]
@@ -34,6 +35,8 @@ export const combatMethods = {
         if (this.relics.includes('glass_cannon')) dmg *= 1.15;
         if (this.activeMutators && this.activeMutators.includes('glass')) dmg *= 1.3;
         if (this.relics.includes('stoneheart')) dmg *= 0.9;
+        if (this.hasCursedItem('abyssal_ledger')) dmg *= 1.35; // Abyssal Ledger curse
+        if (dot && this.hasCursedItem('plague_censer')) dmg *= 2; // Plague Censer curse: DoTs bite twice as hard
         dmg = Math.max(1, Math.ceil(dmg));
         dmg = this.absorbBoneShield(dmg);
         dmg = this.manaShieldSplit(dmg);
@@ -305,7 +308,7 @@ export const combatMethods = {
                 if (this.luckyCounter >= 4) { this.luckyCounter = 0; forcedCrit = true; }
             }
             if (forcedCrit || Math.random() < this.getCritChance() / 100) {
-                isCrit = true; rawDmg = Math.ceil(rawDmg * 2);
+                isCrit = true; rawDmg = Math.ceil(rawDmg * (this.hasCursedItem('shattered_crown') ? 2.5 : 2));
                 if (shot === 'ranged' && this.hasPassive('steady_aim') && this.stoodStill()) this.passiveSignal('steady_aim');
             }
             // Eagle Eye: a shot from beyond the longbow's base range
@@ -313,7 +316,7 @@ export const combatMethods = {
         }
         let dmg = this.applyDamageToEnemy(enemy, rawDmg);
         const heal = (amount, color) => {
-            if (amount <= 0) return;
+            if (amount <= 0 || !this.canPlayerHeal()) return;
             this.player.hp = Math.min(this.player.maxHp, this.player.hp + amount);
             this.spawnDamageNumber(this.player.x, this.player.y, `+${amount}`, color);
         };
@@ -328,6 +331,11 @@ export const combatMethods = {
         if (this.equipped.weapon && this.equipped.weapon.uniqueEffect === 'chill_on_hit' && enemy.hp > 0) this.applyStatus(enemy, 'chill', 2);
         // Arcane Overload (mage talent): critical hits ignite
         if (isCrit && this.talents.includes('arcane_overload')) this.applyStatus(enemy, 'burn', 3, { source: 'Arcane Overload' });
+        // Plague Censer (Black Market): every weapon hit spreads poison and bleed
+        if (dmg > 0 && this.hasCursedItem('plague_censer')) {
+            this.applyStatus(enemy, 'poison', 3, { source: 'Plague Censer' });
+            this.applyStatus(enemy, 'bleed', 3, { source: 'Plague Censer' });
+        }
 
         enemy.hp -= dmg;
         enemy.aware = true;
@@ -461,14 +469,15 @@ export const combatMethods = {
                 // On-kill relic and talent effects
                 const siphon = this.relics.includes('soul_siphon');
                 const sigil = this.relics.includes('vampire_sigil');
+                const mayHeal = this.canPlayerHeal();
                 if (siphon && sigil) {
                     // Vampire Sigil + Soul Siphon synergy: every kill fully restores HP and MP
-                    this.player.hp = this.player.maxHp;
+                    if (mayHeal) this.player.hp = this.player.maxHp;
                     this.player.mp = this.player.maxMp;
                     this.spawnDamageNumber(this.player.x, this.player.y, 'RESTORED', '#34d399');
                 } else {
                     if (siphon) this.player.mp = Math.min(this.player.maxMp, this.player.mp + 5);
-                    if (sigil) {
+                    if (sigil && mayHeal) {
                         const heal = Math.ceil(this.player.maxHp * 0.05);
                         this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
                         this.spawnDamageNumber(this.player.x, this.player.y, `+${heal}`, '#34d399');
@@ -476,7 +485,7 @@ export const combatMethods = {
                 }
                 if (this.talents.includes('deaths_due')) this.player.mp = Math.min(this.player.maxMp, this.player.mp + 8);
                 for (const it of [this.equipped.accessory, this.equipped.shield]) {
-                    if (it && it.uniqueEffect === 'soul_heal') {
+                    if (it && it.uniqueEffect === 'soul_heal' && mayHeal) {
                         const heal = Math.ceil(this.player.maxHp * 0.05);
                         this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
                         this.spawnDamageNumber(this.player.x, this.player.y, `+${heal}`, '#a855f7');
@@ -1340,6 +1349,9 @@ export const combatMethods = {
             if (shrine.type === 'merchant') {
                 this.showTutorialTip('shrine_merchant', 'Merchant Camps sell potions and gear for the gold you collect. No enemies here — spend freely.');
                 this.openShop();
+            } else if (shrine.type === 'black_market') {
+                this.showTutorialTip('shrine_black_market', 'The Wandering Black Market sells cursed pacts: real power, real costs, for the rest of the run.');
+                this.openBlackMarket();
             } else if (shrine.type === 'anvil') {
                 this.showTutorialTip('shrine_anvil', 'The Anvil enchants equipment or fuses 3 matching items into a better one. Worth a visit every camp.');
                 this.openAnvil();
@@ -1352,8 +1364,9 @@ export const combatMethods = {
                 const cost = 15 + this.level * 3;
                 if (this.player.gold >= cost) {
                     this.player.gold -= cost;
-                    this.player.hp = this.player.maxHp; this.player.mp = this.player.maxMp; this.player.statuses = [];
-                    this.logMessage(`Purified for ${cost} gold! Health and Mana restored.`, 'log-level');
+                    if (this.canPlayerHeal()) this.player.hp = this.player.maxHp;
+                    this.player.mp = this.player.maxMp; this.player.statuses = [];
+                    this.logMessage(this.canPlayerHeal() ? `Purified for ${cost} gold! Health and Mana restored.` : `Purified for ${cost} gold! Mana restored — your Blood Oath refuses the healing.`, 'log-level');
                     this.shrines.splice(shrineIndex, 1);
                 } else {
                     this.logMessage(`Not enough gold to purify (needs ${cost}).`, 'log-system');
@@ -1698,6 +1711,10 @@ export const combatMethods = {
         const heal = 50 + (this.relics.includes('alchemist_stone') ? 25 : 0);
         if (type === 'hp') {
             if (this.player.potions.hp > 0) {
+                if (!this.canPlayerHeal()) {
+                    this.logMessage('Your Blood Oath refuses the potion.', 'log-system');
+                    return;
+                }
                 if (this.player.hp >= this.player.maxHp) {
                     this.logMessage(`Already at full health!`, 'log-system');
                     return;

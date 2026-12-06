@@ -11,7 +11,7 @@ await page.waitForFunction(() => !!window.game, null, { timeout: 30000 });
 
 let failed = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ' :: ' + detail}`); if (!ok) failed++; };
-const run = (fn, arg) => page.evaluate(fn, arg);
+const run = (fn, arg) => page.evaluate(fn, arg).catch(e => ({ __err: e.message.split('\n')[0] }));
 
 await run(() => {
     const g = window.game;
@@ -183,7 +183,164 @@ r = await run(() => {
 });
 check('save/resume keeps consumables, luck, seed, reroll count, pacts', r.cons.bomb === 2 && r.cons.revive_token === 3 && r.luck === 12 && r.seed === 9001 && r.cursed.includes('blood_oath') && r.rr === 1, JSON.stringify(r));
 
-// __TASK3__
+// ================= Task 3: Wandering Black Market =================
+r = await run(() => {
+    const g = window.game; window.__setup(['wolf'], 4);
+    const out = {};
+    // Camp floor: ~25% of seeds, Dungeon depth>=3: ~12%, boss floor never
+    let camp = 0, deep = 0, boss = 0, shallow = 0;
+    for (let s = 1; s <= 400; s++) {
+        g.runSeed = s;
+        g.shrines = []; g.level = 8; g.maybeSpawnBlackMarket({ isCamp: true }); if (g.shrines.some(x => x.type === 'black_market')) camp++;
+        g.shrines = []; g.level = 7; g.maybeSpawnBlackMarket({ isCamp: false }); if (g.shrines.some(x => x.type === 'black_market')) deep++;
+        g.shrines = []; g.level = 2; g.maybeSpawnBlackMarket({ isCamp: false }); if (g.shrines.some(x => x.type === 'black_market')) shallow++;
+        g.shrines = []; g.level = 10; g.maybeSpawnBlackMarket({ isCamp: false, isBossFloor: true }); if (g.shrines.some(x => x.type === 'black_market')) boss++;
+    }
+    g.runSeed = 1; g.shrines = []; g.level = 8;
+    let found = null;
+    for (let s = 1; s < 400 && !found; s++) { g.runSeed = s; g.shrines = []; g.maybeSpawnBlackMarket({ isCamp: true }); found = g.shrines.find(x => x.type === 'black_market'); }
+    out.tile = found && g.map[found.y][found.x];
+    out.notOnPlayer = found && !(found.x === g.player.x && found.y === g.player.y);
+    g.endlessMode = true; g.shrines = []; let endless = 0;
+    for (let s = 1; s <= 100; s++) { g.runSeed = s; g.shrines = []; g.maybeSpawnBlackMarket({ isCamp: true }); if (g.shrines.length) endless++; }
+    g.endlessMode = false;
+    return { camp, deep, boss, shallow, endless, ...out, icon: found && found.icon };
+});
+check('black market spawn rates: camp ~25%, deep ~12%, none shallow/boss/endless', r.camp > 60 && r.camp < 140 && r.deep > 20 && r.deep < 80 && r.boss === 0 && r.shallow === 0 && r.endless === 0, JSON.stringify(r));
+check('black market sits on a floor tile, not on the player', r.tile === 1 && r.notOnPlayer && r.icon === '🎭', JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; window.__setup(['wolf'], 7);
+    g.runSeed = 55; g.player.gold = 2000;
+    const stock = g.getBlackMarketStock();
+    const first = stock[0];
+    const res = g.buyBlackMarketItem(first.id);
+    const again = g.buyBlackMarketItem(first.id);
+    g.blackMarketOffer = null; const next = g.getBlackMarketStock().map(s => s.id);
+    // opening through a shrine bump
+    g.shrines = [{ x: g.player.x + 1, y: g.player.y, type: 'black_market', icon: '🎭' }];
+    g.map[g.player.y][g.player.x + 1] = 1;
+    g.blackMarketOpened = false;
+    const origOpen = g.ui.openModal; let opened = null; g.ui.openModal = (name, d) => { opened = name; };
+    g.executeTurn(1, 0);
+    g.ui.openModal = origOpen;
+    return { n: stock.length, distinct: new Set(stock.map(s => s.id)).size, res: res.ok, again: again.ok, excludes: !next.includes(first.id), opened, gold: g.player.gold };
+});
+check('black market offers 3 distinct bargains, buy once, excluded after', r.n === 3 && r.distinct === 3 && r.res && !r.again && r.excludes, JSON.stringify(r));
+check('bumping the black market shrine opens its modal', r.opened === 'blackMarket', JSON.stringify(r));
+
+
+// 1. Blood Oath
+r = await run(async () => {
+    const g = window.game; window.__setup(['wolf'], 7);
+    window.__clearAround(3);
+    const atk0 = g.getPlayerAttack();
+    g.blackMarketOffer = { level: g.level, items: ['blood_oath'] }; g.buyBlackMarketItem('blood_oath');
+    const atk1 = g.getPlayerAttack();
+    const p = g.player; const hurt = () => { p.hp = Math.floor(p.maxHp / 2); return p.hp; };
+    const res = {};
+    let h = hurt(); p.potions.hp = 2; g.usePotion('hp'); res.potion = p.hp === h; res.potionKept = p.potions.hp === 2;
+    h = hurt(); res.healPlayer = g.healPlayer(30) === 0 && p.hp === h;
+    h = hurt(); p.xp = p.xpNeeded; g.checkLevelUp(); res.levelUp = p.hp <= h;
+    h = hurt(); g.talents.push('vampiric'); const foe = window.__foe(p.x + 1, p.y, 5000); g.combatRound(g.enemies.indexOf(foe)); res.lifesteal = p.hp <= h;
+    h = hurt(); g.auraTick && (g.hasPassive = () => true, g.passiveT5 = () => true, g.auraTick()); delete g.hasPassive; delete g.passiveT5; res.aura = p.hp <= h;
+    h = hurt(); g.tickSanctuary({ x: p.x, y: p.y, r: 2, healPct: 10 }); res.sanctuary = p.hp <= h;
+    h = hurt(); const w = g.companions()[0]; g.companionMendingDust(w); res.mending = p.hp <= h;
+    h = hurt(); g.shrines = [{ x: p.x, y: p.y - 1, type: 'purify', icon: '✨' }]; g.map[p.y - 1][p.x] = 1; p.mp = 1;
+    g.executeTurn(0, -1); res.purify = p.hp <= h && p.mp === p.maxMp;
+    return { atk0, atk1, ...res };
+});
+check('blood oath: +50% ATK', r.atk1 >= Math.round(r.atk0 * 1.5) - 1, JSON.stringify(r));
+check('blood oath: blocks potion (not consumed), healPlayer, level-up, lifesteal, aura', r.potion && r.potionKept && r.healPlayer && r.levelUp && r.lifesteal && r.aura, JSON.stringify(r));
+check('blood oath: blocks sanctuary, mending dust, purify HP (MP still restored)', r.sanctuary && r.mending && r.purify, JSON.stringify(r));
+
+// 2. Crown of Glass
+r = await run(() => {
+    const g = window.game; window.__setup(['wolf'], 7);
+    window.__clearAround(3);
+    const hp0 = g.player.maxHp, crit0 = g.getCritChance();
+    g.blackMarketOffer = { level: g.level, items: ['shattered_crown'] }; g.buyBlackMarketItem('shattered_crown');
+    const hp1 = g.player.maxHp, crit1 = g.getCritChance();
+    g.player.luckTurns = 50; g.talents.push('piercing_focus'); g.player.lvl = 50; const critCap = g.getCritChance(); g.player.luckTurns = 0;
+    const foe = window.__foe(g.player.x + 1, g.player.y, 100000);
+    const atk = g.getPlayerAttack();
+    const rnd = Math.random; Math.random = () => 0; // force crit, max spread low end
+    (g.combatRound(g.enemies.indexOf(foe)));
+    Math.random = rnd;
+    return { hp0, hp1, crit0, crit1, critCap, dealt: 100000 - foe.hp, atk };
+});
+check('crown of glass: -35% max HP, +25 crit, cap 85', r.hp1 === Math.round(r.hp0 * 0.65) || Math.abs(r.hp1 - r.hp0 * 0.65) <= 1, JSON.stringify(r));
+check('crown of glass: crit chance', r.crit1 === Math.min(85, r.crit0 + 25) && r.critCap === 85, JSON.stringify(r));
+check('crown of glass: crits deal ~2.5x', r.dealt >= r.atk * 2.2, JSON.stringify(r));
+
+// 3. Abyssal Ledger
+r = await run(() => {
+    const g = window.game; window.__setup(['wolf'], 7);
+    g.itemsOnGround = []; g.dropGoldAt(1, 1, 100); const gold0 = g.itemsOnGround[0].amount;
+    const atk0 = g.getPlayerAttack();
+    const p = g.player; p.hp = p.maxHp; const d0 = g.damagePlayer(100); p.hp = p.maxHp;
+    g.blackMarketOffer = { level: g.level, items: ['abyssal_ledger'] }; g.buyBlackMarketItem('abyssal_ledger');
+    g.itemsOnGround = []; g.dropGoldAt(1, 1, 100); const gold1 = g.itemsOnGround[0].amount;
+    const d1 = g.damagePlayer(100);
+    return { gold0, gold1, atk0, atk1: g.getPlayerAttack(), d0, d1 };
+});
+check('abyssal ledger: x2 gold, +15% ATK, +35% damage taken', r.gold1 >= r.gold0 * 2 - 1 && r.atk1 > r.atk0 && Math.abs(r.d1 - r.d0 * 1.35) <= 2, JSON.stringify(r));
+
+// 4. Void Hourglass
+r = await run(() => {
+    const g = window.game; window.__setup(['wolf'], 7);
+    window.__clearAround(3);
+    g.refreshSkillCooldowns(); const p = g.player;
+    const cd0 = p.maxSkillCooldown, mp0 = p.maxMp;
+    g.blackMarketOffer = { level: g.level, items: ['void_hourglass'] }; g.buyBlackMarketItem('void_hourglass');
+    const cd1 = p.maxSkillCooldown, mp1 = p.maxMp;
+    window.__foe(p.x + 1, p.y, 5000);
+    p.mp = p.maxMp; p.skillCooldown = 0; p.hp = p.maxHp;
+    const fired = g.useSkill();
+    const drained = p.maxHp - p.hp;
+    p.hp = 2; p.mp = p.maxMp; p.skillCooldown = 0; const fired2 = g.useSkill();
+    return { cd0, cd1, mp0, mp1, fired, drained, expect: Math.ceil(p.maxHp * 0.08), fired2, hpLow: p.hp };
+});
+check('void hourglass: -2 cooldowns (min 1), +25% max MP', r.cd1 === Math.max(1, r.cd0 - 2) && r.mp1 >= Math.round(r.mp0 * 1.25) - 1, JSON.stringify(r));
+check('void hourglass: casting drains 8% max HP, never below 1', r.fired && r.drained >= r.expect && (!r.fired2 || r.hpLow >= 1), JSON.stringify(r));
+
+// 5. Alpha's Bargain
+r = await run(() => {
+    const g = window.game; window.__setup(['wolf'], 7);
+    const w = g.companions()[0]; const watk = w.atk, whp = w.maxHp, patk = g.getPlayerAttack();
+    g.blackMarketOffer = { level: g.level, items: ['alphas_bargain'] }; g.buyBlackMarketItem('alphas_bargain');
+    return { watk, whp, patk, watk1: w.atk, whp1: w.maxHp, patk1: g.getPlayerAttack() };
+});
+check("alpha's bargain: companions +45% ATK/+25% HP, player -25% ATK", Math.abs(r.watk1 - r.watk * 1.45) <= 1 && Math.abs(r.whp1 - r.whp * 1.25) <= 1 && Math.abs(r.patk1 - r.patk * 0.75) <= 1, JSON.stringify(r));
+
+// 6. Plague Censer
+r = await run(() => {
+    const g = window.game; window.__setup(['wolf'], 7);
+    window.__clearAround(3);
+    const h0 = g.hazardDamage(10);
+    const p = g.player; p.hp = p.maxHp; const dot0 = g.damagePlayer(10, { dot: true }); p.hp = p.maxHp;
+    g.blackMarketOffer = { level: g.level, items: ['plague_censer'] }; g.buyBlackMarketItem('plague_censer');
+    const h1 = g.hazardDamage(10);
+    const dot1 = g.damagePlayer(10, { dot: true }); p.hp = p.maxHp;
+    const foe = window.__foe(p.x + 1, p.y, 100000);
+    (g.combatRound(g.enemies.indexOf(foe)));
+    const st = foe.statuses.map(s => s.type);
+    return { h0, h1, dot0, dot1, poison: st.includes('poison'), bleed: st.includes('bleed') };
+});
+check('plague censer: hits inflict poison + bleed', r.poison && r.bleed, JSON.stringify(r));
+check('plague censer: double hazard and DoT damage', r.h1 === r.h0 * 2 && r.dot1 >= r.dot0 * 2 - 1, JSON.stringify(r));
+
+// HUD fields
+r = await run(() => {
+    const g = window.game; window.__setup(['wolf'], 7);
+    let hud = null; const orig = g.ui.hud; g.ui.hud = h => { hud = h; orig.call(g.ui, h); };
+    g.cursedItems = ['blood_oath']; g.player.luckTurns = 9; g.player.consumables.bomb = 2;
+    g.emitHud(); g.ui.hud = orig;
+    return { cons: hud && hud.consumables, luck: hud && hud.luck, cursed: hud && hud.cursedItems, noHealing: hud && hud.noHealing };
+});
+check('emitHud exposes consumables, luck, cursed pacts, noHealing', r.cons && r.cons.bomb === 2 && r.luck === 9 && Array.isArray(r.cursed) && r.cursed.length === 1 && r.noHealing === true, JSON.stringify(r));
+
+// __TASK4__
 
 check('no page errors', errors.length === 0, errors.join(' | '));
 await browser.close();

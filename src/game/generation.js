@@ -1,6 +1,7 @@
 import { TRIALS_DB, BOUNTY_POOL, AFFIX_POOL, AFFIX_NAMES, BOSS_ACT_LORE, LORE_DB, mulberry32, BIOME_INFO, BIOME_ORDER, GUARDIAN_INTERVAL, biomeForDepth } from './data.js';
 import { sfx, music } from './audio.js';
 import { AStar } from './astar.js';
+import { shopRng } from './merchantData.js';
 import { scaleEnemy, ELITE_MULT, BOSS_MULT, FLOOR_MODEL } from './progression.js';
 
 // Base stats per enemy type, before depth growth (spec 5.4). Values moved verbatim from spawnEnemy.
@@ -115,6 +116,7 @@ export const generationMethods = {
                 this.generateDungeon();
             }
 
+            this.maybeSpawnBlackMarket({ isCamp, isBossFloor });
             if (!isBossFloor && !isCamp && Math.random() < 0.30) this.spawnLoreScrap();
 
             if (!isBossFloor && !isCamp && Math.random() < 0.4) {
@@ -203,6 +205,33 @@ export const generationMethods = {
         // Spawn merchant (Altar/Shrine representation)
         this.shrines.push({x: cx, y: cy, type: 'merchant', icon: '⛺'});
         this.spawnTorchAt(cx-2, cy-2); this.spawnTorchAt(cx+2, cy-2);
+    },
+
+    // Wandering Black Market (spec 11): 25% of Merchant Camps, 12% of depth>=3 dungeon/cavern floors.
+    // Rolled from the run seed (never Math.random) so the daily dungeon stream is untouched.
+    maybeSpawnBlackMarket({ isCamp = false, isBossFloor = false } = {}) {
+        if (isBossFloor || this.bossRushMode || this.endlessMode || this.trialMode || this.isGauntlet) return false;
+        const chance = isCamp ? 0.25 : (this.level >= 3 ? 0.12 : 0);
+        if (chance <= 0) return false;
+        const seed = this.dailyMode ? (this.dailySeed || 1337) : (this.runSeed || 1337);
+        const rng = shopRng(seed, this.level, 0, 9);
+        if (rng() >= chance) return false;
+        const taken = new Set([`${this.player.x},${this.player.y}`]);
+        if (this.stairs) taken.add(`${this.stairs.x},${this.stairs.y}`);
+        for (const s of this.shrines || []) taken.add(`${s.x},${s.y}`);
+        for (const c of this.chests || []) taken.add(`${c.x},${c.y}`);
+        for (const e of this.enemies || []) taken.add(`${e.x},${e.y}`);
+        const spots = [];
+        for (let y = 1; y < this.mapHeight - 1; y++) for (let x = 1; x < this.mapWidth - 1; x++) {
+            if (this.map[y][x] !== 1 || taken.has(`${x},${y}`)) continue;
+            const d = Math.max(Math.abs(x - this.player.x), Math.abs(y - this.player.y));
+            if (isCamp ? (d >= 2 && d <= 4) : d >= 4) spots.push({ x, y });
+        }
+        if (!spots.length) return false;
+        const spot = spots[Math.floor(rng() * spots.length)];
+        if (!this.shrines) this.shrines = [];
+        this.shrines.push({ x: spot.x, y: spot.y, type: 'black_market', icon: '🎭' });
+        return true;
     },
 
     // [new] 
@@ -840,7 +869,7 @@ export const generationMethods = {
         this.endlessBreatherTimer = 1800;
         this.logMessage('Wave cleared! A brief respite before the next wave...', 'log-level');
         sfx.playLevelUp();
-        this.player.hp = Math.min(this.player.maxHp, this.player.hp + Math.ceil(this.player.maxHp * 0.15));
+        if (this.canPlayerHeal()) this.player.hp = Math.min(this.player.maxHp, this.player.hp + Math.ceil(this.player.maxHp * 0.15));
         this.player.mp = Math.min(this.player.maxMp, this.player.mp + Math.ceil(this.player.maxMp * 0.15));
         this.companionEndlessBreather();
         this.updateStatsUI();

@@ -381,7 +381,7 @@ export const SKILL_ACTIONS = {
             const dmg = this.applyDamageToEnemy(target, Math.round(this.getPlayerAttack() * SKILL_TUNING.drainLifeMult * ctx.power));
             target.hp -= dmg;
             applyArsenalSkillStatus(this, 'drain_life', target);
-            const heal = Math.floor(dmg * (ctx.t5 ? 0.7 : 0.4));
+            const heal = this.canPlayerHeal() ? Math.floor(dmg * (ctx.t5 ? 0.7 : 0.4)) : 0;
             this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
             this.triggerHitFlash(target); this.triggerKnockback(target, this.player.x, this.player.y); this.resetGhostDelay(target);
             this.spawnBloodParticles(target.x, target.y, '#7c3aed');

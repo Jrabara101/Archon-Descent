@@ -594,7 +594,7 @@ export const renderMethods = {
                 ctx.fillRect(x * scale, y * scale, Math.ceil(scale), Math.ceil(scale));
             }
         }
-        this.shrines.forEach(s => { if (this.fog[s.y][s.x] > 0) { ctx.fillStyle = '#a855f7'; ctx.fillRect(s.x * scale - 1, s.y * scale - 1, scale + 2, scale + 2); } });
+        this.shrines.forEach(s => { if (this.fog[s.y][s.x] > 0) { ctx.fillStyle = s.type === 'black_market' ? '#f43f5e' : '#a855f7'; ctx.fillRect(s.x * scale - 1, s.y * scale - 1, scale + 2, scale + 2); } });
         this.enemies.forEach(e => {
             if (!e.dying && this.fog[e.y] && this.fog[e.y][e.x] === 2) { ctx.fillStyle = e.isBoss ? '#f97316' : '#fb7185'; ctx.fillRect(e.x * scale, e.y * scale, scale + 1, scale + 1); }
         });

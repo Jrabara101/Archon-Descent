@@ -3,6 +3,7 @@
 // The engine owns the canvas, the game loop and all game state. It talks to
 // React only through the `ui` bridge (see src/bridge/store.js).
 // ============================================================================
+import { BLACK_MARKET_MAP } from './merchantData.js';
 import { TextureCache, PlayerSpriteCache } from './sprites.js';
 import { IconSpriteCache } from './iconArt.js';
 import { music, sfx } from './audio.js';
@@ -410,6 +411,10 @@ export class DungeonEngine {
             gold: p.gold, keys: p.keys || 0, haste: p.hasteTurns || 0,
             battleCry: p.battleCryTurns || 0,
             potions: { ...p.potions },
+            consumables: { bomb: 0, teleport_scroll: 0, revive_token: 0, ...(p.consumables || {}) },
+            luck: p.luckTurns || 0,
+            cursedItems: (this.cursedItems || []).map(id => BLACK_MARKET_MAP[id]).filter(Boolean).map(b => ({ id: b.id, name: b.name, icon: b.icon, upside: b.upside, curse: b.curse })),
+            noHealing: this.hasCursedItem ? !this.canPlayerHeal() : false,
             // One entry per slot: what is in it, its cooldown, and when it unlocks (spec 5.6)
             cooldowns: {
                 'ability-1': this.slotHud(0, p.skillCooldown, p.maxSkillCooldown),

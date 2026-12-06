@@ -100,7 +100,7 @@ export const companionKitMethods = {
     tickSanctuary(z) {
         const p = this.player;
         if (p && p.hp > 0 && cheb(z, p) <= z.r) {
-            const heal = Math.min(p.maxHp - p.hp, Math.ceil(p.maxHp * z.healPct / 100));
+            const heal = this.canPlayerHeal() ? Math.min(p.maxHp - p.hp, Math.ceil(p.maxHp * z.healPct / 100)) : 0;
             if (heal > 0) { p.hp += heal; this.spawnDamageNumber(p.x, p.y, `+${heal}`, '#fde68a'); }
             const st = p.statuses && SANCTUARY_CLEANSE.map(t => p.statuses.find(s => s.type === t)).find(Boolean);
             if (st) p.statuses.splice(p.statuses.indexOf(st), 1);
@@ -320,7 +320,7 @@ export const companionKitMethods = {
 
     companionMendingDust(c) {
         const p = this.player;
-        if (p.hp <= 0 || p.hp >= p.maxHp * 0.6) return false;
+        if (p.hp <= 0 || p.hp >= p.maxHp * 0.6 || !this.canPlayerHeal()) return false;
         const mods = this.companionSkillMods(c);
         const heal = Math.min(p.maxHp - p.hp, Math.ceil(p.maxHp * (20 + mods.dmgPct) / 100));
         if (heal <= 0) return false;

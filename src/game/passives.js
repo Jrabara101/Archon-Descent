@@ -107,6 +107,7 @@ export const passiveMethods = {
     healPlayer(amount, color = '#34d399') {
         const p = this.player;
         if (!p || amount <= 0) return 0;
+        if (this.canPlayerHeal && !this.canPlayerHeal()) return 0; // Blood Oath: no healing of any kind
         const before = p.hp;
         p.hp = Math.min(p.maxHp, p.hp + amount);
         const healed = Math.round(p.hp - before);
@@ -212,7 +213,7 @@ export const passiveMethods = {
     // Aura of Light: regenerate a little HP at the end of every turn
     auraTick() {
         const p = this.player;
-        if (!this.hasPassive('aura_of_light') || p.hp <= 0 || p.hp >= p.maxHp) return;
+        if (!this.hasPassive('aura_of_light') || p.hp <= 0 || p.hp >= p.maxHp || !this.canPlayerHeal()) return;
         const pct = this.passiveT5('aura_of_light') ? 0.02 : this.passiveValue('aura_of_light', 0.01);
         p.hp = Math.min(p.maxHp, p.hp + Math.max(1, Math.round(p.maxHp * pct)));
         this.passiveSignal('aura_of_light');
