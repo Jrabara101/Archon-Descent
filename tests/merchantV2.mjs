@@ -537,6 +537,192 @@ for (const [w, h] of [[360, 740], [800, 360]]) {
     await ctx.close();
 }
 
+// ================= Phase 5 bugfix regressions (7 bugs) =================
+// 1. Bomb clears spellCast & freeShot so bomb kills never trigger Arcane Flow MP refund
+r = await run(() => {
+    const g = window.game; window.__setup(['wolf'], 3);
+    window.__clearAround(4);
+    g.startGame('mage'); g.ui.closeAllModals(); g.transition = null;
+    window.__clearAround(4); g.enemies = [];
+    g.loadout.passive = 'arcane_flow'; g.loadout.tiers.arcane_flow = 1;
+    g.player.mp = 20; g.player.maxMp = 100;
+    g.spellCast = { id: 'frost_nova', cost: 20, refunded: false };
+    g.player.freeShot = true;
+    g.player.consumables.bomb = 1;
+    window.__foe(g.player.x + 1, g.player.y, 1);
+    g.useConsumable('bomb');
+    return { mp: g.player.mp, spellCast: g.spellCast, freeShot: g.player.freeShot };
+});
+check('bug #1: bomb clears spellCast/freeShot and does not trigger Arcane Flow MP refund', r.mp === 20 && r.spellCast === null && r.freeShot === false, JSON.stringify(r));
+
+// 2. Bomb respects line of sight (blocked by solid walls for both enemies and destructibles)
+r = await run(() => {
+    const g = window.game; window.__setup(['wolf'], 3);
+    window.__clearAround(4);
+    const p = g.player;
+    g.map[p.y][p.x + 1] = 0; // wall east
+    g.map[p.y][p.x - 1] = 0; // wall west
+    const hiddenFoe = window.__foe(p.x + 2, p.y, 5000);
+    const openFoe = window.__foe(p.x, p.y + 2, 5000);
+    g.map[p.y][p.x - 2] = 4;
+    g.map[p.y - 1][p.x] = 4;
+    g.destructibles = [
+        { x: p.x - 2, y: p.y, type: 'crate' }, // behind west wall
+        { x: p.x, y: p.y - 1, type: 'crate' }, // clear north
+    ];
+    g.player.consumables.bomb = 1;
+    g.useConsumable('bomb');
+    return {
+        hiddenHp: hiddenFoe.hp,
+        openHp: openFoe.hp,
+        hiddenCrateKept: g.destructibles.some(d => d.x === p.x - 2 && d.y === p.y),
+        openCrateBroken: !g.destructibles.some(d => d.x === p.x && d.y === p.y - 1),
+    };
+});
+check('bug #2: bomb respects line of sight for enemies and destructibles', r.hiddenHp === 5000 && r.openHp < 5000 && r.hiddenCrateKept && r.openCrateBroken, JSON.stringify(r));
+
+// 3. Shop collar "Worn" state respects Runed collar enchant after Anvil re-enchant
+await page.evaluate(() => {
+    const g = window.game; window.__setup(['wolf'], 4);
+    g.shopOffer = { level: 4, rerollCount: 0, supplies: ['pot_hp', 'pot_mp'], gear: [], collars: ['runed_ember_collar'], arsenal: [] };
+    g.buyShopItem('runed_ember_collar', 'wolf');
+    g.openShop();
+});
+await page.waitForTimeout(150);
+const wornSameEnchant = await run(() => {
+    const btn = document.querySelector('[data-stock="runed_ember_collar"]');
+    return { disabled: !!(btn && btn.disabled), text: btn ? btn.textContent : '' };
+});
+await page.evaluate(() => {
+    const g = window.game; g.ui.closeAllModals();
+    g.enchantCompanionCollar('wolf', 'frost');
+    g.openShop();
+});
+await page.waitForTimeout(150);
+const wornChangedEnchant = await run(() => {
+    const btn = document.querySelector('[data-stock="runed_ember_collar"]');
+    const beforeDisabled = !!(btn && btn.disabled);
+    const res = window.game.buyShopItem('runed_ember_collar'); // also check auto-target without targetCid
+    const w = window.game.companions()[0];
+    window.game.ui.closeAllModals();
+    return { beforeDisabled, ok: res.ok, enchantAfter: w.gear.collar && w.gear.collar.enchant };
+});
+check('bug #3: shop marks Runed collar Worn only when enchant still matches (re-buyable after Anvil re-enchant)',
+    wornSameEnchant.disabled && /Worn/.test(wornSameEnchant.text) && !wornChangedEnchant.beforeDisabled && wornChangedEnchant.ok && wornChangedEnchant.enchantAfter === 'fire',
+    JSON.stringify({ wornSameEnchant, wornChangedEnchant }));
+
+// 4. Blood Oath leftovers: Drain Life no +0/uplift, Sigil+Siphon no RESTORED, shop blocks pot_hp
+r = await run(() => {
+    const g = window.game; window.__setup(['wolf'], 7);
+    g.startGame('necromancer'); g.ui.closeAllModals(); g.transition = null;
+    window.__clearAround(4); g.enemies = [];
+    g.cursedItems = ['blood_oath'];
+    const p = g.player; p.hp = Math.floor(p.maxHp / 2); p.mp = p.maxMp; p.skillCooldown2 = 0;
+    const foe = window.__foe(p.x + 2, p.y, 5000);
+    const nums = [], uplifts = [];
+    const origNum = g.spawnDamageNumber.bind(g), origUp = g.fxUplift.bind(g);
+    g.spawnDamageNumber = (x, y, txt, col) => { nums.push({ x, y, txt, col }); return origNum(x, y, txt, col); };
+    g.fxUplift = (...a) => { uplifts.push(a); return origUp(...a); };
+    try {
+        g.useSkill2();
+        for (const pt of g.particles) if (pt.type === 'projectile' && pt.cb) pt.cb();
+        g.particles = [];
+    } finally { g.spawnDamageNumber = origNum; g.fxUplift = origUp; }
+    const drainNoZero = !nums.some(n => n.txt === '+0') && uplifts.length === 0 && foe.hp < 5000;
+
+    // Sigil + Siphon synergy under Blood Oath
+    g.relics = ['soul_siphon', 'vampire_sigil'];
+    p.hp = 20; p.mp = 5;
+    const nums2 = [];
+    const origNum2 = g.spawnDamageNumber.bind(g);
+    g.spawnDamageNumber = (x, y, txt, col) => { nums2.push({ txt, col }); return origNum2(x, y, txt, col); };
+    try {
+        const weak = window.__foe(p.x + 1, p.y, 0);
+        g.checkEnemyDeaths();
+    } finally { g.spawnDamageNumber = origNum2; }
+    const sigilOk = p.hp === 20 && p.mp === p.maxMp && !nums2.some(n => n.txt === 'RESTORED') && nums2.some(n => n.txt === 'MP FULL');
+
+    // Shop Health Potion blocked under Blood Oath
+    p.gold = 500; p.potions.hp = 1;
+    g.shopOffer = { level: 7, rerollCount: 0, supplies: ['pot_hp', 'pot_mp'], gear: [], collars: [], arsenal: [] };
+    const buyHp = g.buyShopItem('pot_hp');
+    const stockHp = g.getShopStock().supplies.find(s => s.id === 'pot_hp');
+    return { drainNoZero, nums, uplifts: uplifts.length, sigilOk, nums2, buyHpOk: buyHp.ok, gold: p.gold, pots: p.potions.hp, stockDisabled: !!(stockHp && stockHp.disabled) };
+});
+await page.evaluate(() => { window.game.openShop(); });
+await page.waitForTimeout(150);
+const shopHpUi = await run(() => {
+    const btn = document.querySelector('[data-stock="pot_hp"]');
+    window.game.ui.closeAllModals();
+    return { disabled: !!(btn && btn.disabled), text: btn ? btn.textContent : '' };
+});
+check('bug #4a: Blood Oath Drain Life omits +0 and green uplift FX', r.drainNoZero, JSON.stringify({ nums: r.nums, uplifts: r.uplifts }));
+check('bug #4b: Blood Oath Sigil+Siphon pops MP FULL instead of RESTORED', r.sigilOk, JSON.stringify(r.nums2));
+check('bug #4c: Blood Oath disables and refuses Health Potions in shop', !r.buyHpOk && r.gold === 500 && r.pots === 1 && r.stockDisabled && shopHpUi.disabled, JSON.stringify({ ...r, shopHpUi }));
+
+// 5. Treats refuse and cost 0 gold when every standing companion is at the Lv 50 cap
+r = await run(() => {
+    const g = window.game; window.__setup(['wolf'], 4);
+    const w = g.companions()[0];
+    w.level = 50; w.affection = 50; g.player.gold = 500;
+    g.shopOffer = { level: 4, rerollCount: 0, supplies: ['pot_hp', 'pot_mp', 'treat'], gear: [], collars: [], arsenal: [] };
+    const starAtCap = g.buyShopItem('treat');
+    const goldAfterStar = g.player.gold;
+    const stockTreat = g.getShopStock().supplies.find(s => s.id === 'treat');
+    // Beastmaster Treat still works if affection < 100, then refuses once affection === 100 too
+    const beastAffOnly = g.buyShopItem('beast_treat');
+    const affAfter = w.affection;
+    w.affection = 100;
+    const goldBeforeMax = g.player.gold;
+    const beastAtMax = g.buyShopItem('beast_treat');
+    const stockBeast = g.getShopStock().beastmasterSupplies.find(s => s.id === 'beast_treat');
+    return {
+        starOk: starAtCap.ok, goldAfterStar, treatDisabled: !!(stockTreat && stockTreat.disabled),
+        beastAffOk: beastAffOnly.ok, affAfter, beastAffMsg: beastAffOnly.message,
+        beastMaxOk: beastAtMax.ok, goldAfterMax: g.player.gold, goldBeforeMax, beastDisabled: !!(stockBeast && stockBeast.disabled),
+    };
+});
+check('bug #5: treats refuse (0 gold spent) when standing companions are capped',
+    !r.starOk && r.goldAfterStar === 500 && r.treatDisabled && r.beastAffOk && r.affAfter === 60 && !/XP/i.test(r.beastAffMsg) && !r.beastMaxOk && r.goldAfterMax === r.goldBeforeMax && r.beastDisabled,
+    JSON.stringify(r));
+
+// 6. Pre-Phase-5 saves without runSeed do not all resume with 1337 (daily saves keep dailySeed)
+r = await run(() => {
+    const g = window.game; window.__setup(['wolf'], 3);
+    g.dailyMode = false; g.saveAutosave();
+    const raw = JSON.parse(localStorage.getItem('archonDescent_autosave'));
+    delete raw.runSeed;
+    localStorage.setItem('archonDescent_autosave', JSON.stringify(raw));
+    const seeds = [];
+    for (let i = 0; i < 6; i++) {
+        g.resumeRun(); g.ui.closeAllModals(); g.transition = null;
+        seeds.push(g.runSeed);
+    }
+    raw.dailyMode = true; raw.dailySeed = 20261206;
+    localStorage.setItem('archonDescent_autosave', JSON.stringify(raw));
+    g.resumeRun(); g.ui.closeAllModals(); g.transition = null;
+    return { seeds, unique: new Set(seeds).size, allNot1337: seeds.every(s => s !== 1337), dailySeed: g.runSeed };
+});
+check('bug #6: pre-Phase-5 non-daily saves roll fresh random runSeeds instead of 1337',
+    r.unique >= 2 && r.allNot1337 && r.dailySeed === 20261206, JSON.stringify(r));
+
+// 7. Empty B/T/R logs in neutral log-system, not red log-combat-enemy
+r = await run(() => {
+    const g = window.game; window.__setup(['wolf'], 3);
+    g.player.consumables = { bomb: 0, teleport_scroll: 0, revive_token: 0 };
+    const classes = [];
+    const origLog = g.logMessage.bind(g);
+    g.logMessage = (msg, cls) => { classes.push({ msg, cls }); return origLog(msg, cls); };
+    try {
+        g.useConsumable('bomb');
+        g.useConsumable('teleport_scroll');
+        g.useConsumable('revive_token');
+    } finally { g.logMessage = origLog; }
+    return classes;
+});
+check('bug #7: using empty B/T/R logs with log-system (not red log-combat-enemy)',
+    r.length === 3 && r.every(x => x.cls === 'log-system'), JSON.stringify(r));
+
 check('no page errors', errors.length === 0, errors.join(' | '));
 await browser.close();
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASS');

@@ -382,14 +382,16 @@ export const SKILL_ACTIONS = {
             target.hp -= dmg;
             applyArsenalSkillStatus(this, 'drain_life', target);
             const heal = this.canPlayerHeal() ? Math.floor(dmg * (ctx.t5 ? 0.7 : 0.4)) : 0;
-            this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
+            if (heal > 0) this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
             this.triggerHitFlash(target); this.triggerKnockback(target, this.player.x, this.player.y); this.resetGhostDelay(target);
             this.spawnBloodParticles(target.x, target.y, '#7c3aed');
             this.spawnDamageNumber(target.x, target.y, `-${dmg}`, '#7c3aed');
-            this.spawnDamageNumber(this.player.x, this.player.y, `+${heal}`, '#34d399');
             // Siphon reads target -> caster, the opposite of the bolt.
             this.fxBeam(target.x, target.y, this.player.x, this.player.y, '#7c3aed', 520);
-            this.fxUplift(this.player.x, this.player.y, '#34d399', 6, 700);
+            if (heal > 0) {
+                this.spawnDamageNumber(this.player.x, this.player.y, `+${heal}`, '#34d399');
+                this.fxUplift(this.player.x, this.player.y, '#34d399', 6, 700);
+            }
             this.logMessage(`Drain Life siphons ${target.name}!`, 'log-combat-magic');
             if (target.hp <= 0) { this.hitStop(70); this.triggerCameraShake(10, 150); }
             this.checkEnemyDeaths();

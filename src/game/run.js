@@ -565,7 +565,7 @@ export const runMethods = {
         this.bagBonus = data.bagBonus || 0; // Deep Pockets slots are already in the saved inventory
         this.player.path = [];
         this.talents = data.talents || []; this.relics = data.relics || []; this.allies = data.allies || [];
-        this.runSeed = data.runSeed || (data.dailyMode ? (data.dailySeed || 1337) : 1337);
+        this.runSeed = data.runSeed || (data.dailyMode ? (data.dailySeed || 1337) : (Math.floor(Math.random() * 0x7fffffff) + 1));
         this.cursedItems = Array.isArray(data.cursedItems) ? data.cursedItems.slice() : [];
         this.blackMarketOffer = data.blackMarketOffer || null;
         this.player.consumables = { bomb: 0, teleport_scroll: 0, revive_token: 0, ...(this.player.consumables || {}) };

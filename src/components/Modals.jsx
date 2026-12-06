@@ -30,11 +30,16 @@ function TalentDraft({ choices, lvl }) {
 
 function StockButton({ it, gold, onBuy, owned }) {
     const afford = gold >= it.price;
+    const locked = !!(it.equipped || it.disabled);
     return (
-        <button className="stock__item" data-stock={it.id} disabled={!afford || it.equipped} onClick={() => onBuy(it.id)}>
+        <button className="stock__item" data-stock={it.id} disabled={!afford || locked} onClick={() => onBuy(it.id)}>
             <span className="stock__icon" aria-hidden="true"><GameIcon glyph={it.icon} /></span>
             <span className="stock__name">{it.name}{owned > 0 && <span className="stock__owned num"> ×{owned} carried</span>}<span className="stock__desc">{it.desc}</span></span>
-            {it.equipped ? <span className="stock__price">Equipped</span> : <span className="stock__price num">{it.price}</span>}
+            {it.equipped
+                ? <span className="stock__price">Equipped</span>
+                : it.disabled
+                    ? <span className="stock__price">{it.disabledLabel || 'Blocked'}</span>
+                    : <span className="stock__price num">{it.price}</span>}
         </button>
     );
 }
@@ -92,7 +97,7 @@ function Shop({ bark }) {
                     </div>
                     <div className="stock">
                         {stock.collars.map(it => {
-                            const worn = !!(collarTarget && collarTarget.collar && collarTarget.collar.id === it.id);
+                            const worn = !!(collarTarget && collarTarget.collar && collarTarget.collar.id === it.id && (!it.enchant || collarTarget.collar.enchant === it.enchant));
                             return (
                                 <button key={it.id} className={`stock__item${worn ? ' stock__item--on' : ''}`} data-stock={it.id}
                                     disabled={worn || gold < it.price}

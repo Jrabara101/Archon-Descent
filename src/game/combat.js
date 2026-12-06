@@ -482,7 +482,11 @@ export const combatMethods = {
                     // Vampire Sigil + Soul Siphon synergy: every kill fully restores HP and MP
                     if (mayHeal) this.player.hp = this.player.maxHp;
                     this.player.mp = this.player.maxMp;
-                    this.spawnDamageNumber(this.player.x, this.player.y, 'RESTORED', '#34d399');
+                    this.spawnDamageNumber(
+                        this.player.x, this.player.y,
+                        mayHeal ? 'RESTORED' : 'MP FULL',
+                        mayHeal ? '#34d399' : '#60a5fa'
+                    );
                 } else {
                     if (siphon) this.player.mp = Math.min(this.player.maxMp, this.player.mp + 5);
                     if (sigil && mayHeal) {

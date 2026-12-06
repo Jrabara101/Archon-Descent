@@ -2,7 +2,7 @@ import { MERCHANT_BARKS, UNIQUE_ITEMS_DB, WEAPON_TRAITS, RELIC_POOL, CLASS_TALEN
 import { sfx } from './audio.js';
 import { derivePlayerStats, xpToNext, MAX_LEVEL, gearStatBonus, GEAR_RARITY_MULT, scaleEnemy } from './progression.js';
 import { SKILL_TUNING } from './data.js';
-import { COMPANION_DB, FOOD_DB } from './companionData.js';
+import { COMPANION_DB, FOOD_DB, COMPANION_LEVEL_CAP } from './companionData.js';
 import { COMPANION_GEAR, gearTier, beastmasterPrice } from './companionGearData.js';
 import { ARSENAL_DB, arsenalFor, armoryPrice, arsenalStatAtDepth } from './arsenalData.js';
 import { ENCHANTS, ENCHANT_MAP, MAX_WEAPON_UPGRADE, UPGRADE_ATK_STEP, upgradeCost, weaponDisplayName, skillSwapCost } from './anvilData.js';
@@ -180,10 +180,20 @@ export const itemMethods = {
         const beastXp = treatXp(avgLv, 0.65);
 
         const supplyIds = Array.isArray(offer.supplies) ? offer.supplies : pickSupplies(seed, this.level, rerolls, 4);
+        const oathBlocksHeal = !this.canPlayerHeal();
+        const allStandingCapped = standing.length > 0 && standing.every(c => (c.level || 1) >= COMPANION_LEVEL_CAP);
+        const allStandingMaxAff = standing.length > 0 && standing.every(c => (c.affection || 0) >= 100);
         const supplies = supplyIds.map(id => {
             const def = SUPPLY_MAP[id];
             if (!def) return null;
-            if (id === 'treat') return { ...def, desc: `Grants standing companions ${supplyXp} XP.` };
+            if (id === 'pot_hp' && oathBlocksHeal) {
+                return { ...def, desc: 'Forbidden by Blood Oath (cannot heal).', disabled: true, disabledLabel: 'Blocked' };
+            }
+            if (id === 'treat') {
+                return allStandingCapped
+                    ? { ...def, desc: `All standing companions are at max level (Lv ${COMPANION_LEVEL_CAP}).`, disabled: true, disabledLabel: 'Max Lv' }
+                    : { ...def, desc: `Grants standing companions ${supplyXp} XP.` };
+            }
             return { ...def };
         }).filter(Boolean);
 
@@ -209,11 +219,16 @@ export const itemMethods = {
             return col ? { ...col, kind: 'collar' } : null;
         }).filter(Boolean);
 
-        const beastmasterSupplies = BEASTMASTER_SUPPLIES.map(s => (
-            s.id === 'beast_treat'
-                ? { ...s, desc: `Grants standing companions ${beastXp} XP and +10 affection.` }
-                : { ...s }
-        ));
+        const beastmasterSupplies = BEASTMASTER_SUPPLIES.map(s => {
+            if (s.id !== 'beast_treat') return { ...s };
+            if (allStandingCapped && allStandingMaxAff) {
+                return { ...s, desc: `All standing companions are at max level (Lv ${COMPANION_LEVEL_CAP}) and max affection.`, disabled: true, disabledLabel: 'Maxed' };
+            }
+            if (allStandingCapped) {
+                return { ...s, desc: `Companions are at Lv ${COMPANION_LEVEL_CAP} cap; grants +10 affection only.` };
+            }
+            return { ...s, desc: `Grants standing companions ${beastXp} XP and +10 affection.` };
+        });
 
         const arsenal = (offer.arsenal || []).map(id => {
             const a = ARSENAL_DB[id];
@@ -251,11 +266,11 @@ export const itemMethods = {
         ].find(x => x.id === id);
         if (!it) return { ok: false, message: 'That item is sold out.' };
         if (it.equipped) return { ok: false, message: 'Already equipped.' };
-        if (this.player.gold < it.price) {
-            sfx.playHurt();
-            return { ok: false, message: `You need ${it.price - this.player.gold} more gold.` };
-        }
         const refuse = (message) => { sfx.playHurt(); return { ok: false, message }; };
+        if (id === 'pot_hp' && !this.canPlayerHeal()) return refuse('Blood Oath forbids Health Potions.');
+        if (this.player.gold < it.price) {
+            return refuse(`You need ${it.price - this.player.gold} more gold.`);
+        }
         let msg = `Bought ${it.name}.`;
         if (it.kind === 'revive') {
             return this.reviveCompanion(id.slice('revive_'.length)); // takes its own gold, only on success
@@ -273,12 +288,13 @@ export const itemMethods = {
         } else if (it.kind === 'collar') {
             const col = COLLAR_MAP[id];
             const list = this.companions();
+            const wearsSame = (x) => !!(x.gear && x.gear.collar && x.gear.collar.id === col.id && (!col.enchant || x.gear.collar.enchant === col.enchant));
             const c = targetCid
                 ? list.find(x => x.cid === targetCid)
-                : (list.find(x => !(x.gear && x.gear.collar && x.gear.collar.id === id)) || list[0]);
+                : (list.find(x => !wearsSame(x)) || list[0]);
             if (!c) return refuse('You have no companions in your party.');
             const prev = (c.gear && c.gear.collar) || null;
-            if (prev && prev.id === col.id && (!col.enchant || prev.enchant === col.enchant)) {
+            if (wearsSame(c)) {
                 return refuse(`${c.name} already wears ${col.name}.`);
             }
             const nextCollar = {
@@ -308,15 +324,21 @@ export const itemMethods = {
         } else if (id === 'treat' || id === 'beast_treat') {
             const standing = this.companions().filter(c => !c.down);
             if (standing.length === 0) return refuse('No standing companion to enjoy a treat.');
+            const allCapped = standing.every(c => (c.level || 1) >= COMPANION_LEVEL_CAP);
+            const allMaxAff = standing.every(c => (c.affection || 0) >= 100);
+            if (id === 'treat' && allCapped) return refuse('Every standing companion is already at max level.');
+            if (id === 'beast_treat' && allCapped && allMaxAff) return refuse('Every standing companion is already at max level and affection.');
             const avgLv = standing.reduce((s, c) => s + (c.level || 1), 0) / standing.length;
             const xp = treatXp(avgLv, id === 'beast_treat' ? 0.65 : 0.55);
-            this.grantCompanionXp(xp);
+            if (!allCapped) this.grantCompanionXp(xp);
             if (id === 'beast_treat') {
                 for (const c of standing) {
                     c.affection = Math.min(100, (c.affection || 0) + 10);
                     this.refreshCompanionStats(c);
                 }
-                msg = `Standing companions gain ${xp} XP and +10 affection!`;
+                msg = allCapped
+                    ? 'Standing companions gain +10 affection (already at max level)!'
+                    : `Standing companions gain ${xp} XP and +10 affection!`;
             } else {
                 msg = `Standing companions gain ${xp} XP!`;
             }
@@ -360,17 +382,19 @@ export const itemMethods = {
         const cons = this.ensureConsumables();
         const def = SUPPLY_MAP[id] || BEASTMASTER_SUPPLY_MAP[id];
         if (!def || !(cons[id] > 0)) {
-            this.logMessage(`No ${def ? def.name : 'supply'} remaining!`, 'log-combat-enemy');
+            this.logMessage(`No ${def ? def.name : 'supply'} remaining!`, 'log-system');
             return false;
         }
         const p = this.player;
         if (id === 'bomb') {
             cons.bomb--;
+            this.spellCast = null;
+            p.freeShot = false;
             const raw = Math.max(20 + this.level * 4, Math.round(this.getPlayerAttack() * 1.6));
             let hits = 0;
             this.enemies.forEach(e => {
                 if (e.dying || e.hp <= 0) return;
-                if (Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y)) <= 2) {
+                if (Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y)) <= 2 && this.hasClearLine(p.x, p.y, e.x, e.y)) {
                     const dmg = this.applyDamageToEnemy(e, raw);
                     e.hp -= dmg;
                     e.aware = true;
@@ -380,7 +404,9 @@ export const itemMethods = {
                     hits++;
                 }
             });
-            const nearDestruct = (this.destructibles || []).filter(d => Math.max(Math.abs(d.x - p.x), Math.abs(d.y - p.y)) <= 2);
+            const nearDestruct = (this.destructibles || []).filter(d =>
+                Math.max(Math.abs(d.x - p.x), Math.abs(d.y - p.y)) <= 2 && this.hasClearLine(p.x, p.y, d.x, d.y)
+            );
             for (const d of nearDestruct) {
                 const idx = this.destructibles.indexOf(d);
                 if (idx === -1) continue;
@@ -426,6 +452,8 @@ export const itemMethods = {
             }
             const dest = pool[Math.floor(Math.random() * pool.length)];
             cons.teleport_scroll--;
+            this.spellCast = null;
+            p.freeShot = false;
             p.path = [];
             p.x = dest.x; p.y = dest.y;
             p.visualX = dest.x; p.visualY = dest.y;
