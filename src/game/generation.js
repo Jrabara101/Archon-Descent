@@ -116,8 +116,8 @@ export const generationMethods = {
                 this.generateDungeon();
             }
 
-            this.maybeSpawnBlackMarket({ isCamp, isBossFloor });
             if (!isBossFloor && !isCamp && Math.random() < 0.30) this.spawnLoreScrap();
+            this.maybeSpawnBlackMarket({ isCamp, isBossFloor }); // after the lore scrap, so the stall avoids it
 
             if (!isBossFloor && !isCamp && Math.random() < 0.4) {
                 const b = BOUNTY_POOL[Math.floor(Math.random() * BOUNTY_POOL.length)];
@@ -207,6 +207,28 @@ export const generationMethods = {
         this.spawnTorchAt(cx-2, cy-2); this.spawnTorchAt(cx+2, cy-2);
     },
 
+    // Tiles the player can walk to from where they stand (4-way flood fill). Walls, breakables, locked
+    // doors, secret/class walls, shrines and destructibles block, so sealed vaults are never "reachable".
+    reachableTileSet() {
+        const blocked = new Set();
+        for (const s of this.shrines || []) blocked.add(`${s.x},${s.y}`);
+        for (const d of this.destructibles || []) blocked.add(`${d.x},${d.y}`);
+        const start = `${this.player.x},${this.player.y}`;
+        const seen = new Set([start]);
+        const q = [[this.player.x, this.player.y]];
+        while (q.length) {
+            const [x, y] = q.pop();
+            for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+                const nx = x + dx, ny = y + dy, k = `${nx},${ny}`;
+                if (seen.has(k) || !this.map[ny] || this.map[ny][nx] === undefined) continue;
+                const t = this.map[ny][nx];
+                if (t === 0 || t === 4 || t === 6 || t === 9 || t === 10 || blocked.has(k)) continue;
+                seen.add(k); q.push([nx, ny]);
+            }
+        }
+        return seen;
+    },
+
     // Wandering Black Market (spec 11): 25% of Merchant Camps, 12% of depth>=3 dungeon/cavern floors.
     // Rolled from the run seed (never Math.random) so the daily dungeon stream is untouched.
     maybeSpawnBlackMarket({ isCamp = false, isBossFloor = false } = {}) {
@@ -221,9 +243,17 @@ export const generationMethods = {
         for (const s of this.shrines || []) taken.add(`${s.x},${s.y}`);
         for (const c of this.chests || []) taken.add(`${c.x},${c.y}`);
         for (const e of this.enemies || []) taken.add(`${e.x},${e.y}`);
+        for (const it of this.itemsOnGround || []) taken.add(`${it.x},${it.y}`);
+        const reach = this.reachableTileSet();
+        // A stall is a permanent obstacle: only place it where all 8 neighbours are open floor, so walking
+        // around it is always possible and it can never cut a corridor
+        const open = (x, y) => this.map[y] && this.map[y][x] === 1 && !taken.has(`${x},${y}`);
         const spots = [];
         for (let y = 1; y < this.mapHeight - 1; y++) for (let x = 1; x < this.mapWidth - 1; x++) {
-            if (this.map[y][x] !== 1 || taken.has(`${x},${y}`)) continue;
+            if (this.map[y][x] !== 1 || taken.has(`${x},${y}`) || !reach.has(`${x},${y}`)) continue;
+            let ring = true;
+            for (let dy = -1; dy <= 1 && ring; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && !open(x + dx, y + dy)) { ring = false; break; }
+            if (!ring) continue;
             const d = Math.max(Math.abs(x - this.player.x), Math.abs(y - this.player.y));
             if (isCamp ? (d >= 2 && d <= 4) : d >= 4) spots.push({ x, y });
         }

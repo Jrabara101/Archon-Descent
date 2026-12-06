@@ -105,7 +105,8 @@ export const inputMethods = {
             else if (e.key === ' ' || e.key === '.') { e.preventDefault(); this.waitTurn(); }
             else if ((e.code === 'KeyC' || e.key === '7') && this.settings.manualCompanionUlt) { e.preventDefault(); this.fireCompanionUltimate(); }
             else if (e.code === 'KeyF' && this.player.classType === 'ranger') { e.preventDefault(); this.shootNearest(); }
-            // Merchant Camp v2 carried consumables
+            // Merchant Camp v2 carried consumables (never with Ctrl/Cmd/Alt, never on key auto-repeat)
+            else if ((e.code === 'KeyB' || e.code === 'KeyT' || e.code === 'KeyR') && (e.ctrlKey || e.metaKey || e.altKey || e.repeat)) { /* browser shortcut or held key */ }
             else if (e.code === 'KeyB') { e.preventDefault(); this.useConsumable('bomb'); }
             else if (e.code === 'KeyT') { e.preventDefault(); this.useConsumable('teleport_scroll'); }
             else if (e.code === 'KeyR') { e.preventDefault(); this.useConsumable('revive_token'); }

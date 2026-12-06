@@ -340,6 +340,81 @@ r = await run(() => {
 });
 check('emitHud exposes consumables, luck, cursed pacts, noHealing', r.cons && r.cons.bomb === 2 && r.luck === 9 && Array.isArray(r.cursed) && r.cursed.length === 1 && r.noHealing === true, JSON.stringify(r));
 
+// ================= Final review fixes =================
+await run(() => {
+    const g = window.game;
+    // Two 7x7 rooms joined by a 1-wide corridor, plus a sealed 3x3 vault behind a locked door (6)
+    window.__corridorMap = () => {
+        for (let y = 0; y < g.mapHeight; y++) for (let x = 0; x < g.mapWidth; x++) g.map[y][x] = 0;
+        const room = (x0, y0) => { for (let y = y0; y < y0 + 7; y++) for (let x = x0; x < x0 + 7; x++) g.map[y][x] = 1; };
+        room(2, 2); room(20, 2);
+        for (let x = 9; x < 20; x++) g.map[5][x] = 1; // corridor
+        for (let y = 12; y <= 14; y++) for (let x = 4; x <= 6; x++) g.map[y][x] = 1; // vault
+        g.map[11][5] = 6; g.map[10][5] = 0;
+        g.player.x = 3; g.player.y = 3; g.player.visualX = 3; g.player.visualY = 3;
+        g.stairs = { x: 25, y: 5 }; g.map[5][25] = 3;
+        g.shrines = []; g.chests = []; g.enemies = []; g.destructibles = []; g.itemsOnGround = []; g.allies = g.allies.filter(a => a.type === 'companion');
+    };
+    window.__reachStairs = (block) => {
+        const seen = new Set([`${g.player.x},${g.player.y}`]); const q = [[g.player.x, g.player.y]];
+        while (q.length) {
+            const [x, y] = q.shift();
+            if (x === g.stairs.x && y === g.stairs.y) return true;
+            for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+                const nx = x + dx, ny = y + dy, k = `${nx},${ny}`;
+                if (seen.has(k) || !g.map[ny] || [0, 4, 6, 9, 10].includes(g.map[ny][nx]) || (block && block.x === nx && block.y === ny)) continue;
+                seen.add(k); q.push([nx, ny]);
+            }
+        }
+        return false;
+    };
+});
+r = await run(() => {
+    const g = window.game; window.__setup(['wolf'], 7);
+    let spawned = 0, blocking = 0, inVault = 0;
+    for (let s = 1; s <= 300; s++) {
+        window.__corridorMap(); g.runSeed = s;
+        g.maybeSpawnBlackMarket({ isCamp: false });
+        const bm = g.shrines.find(x => x.type === 'black_market');
+        if (!bm) continue;
+        spawned++;
+        if (!window.__reachStairs(bm)) blocking++;
+        if (bm.y >= 12) inVault++;
+    }
+    return { spawned, blocking, inVault };
+});
+check('review #1: black market never blocks the path to the stairs or sits in a vault', r.spawned > 10 && r.blocking === 0 && r.inVault === 0, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; window.__setup(['wolf'], 7);
+    let vault = 0, onAlly = 0;
+    for (let i = 0; i < 200; i++) {
+        window.__corridorMap();
+        g.allies.push({ type: 'summon', x: 22, y: 3, name: 'Skel' });
+        g.player.consumables.teleport_scroll = 1;
+        g.useConsumable('teleport_scroll');
+        if (g.player.y >= 12) vault++;
+        if (g.player.x === 22 && g.player.y === 3) onAlly++;
+        g.allies = g.allies.filter(a => a.type === 'companion');
+    }
+    return { vault, onAlly };
+});
+check('review #2: teleport scroll never lands in a sealed vault or on an ally', r.vault === 0 && r.onAlly === 0, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; window.__setup(['wolf'], 3);
+    const w = g.companions()[0]; g.knockDownCompanion(w, 'test');
+    g.player.consumables = { bomb: 3, teleport_scroll: 0, revive_token: 1 };
+    const fire = (code, extra) => document.dispatchEvent(new KeyboardEvent('keydown', { code, key: code.slice(3).toLowerCase(), bubbles: true, ...extra }));
+    fire('KeyR', { ctrlKey: true });
+    const afterCtrl = g.player.consumables.revive_token;
+    fire('KeyB', { repeat: true });
+    const afterRepeat = g.player.consumables.bomb;
+    fire('KeyB', {});
+    return { afterCtrl, afterRepeat, afterPress: g.player.consumables.bomb };
+});
+check('review #3/#4: Ctrl+R and key auto-repeat do not use consumables; plain B does', r.afterCtrl === 1 && r.afterRepeat === 3 && r.afterPress === 2, JSON.stringify(r));
+
 // ================= Task 4: UI =================
 const openPlay = async (pg) => {
     await pg.evaluate(() => {

@@ -399,12 +399,14 @@ export const itemMethods = {
             for (const c of this.chests || []) if (!c.opened) occupied.add(`${c.x},${c.y}`);
             for (const s of this.shrines || []) occupied.add(`${s.x},${s.y}`);
             for (const d of this.destructibles || []) occupied.add(`${d.x},${d.y}`);
+            for (const a of this.allies || []) if (!(a.type === 'companion' && a.down)) occupied.add(`${a.x},${a.y}`);
+            const reach = this.reachableTileSet(); // never into a sealed vault or behind a locked door
             const far = [], mid = [], any = [];
             for (let y = 1; y < this.mapHeight - 1; y++) {
                 for (let x = 1; x < this.mapWidth - 1; x++) {
                     if (this.map[y][x] !== 1) continue;
                     if (x === p.x && y === p.y) continue;
-                    if (occupied.has(`${x},${y}`)) continue;
+                    if (occupied.has(`${x},${y}`) || !reach.has(`${x},${y}`)) continue;
                     const dist = Math.hypot(x - p.x, y - p.y);
                     const cell = { x, y };
                     if (dist >= 6) far.push(cell);
