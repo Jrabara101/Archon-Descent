@@ -124,4 +124,5 @@ test('Companions guide covers nine companions, five party slots, personalities, 
     assert.match(text, /skittish/i);
     assert.match(text, /level 50|Lv 50/i);
     assert.match(text, /endless/i);
+    assert.match(text, /six classes|all six classes/i);
 });

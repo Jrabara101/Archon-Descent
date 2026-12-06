@@ -11,7 +11,7 @@ export const CHANGELOG_ENTRIES = [
     'Every descent earns souls: 5 for each floor you reach, plus more for your level and gold (Archon Trials earn none).',
     'Rebalanced stats and damage: defence now blocks a share of every hit instead of a flat amount, on both sides of the fight.',
     'Every skill, passive and tier has its own effects. Reduce motion now also turns off screen shake and impact hit-stop.',
-    'Companions: unlock up to nine companions across five party slots in the Hub Menagerie (Spirit Wolf is free), each with a personality, skill, ultimate, favourite food, and Beastmaster gear — plus a Warrior Armory shelf at the Merchant.'
+    'Companions: unlock up to nine companions across five party slots in the Hub Menagerie (Spirit Wolf is free), each with a personality, skill, ultimate, favourite food, and Beastmaster gear — plus a class Armory shelf for all six classes (30 items) at the Merchant.'
 ];
 
 export const RARITY_COLORS = { common: '#94a3b8', rare: '#3b82f6', epic: '#a855f7', legendary: '#eab308' };

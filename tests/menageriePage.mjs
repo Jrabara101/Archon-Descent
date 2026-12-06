@@ -97,7 +97,20 @@ r = await run(() => Object.values(window.game.meta.arsenal));
 check('Unlocking an arsenal item sets tier 1', r.length === 1 && r[0] === 1, JSON.stringify(r));
 await page.click('.hub-arsenal [role=tab][data-class="mage"]');
 r = await run(() => ({ items: document.querySelectorAll('.hub-arsenal [data-arsenal]').length, txt: document.querySelector('.hub-arsenal').textContent }));
-check('Other classes say Coming soon', r.items === 0 && /Coming soon/.test(r.txt), JSON.stringify(r));
+check('Mage Arsenal lists 5 items with no Coming soon', r.items === 5 && !/Coming soon/.test(r.txt), JSON.stringify(r));
+await page.click('.hub-arsenal [data-arsenal="ashwood_staff"] [data-unlock-arsenal]');
+r = await run(() => window.game.meta.arsenal.ashwood_staff);
+check('Unlocking a Mage arsenal item sets tier 1', r === 1, String(r));
+const allClassCounts = {};
+for (const cls of ['warrior', 'paladin', 'mage', 'rogue', 'necromancer', 'ranger']) {
+    await page.click(`.hub-arsenal [role=tab][data-class="${cls}"]`);
+    allClassCounts[cls] = await run(() => ({
+        n: document.querySelectorAll('.hub-arsenal [data-arsenal]').length,
+        soon: /Coming soon/.test(document.querySelector('.hub-arsenal').textContent)
+    }));
+}
+check('All 6 Arsenal tabs list 5 items each with zero Coming soon placeholders',
+    Object.values(allClassCounts).every(x => x.n === 5 && !x.soon), JSON.stringify(allClassCounts));
 await page.click('.hub-arsenal [role=tab][data-class="warrior"]');
 
 check('buttons use aria-disabled, never disabled', await run(() => document.querySelectorAll('.hub-menagerie button[disabled], .hub-arsenal button[disabled]').length) === 0);
