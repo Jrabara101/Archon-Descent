@@ -9,8 +9,8 @@ const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
 const sum = (list, key) => list.reduce((s, e) => s + (e[key] || 0), 0);
 
 // Skill / ultimate id -> engine method. An id with no entry fires nothing (data-only companions are safe).
-const SKILL_HANDLERS = { pounce: 'companionPounce', cinder_breath: 'companionCinderBreath', intercept: 'companionIntercept', flare: 'companionFlare', mending_dust: 'companionMendingDust' };
-const ULT_HANDLERS = { alpha_howl: 'ultAlphaHowl', wyrmfire: 'ultWyrmfire', titan_wall: 'ultTitanWall', soulbloom: 'ultSoulbloom', sanctuary: 'ultSanctuary' };
+const SKILL_HANDLERS = { pounce: 'companionPounce', cinder_breath: 'companionCinderBreath', intercept: 'companionIntercept', flare: 'companionFlare', mending_dust: 'companionMendingDust', shadow_swap: 'companionShadowSwap', peck: 'companionPeck' };
+const ULT_HANDLERS = { alpha_howl: 'ultAlphaHowl', wyrmfire: 'ultWyrmfire', titan_wall: 'ultTitanWall', soulbloom: 'ultSoulbloom', sanctuary: 'ultSanctuary', nine_shadows: 'ultNineShadows', murder_of_crows: 'ultMurderOfCrows' };
 
 export const companionMethods = {
     companionsAllowed() { return !this.trialMode; },
@@ -205,13 +205,13 @@ export const companionMethods = {
         return true;
     },
 
-    companionAttack(c, enemy, mult = 1) {
+    companionAttack(c, enemy, mult = 1, opts = {}) {
         let raw = c.atk * mult;
         if (c.wyrmTurns > 0) raw *= 1.3;
         if (COMPANION_DB[c.cid].passive.id === 'pack_instinct' && enemy === this.lastPlayerTarget) raw *= 1 + this.passiveAmount(c) / 100;
         const weapon = this.companionEffects(c, 'weapon');
         for (const e of weapon) if (e.kind === 'bonusVsStatus' && this.hasStatus(enemy, e.status)) raw *= 1 + e.pct / 100;
-        const crit = Math.random() < (c.crit || 0) / 100;
+        const crit = !!opts.forceCrit || Math.random() < (c.crit || 0) / 100;
         if (crit) raw *= 1.5;
         const dmg = this.applyDamageToEnemy(enemy, raw);
         enemy.hp -= dmg;
@@ -234,6 +234,8 @@ export const companionMethods = {
                 if (e.kind === 'goldOnHit') this.player.gold += e.amount;
             }
         }
+        // Omen (Corvus): every hit marks the foe (statuses tick before it acts: 3 turns = pass 4)
+        if (dmg > 0 && enemy.hp > 0 && COMPANION_DB[c.cid].passive.id === 'omen') this.applyStatus(enemy, 'marked', 4, { pct: this.passiveAmount(c) });
         if (this.addGauge) this.addGauge(c, 10);
         return dmg;
     },

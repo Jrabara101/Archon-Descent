@@ -389,6 +389,7 @@ export const combatMethods = {
                         this.logMessage('The champion was hoarding a relic!', 'log-loot');
                     }
                 }
+                if (!enemy.isBoss) this.companionPilfer(enemy); // Nyx
                 // Burst, sound, and shake fire on the pop frame (see popEnemy in the game loop)
                 this.checkLevelUp();
             }

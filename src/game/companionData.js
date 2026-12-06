@@ -106,8 +106,8 @@ export const COMPANION_DB = {
         base: { hp: 45, atk: 8, def: 2, spd: 150, crit: 18 },
         favouriteFood: 'moonfish', unlockCost: 200,
         passive: { id: 'pilfer', name: 'Pilfer', desc: '15% chance of an extra loot drop on a kill (25% at Tier IV).', value: 15, t4Value: 25 },
-        skill: { id: 'shadow_swap', name: 'Shadow Swap', desc: 'Trades places with you.', cooldown: 7 },
-        ultimate: { id: 'nine_shadows', name: 'Nine Shadows', desc: 'Nine chaining critical strikes across foes in view.', t5Desc: 'Kills refund bond gauge.' },
+        skill: { id: 'shadow_swap', name: 'Shadow Swap', desc: 'When you are below 40% HP with 2+ foes on you, swaps places with you and the foes next to you attack her for 1 turn.', cooldown: 7 },
+        ultimate: { id: 'nine_shadows', name: 'Nine Shadows', desc: 'Nine chaining critical strikes (80% power each) across foes in view.', t5Desc: 'Each kill refunds 10 bond gauge.' },
         barks: {
             boss: 'Nyx yawns, unimpressed, and flexes her claws.',
             lowHp: 'Nyx hisses, fur on end.',
@@ -139,9 +139,9 @@ export const COMPANION_DB = {
         role: 'Debuffer', personality: 'steady',
         base: { hp: 40, atk: 6, def: 1, spd: 140, crit: 12 },
         favouriteFood: 'grave_beetles', unlockCost: 160,
-        passive: { id: 'omen', name: 'Omen', desc: 'Its hits mark foes, who take +10% damage (+20% at Tier IV). Warns of elites when a floor begins.', value: 10, t4Value: 20 },
-        skill: { id: 'peck', name: 'Peck', desc: 'Blinds a foe so its next 2 attacks miss.', cooldown: 4 },
-        ultimate: { id: 'murder_of_crows', name: 'Murder of Crows', desc: 'Blinds every foe in view and pecks them for 4 turns.', t5Desc: 'Blinded foes strike each other.' },
+        passive: { id: 'omen', name: 'Omen', desc: 'Its hits mark foes for 3 turns: they take +10% damage (+20% at Tier IV). Warns of elites when a floor begins.', value: 10, t4Value: 20 },
+        skill: { id: 'peck', name: 'Peck', desc: 'Pecks the nearest foe and blinds it so its next 2 attacks miss.', cooldown: 4 },
+        ultimate: { id: 'murder_of_crows', name: 'Murder of Crows', desc: 'Blinds every foe in view for 3 turns and makes them bleed for 4.', t5Desc: 'Half the time a blinded foe strikes a neighbouring enemy instead.' },
         barks: {
             boss: 'Corvus croaks a single, grim word.',
             lowHp: 'Corvus rasps, feathers scattered.',

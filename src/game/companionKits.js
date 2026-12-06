@@ -1,7 +1,7 @@
 // Companions Phase 2: shared kit mechanics the seven new companions build on.
 // Personalities, the blind / marked / taunted statuses, Titan Wall immunity, the Sanctuary zone
 // and risen allies. Combat keeps only one-line hooks into these methods.
-import { COMPANION_DB, COMPANION_HUNT_RANGE } from './companionData.js';
+import { COMPANION_DB, COMPANION_HUNT_RANGE, GAUGE_MAX } from './companionData.js';
 
 const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
 // Debuffs a Sanctuary cleanses, one per turn, in this order.
@@ -31,7 +31,23 @@ export const companionKitMethods = {
 
     // Blind: the enemy's melee blow misses (player or companion). Returns true when it missed.
     enemyBlindMiss(enemy) {
-        if (!this.hasStatus(enemy, 'blind')) return false;
+        const blind = enemy.statuses && enemy.statuses.find(st => st.type === 'blind');
+        if (!blind) return false;
+        // Murder of Crows, Tier V: half the time the blind blow lands on a neighbouring enemy instead
+        if (blind.blindFrenzy && Math.random() < 0.5) {
+            const mates = this.enemies.filter(e => e !== enemy && !e.dying && e.hp > 0 && cheb(e, enemy) === 1);
+            const victim = mates[Math.floor(Math.random() * mates.length)];
+            if (victim) {
+                const dmg = this.applyDamageToEnemy(victim, this.enemyAttackPower(enemy));
+                victim.hp -= dmg;
+                victim.aware = true;
+                this.triggerHitFlash(victim); this.resetGhostDelay(victim);
+                this.spawnAttackSwipe(enemy.x, enemy.y, victim.x, victim.y);
+                this.spawnDamageNumber(victim.x, victim.y, `-${dmg}`, '#cbd5e1');
+                this.logMessage(`${enemy.name} flails blindly and hits ${victim.name} for ${dmg}!`, 'log-combat-player');
+                return true;
+            }
+        }
         this.spawnDamageNumber(enemy.x, enemy.y, 'MISS', '#cbd5e1');
         this.logMessage(`${enemy.name} swings blindly and misses.`, 'log-combat-player');
         return true;
@@ -116,6 +132,19 @@ export const companionKitMethods = {
         const def = COMPANION_DB[c.cid];
         if (def.passive.id === 'stoneskin') c.stoneskin = this.passiveAmount(c);
         if (def.skill.id === 'flare') c.skillCd = 0;
+        // Omen: a warning when the floor holds an elite
+        if (def.passive.id === 'omen' && !c.down && this.enemies.some(e => e.elite && !e.dying && e.hp > 0)) {
+            this.showLoreToast(`${c.icon} ${c.name} caws: something strong waits on this floor.`);
+        }
+    },
+
+    // Pilfer (Nyx): a kill may drop an extra loot item. Bosses are excluded (fixed loot).
+    companionPilfer(enemy) {
+        if (enemy.isBoss) return;
+        const n = this.companions().find(c => !c.down && COMPANION_DB[c.cid].passive.id === 'pilfer');
+        if (!n || Math.random() * 100 >= this.passiveAmount(n)) return;
+        this.dropLootAt(enemy.x, enemy.y);
+        this.logMessage(`${n.name} pilfers something extra.`, 'log-loot');
     },
 
     // Once per player turn for a standing companion: Glimmer and Purify.
@@ -162,6 +191,8 @@ export const companionKitMethods = {
             }
             case 'moth':
                 return p.hp < p.maxHp * 0.5;
+            case 'nyx':
+                return this.ultimateTargets(c).length >= 2;
             default:
                 return this.ultimateTargets(c, 4).length > 0;
         }
@@ -279,3 +310,72 @@ export const companionKitMethods = {
         this.logMessage(`${c.name} raises a Sanctuary!`, 'log-combat-player');
     }
 };
+
+// ---------------------------------------------------------------- Nyx and Corvus (batch B)
+Object.assign(companionKitMethods, {
+    companionShadowSwap(c) {
+        const p = this.player;
+        if (p.hp >= p.maxHp * 0.4 || cheb(c, p) > 4 || !this.hasClearLine(c.x, c.y, p.x, p.y)) return false;
+        const foes = this.foesAdjacentTo(p).filter(e => e.aware);
+        if (foes.length < 2) return false;
+        const mods = this.companionSkillMods(c);
+        const [px, py] = [p.x, p.y];
+        this.spawnFootstepDust(c.x, c.y);
+        p.x = c.x; p.y = c.y; p.visualX = p.x; p.visualY = p.y;
+        c.x = px; c.y = py; c.visualX = px; c.visualY = py;
+        this.logMessage(`${c.name} swaps places with you in a swirl of shadow!`, 'log-combat-player');
+        // taunt 1 enemy action (statuses tick before the enemy acts: pass 2)
+        for (const e of foes) {
+            this.applyStatus(e, 'taunted', 2 + mods.extra, { by: c.cid });
+            for (const s of mods.statuses) this.applyStatus(e, s.type, s.turns, { source: c.name });
+        }
+        if (this.fxNova) this.fxNova(c.x, c.y, c.color, 1.2, 360);
+        this.updateFOV();
+        return true;
+    },
+
+    ultNineShadows(c, mods) {
+        const tier5 = this.companionTier(c) >= 5;
+        this.logMessage(`${c.name} splits into nine shadows!`, 'log-combat-player');
+        let from = c, kills = 0;
+        for (let i = 0; i < 9; i++) {
+            const e = this.ultimateTargets(c)
+                .sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y))[0];
+            if (!e) break;
+            if (this.fxBeam) this.fxBeam(from.x, from.y, e.x, e.y, c.color, 240);
+            this.companionAttack(c, e, 0.8 * mods.mult, { forceCrit: true });
+            if (e.hp > 0) for (const s of mods.statuses) this.applyStatus(e, s.type, s.turns, { source: c.name });
+            else kills++;
+            from = e;
+        }
+        // the strikes do not charge the gauge: it stays at the 0 the ultimate set, plus Tier V refunds
+        c.gauge = tier5 ? Math.min(GAUGE_MAX, kills * 10) : 0;
+    },
+
+    companionPeck(c) {
+        const e = this.companionSkillTargets(c, 3)[0];
+        if (!e) return false;
+        const mods = this.companionSkillMods(c);
+        this.logMessage(`${c.name} pecks at ${e.name}'s eyes!`, 'log-combat-player');
+        this.companionAttack(c, e, mods.mult);
+        if (e.hp > 0) {
+            this.applyStatus(e, 'blind', 2 + 1 + mods.extra, { source: c.name }); // 2 missed blows
+            for (const s of mods.statuses) this.applyStatus(e, s.type, s.turns, { source: c.name });
+        }
+        return true;
+    },
+
+    ultMurderOfCrows(c, mods) {
+        const tier5 = this.companionTier(c) >= 5;
+        this.logMessage(`${c.name} calls a murder of crows!`, 'log-combat-player');
+        if (this.fxNova) this.fxNova(c.x, c.y, c.color, 2, 500);
+        for (const e of this.ultimateTargets(c)) {
+            // blind 3 turns (+1: statuses tick before the enemy acts), bleed for the stated 4
+            this.applyStatus(e, 'blind', 3 + 1 + mods.extra, tier5 ? { source: c.name, blindFrenzy: true } : { source: c.name });
+            this.applyStatus(e, 'bleed', 4, { source: c.name });
+            // gear damage bonuses peck on top (nothing extra at base strength)
+            if (mods.mult > 1) this.companionAttack(c, e, mods.mult - 1);
+            if (e.hp > 0) for (const s of mods.statuses) this.applyStatus(e, s.type, s.turns, { source: c.name });
+        }
+    }
+});

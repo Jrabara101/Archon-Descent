@@ -546,6 +546,166 @@ r = await run(() => {
 });
 check('default auto-ult rule (wolf): an aware foe in view within 4', r.wolfAuto === true, JSON.stringify(r));
 
+// ---------- batch B: nyx ----------
+r = await run(() => {
+    const g = window.game; const out = {};
+    const ro = Math.random;
+    const drops = (tier, rnd, boss = false) => {
+        const { cx, cy } = window.__one('nyx', { tier });
+        let n = 0; const od = g.dropLootAt; g.dropLootAt = () => { n++; };
+        Math.random = () => rnd;
+        try {
+            const e = window.__foe(cx + 3, cy, { hp: 0, isBoss: boss, codexKey: boss ? 'goblin_scout' : 'goblin_scout' });
+            g.checkEnemyDeaths();
+        } finally { Math.random = ro; g.dropLootAt = od; }
+        return n;
+    };
+    try {
+        out.always = drops(1, 0); out.none = drops(1, 0.99); out.t1 = drops(1, 0.2); out.t4 = drops(4, 0.2);
+        out.boss = drops(1, 0, true);
+    } catch (x) { out.err = String(x); }
+    Math.random = ro;
+    return out;
+});
+check('nyx pilfer: 15% extra drop (25% at Tier IV)', !r.err && r.always === 2 && r.none === 0 && r.t1 === 1 && r.t4 === 2, JSON.stringify(r));
+check('nyx pilfer skips bosses', !r.err && r.boss === 0, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const out = {};
+    const { cx, cy, c } = window.__one('nyx', { level: 3 });
+    window.__put(c, cx - 3, cy);
+    g.player.maxHp = 100; g.player.hp = 30;
+    const f1 = window.__foe(cx + 1, cy), f2 = window.__foe(cx, cy + 1), far = window.__foe(cx + 5, cy + 5);
+    out.used = g.useCompanionSkill(c);
+    out.pl = [g.player.x - cx, g.player.y - cy]; out.nyx = [c.x - cx, c.y - cy];
+    const t = (e) => (e.statuses.find(s => s.type === 'taunted') || {});
+    out.t1 = t(f1); out.t2 = t(f2); out.far = !!t(far).by; out.cd = c.skillCd;
+    // refused when healthy / only one foe
+    g.player.hp = 90; c.skillCd = 0; out.healthy = g.useCompanionSkill(c);
+    g.player.hp = 30; g.enemies = [f1, far]; out.oneFoe = g.useCompanionSkill(c);
+    return out;
+});
+check('nyx shadow swap: trade tiles, adjacent foes taunted by nyx (1 action = 2), cd 7',
+    r.used && r.pl[0] === -3 && r.pl[1] === 0 && r.nyx[0] === 0 && r.nyx[1] === 0 && r.t1.by === 'nyx' && r.t1.turns === 2 && r.t2.by === 'nyx' && !r.far && r.cd === 7, JSON.stringify(r));
+check('nyx shadow swap: refused when healthy or with fewer than 2 foes', r.healthy === false && r.oneFoe === false, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const out = {};
+    const { cx, cy, c } = window.__one('nyx', { level: 6 });
+    const calls = []; const oa = g.companionAttack;
+    g.companionAttack = function (cc, e, m, o) { calls.push({ m, crit: !!(o && o.forceCrit) }); return oa.call(this, cc, e, m, o); };
+    // tank: all nine strikes land on it
+    const tank = window.__foe(cx + 3, cy, { hp: 100000, maxHp: 100000 });
+    g.updateFOV(); c.gauge = 100; g.fireCompanionUltimate(c);
+    out.tank = calls.length; out.crit = calls.every(k => k.crit); out.mult = calls[0] && calls[0].m; out.gauge = c.gauge;
+    // two fragile foes: chain, then stop early
+    calls.length = 0; g.enemies = [];
+    const a = window.__foe(cx + 2, cy, { hp: 1, maxHp: 1 }), b = window.__foe(cx + 5, cy + 1, { hp: 1, maxHp: 1 });
+    g.updateFOV(); c.gauge = 100; g.fireCompanionUltimate(c);
+    out.chain = calls.length; out.dead = a.hp <= 0 && b.hp <= 0; out.gauge2 = c.gauge;
+    g.companionAttack = oa;
+    return out;
+});
+check('nyx nine shadows: 9 guaranteed crits at 0.8x, gauge stays 0 below Tier V', r.tank === 9 && r.crit && Math.abs(r.mult - 0.8) < 1e-9 && r.gauge === 0, JSON.stringify(r));
+check('nyx nine shadows chains and stops when no foe is left', r.chain === 2 && r.dead && r.gauge2 === 0, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game;
+    const { cx, cy, c } = window.__one('nyx', { level: 6, tier: 5 });
+    const a = window.__foe(cx + 2, cy, { hp: 1, maxHp: 1 }), b = window.__foe(cx + 3, cy + 1, { hp: 1, maxHp: 1 }), tank = window.__foe(cx + 3, cy - 1, { hp: 100000, maxHp: 100000 });
+    g.updateFOV(); c.gauge = 100; g.fireCompanionUltimate(c);
+    return { gauge: c.gauge, dead: a.hp <= 0 && b.hp <= 0 };
+});
+check('nyx T5: each kill refunds 10 gauge after the reset (2 kills = 20)', r.dead && r.gauge === 20, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const out = {};
+    const ro = Math.random;
+    const { c } = window.__one('nyx', { level: 6 });
+    g.companionAutoUlt(c); out.none = g.companionAutoUlt(c);
+    return out;
+});
+check('nyx auto-ult needs 2 foes in view', r.none === false, JSON.stringify(r));
+
+// ---------- batch B: corvus ----------
+r = await run(() => {
+    const g = window.game; const out = {};
+    for (const tier of [1, 4]) {
+        const { cx, cy, c } = window.__one('corvus', { tier });
+        const e = window.__foe(cx + 1, cy);
+        g.companionAttack(c, e);
+        const m = e.statuses.find(s => s.type === 'marked');
+        out['t' + tier] = m && { pct: m.pct, turns: m.turns };
+    }
+    return out;
+});
+check('corvus marks on hit: +10% (+20% Tier IV) for 3 turns (4 ticks)', r.t1 && r.t1.pct === 10 && r.t1.turns === 4 && r.t4 && r.t4.pct === 20, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const out = {};
+    const toasts = []; const ot = g.showLoreToast; g.showLoreToast = (m) => { toasts.push(m); };
+    try {
+        const { cx, cy } = window.__one('corvus', {});
+        g.companionFloorStart(); out.none = toasts.length;
+        window.__foe(cx + 4, cy, { elite: true });
+        g.companionFloorStart(); out.one = toasts.filter(t => /something strong waits on this floor/.test(t)).length;
+        out.text = toasts[0];
+        window.__one('wolf', {}); toasts.length = 0; window.__foe(g.player.x + 4, g.player.y, { elite: true });
+        g.companionFloorStart(); out.wolf = toasts.length;
+    } finally { g.showLoreToast = ot; }
+    return out;
+});
+check('corvus omen toast: only with an elite, once per floor start, only for corvus', r.none === 0 && r.one === 1 && r.wolf === 0, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const out = {};
+    const { cx, cy, c } = window.__one('corvus', { level: 3 });
+    window.__put(c, cx + 1, cy);
+    const near = window.__foe(cx + 3, cy), far = window.__foe(cx + 6, cy + 1);
+    g.updateFOV();
+    out.used = g.useCompanionSkill(c);
+    const b = near.statuses.find(s => s.type === 'blind');
+    out.blind = b && b.turns; out.hit = near.hp < near.maxHp; out.farBlind = g.hasStatus(far, 'blind'); out.cd = c.skillCd;
+    g.enemies = [far]; c.skillCd = 0; out.refused = g.useCompanionSkill(c);
+    return out;
+});
+check('corvus peck: nearest aware foe within 3 blinded 2 attacks (3 ticks), hit, cd 4', r.used && r.blind === 3 && r.hit && !r.farBlind && r.cd === 4 && r.refused === false, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const out = {};
+    for (const tier of [1, 5]) {
+        const { cx, cy, c } = window.__one('corvus', { level: 6, tier });
+        const a = window.__foe(cx + 2, cy), b = window.__foe(cx + 3, cy + 2);
+        const hid = window.__foe(cx - 7, cy); // out of view (fog)
+        g.fog[hid.y][hid.x] = 0;
+        g.updateFOV(); g.fog[hid.y][hid.x] = 0;
+        c.gauge = 100; g.fireCompanionUltimate(c);
+        const st = (e, t) => e.statuses.find(s => s.type === t);
+        out['t' + tier] = { blind: st(a, 'blind').turns, bleed: st(a, 'bleed').turns, frenzy: !!st(a, 'blind').blindFrenzy, both: !!st(b, 'blind'), hidden: g.hasStatus(hid, 'blind') };
+    }
+    // frenzy: a flagged blind foe hits its neighbour half the time instead of missing
+    const ro = Math.random;
+    const { cx, cy } = window.__one('corvus', { level: 6, tier: 5 });
+    const x = window.__foe(cx + 3, cy - 3, { atk: 30 }), y = window.__foe(cx + 4, cy - 3);
+    g.applyStatus(x, 'blind', 5, { blindFrenzy: true });
+    Math.random = () => 0; out.hit1 = g.enemyBlindMiss(x); out.yHurt = y.hp < y.maxHp;
+    y.hp = y.maxHp; Math.random = () => 0.9; out.hit2 = g.enemyBlindMiss(x); out.yClean = y.hp === y.maxHp;
+    x.statuses = []; g.applyStatus(x, 'blind', 5); Math.random = () => 0; g.enemyBlindMiss(x); out.noFlag = y.hp === y.maxHp;
+    Math.random = ro;
+    // gear mult: extra pecks on every blinded foe
+    const o = window.__one('corvus', { level: 6 }); const f = window.__foe(o.cx + 2, o.cy); const f2 = window.__foe(o.cx + 2, o.cy + 1);
+    g.updateFOV(); const um = g.ultimateMods; g.ultimateMods = () => ({ mult: 2, extra: 1, heal: 0, statuses: [{ type: 'burn', turns: 3 }] });
+    o.c.gauge = 100; g.fireCompanionUltimate(o.c); g.ultimateMods = um;
+    out.mult = f.hp < f.maxHp; out.extra = f.statuses.find(s => s.type === 'blind').turns; out.status = g.hasStatus(f, 'burn');
+    return out;
+});
+check('corvus murder: blind 3 turns (4 ticks) + bleed 4 on every foe in view, none hidden',
+    r.t1.blind === 4 && r.t1.bleed === 4 && r.t1.both && !r.t1.hidden && !r.t1.frenzy, JSON.stringify(r));
+check('corvus T5 frenzy: blinded foe hits a neighbour half the time, only with the flag',
+    r.t5.frenzy && r.hit1 === true && r.yHurt && r.hit2 === true && r.yClean && r.noFlag, JSON.stringify(r));
+check('corvus murder: gear ultimate mods apply (mult pecks, extra blind turns, statuses)', r.mult && r.extra === 5 && r.status, JSON.stringify(r));
+
+
 check('no page errors', errors.length === 0, errors.join(' | '));
 await browser.close();
 process.exit(failed ? 1 : 0);
