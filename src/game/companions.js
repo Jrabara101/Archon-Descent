@@ -51,6 +51,8 @@ export const companionMethods = {
         const cState = this.companionState(c.cid);
         const tier = Math.max(1, cState.tier || 1);
         const hearts = bondHearts(cState.bondXp);
+        const perk = bondPerkFor(hearts);
+        c.name = perk.canRename && cState.nickname ? cState.nickname : COMPANION_DB[c.cid].name;
         const st = companionStats(c.cid, { level: c.level, tier, gearStats, loyalty: loyaltyState(c.affection), bondHearts: hearts });
         const ratio = c.maxHp > 0 && c.hp > 0 ? Math.min(1, c.hp / c.maxHp) : 1;
         // Alpha's Bargain (Black Market): companions +45% ATK and +25% Max HP
@@ -94,15 +96,17 @@ export const companionMethods = {
     companionFloorStart() {
         const list = this.companions();
         if (list.length === 0) return;
+        let memShown = false;
         list.forEach(c => {
             c.affection = Math.max(0, c.affection - AFFECTION_DECAY);
             c.barked = {};
             this.refreshCompanionStats(c);
             if (!c.down) c.hp = c.maxHp; // a new floor patches up everyone still standing
             this.companionKitFloorStart(c);
-            if (!c.down && !c.memoryBarked && this.level >= 5 && bondPerkFor(bondHearts(this.companionState(c.cid).bondXp)).memoryBark) {
+            if (!memShown && !this.isBossArena && !c.down && !c.memoryBarked && this.level >= 5 && bondPerkFor(bondHearts(this.companionState(c.cid).bondXp)).memoryBark) {
                 const mem = COMPANION_MEMORY_BARKS[c.cid];
                 if (mem) {
+                    memShown = true;
                     c.memoryBarked = true;
                     this.showLoreToast(`${c.icon} ${c.name}: "${mem}"`);
                 }

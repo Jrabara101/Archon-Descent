@@ -508,12 +508,14 @@ export const itemMethods = {
         } else {
             this.refreshPlayerStats();
         }
-        if (!this.meta.stats) this.meta.stats = {};
-        this.meta.stats.blackMarketPacts = (this.meta.stats.blackMarketPacts || 0) + 1;
-        if (!this.meta.stats.pactsSealed) this.meta.stats.pactsSealed = {};
-        this.meta.stats.pactsSealed[id] = (this.meta.stats.pactsSealed[id] || 0) + 1;
-        this.saveMeta();
-        if (this.checkAchievements) this.checkAchievements();
+        if (this.meta) {
+            if (!this.meta.stats) this.meta.stats = {};
+            this.meta.stats.blackMarketPacts = (this.meta.stats.blackMarketPacts || 0) + 1;
+            if (!this.meta.stats.pactsSealed) this.meta.stats.pactsSealed = {};
+            this.meta.stats.pactsSealed[id] = (this.meta.stats.pactsSealed[id] || 0) + 1;
+            if (this.saveMeta) this.saveMeta();
+            if (this.checkAchievements) this.checkAchievements();
+        }
         sfx.playMagic();
         this.logMessage(`Black Market pact sealed: ${it.name}!`, 'log-combat-magic');
         this.emitHud();
@@ -618,12 +620,14 @@ export const itemMethods = {
         w.upgradeLevel = lv + 1;
         w.statBonus = (w.statBonus || 0) + UPGRADE_ATK_STEP;
         w.name = weaponDisplayName(w.name, w.upgradeLevel);
-        if (!this.meta.stats) this.meta.stats = {};
-        if (w.upgradeLevel > (this.meta.stats.maxWeaponUpgrade || 0)) {
-            this.meta.stats.maxWeaponUpgrade = w.upgradeLevel;
-            this.saveMeta();
+        if (this.meta) {
+            if (!this.meta.stats) this.meta.stats = {};
+            if (w.upgradeLevel > (this.meta.stats.maxWeaponUpgrade || 0)) {
+                this.meta.stats.maxWeaponUpgrade = w.upgradeLevel;
+                if (this.saveMeta) this.saveMeta();
+            }
+            if (this.checkAchievements) this.checkAchievements();
         }
-        if (this.checkAchievements) this.checkAchievements();
         sfx.playLevelUp();
         this.logMessage(`Upgraded weapon to ${w.name} (+${UPGRADE_ATK_STEP} ATK)!`, 'log-loot');
         this.refreshPlayerStats();

@@ -191,6 +191,7 @@ function ArsenalCodex({ meta }) {
                                             <Pips value={tier} max={MAX_TIER} label={`${a.name} tier`} />
                                         </span>
                                         <ul className="codex-card__list">
+                                            <li><strong>T I / II:</strong> {a.tiers[0].text} / {a.tiers[1].text}</li>
                                             <li><strong>T III:</strong> {a.tiers[2].text}</li>
                                             <li><strong>T IV:</strong> {a.tiers[3].text}</li>
                                             <li><strong>T V:</strong> {a.tiers[4].text}</li>
@@ -377,17 +378,22 @@ export default function Codex({ params }) {
         tabRefs.current[next] && tabRefs.current[next].focus();
     };
 
+    const activeLabel = (TABS.find(t => t.id === tab) || TABS[0]).label;
+
     return (
         <PageShell title="Codex" className="codex-page">
             <div className="tabs codex-tabs" role="tablist" aria-label="Codex sections" onKeyDown={onTabKey}>
                 {TABS.map(t => (
-                    <button key={t.id} role="tab" data-codex-tab={t.id} aria-selected={tab === t.id}
+                    <button key={t.id} id={`codex-tab-${t.id}`} role="tab" data-codex-tab={t.id}
+                        aria-selected={tab === t.id} aria-controls="codex-panel"
+                        tabIndex={tab === t.id ? 0 : -1}
                         ref={el => { tabRefs.current[t.id] = el; }}
                         className={`tab${tab === t.id ? ' tab--on' : ''}`}
                         onClick={() => ui.navigate('codex', { tab: t.id })}>{t.label}</button>
                 ))}
             </div>
-            <div className="codex__body" role="tabpanel">
+            <div id="codex-panel" className="codex__body" role="tabpanel" aria-labelledby={`codex-tab-${tab}`}>
+                <h2 className="sr-only">{activeLabel}</h2>
                 {tab === 'bestiary' && <Bestiary meta={meta} />}
                 {tab === 'companions' && <CompanionsCodex meta={meta} engine={engine} />}
                 {tab === 'arsenal' && <ArsenalCodex meta={meta} />}

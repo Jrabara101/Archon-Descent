@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pips, GameIcon, ROMAN } from '../components/ui.jsx';
 import { COMPANION_DB, FOOD_DB, companionStats, bondHearts, bondPerkFor, BOND_THRESHOLDS, isEvolved, PARTY_SLOT_COSTS, MAX_PARTY_SLOTS, COMPANION_LEVEL_CAP } from '../game/companionData.js';
 import { gearFor, gearTier } from '../game/companionGearData.js';
@@ -57,23 +57,51 @@ function CompanionCard({ c, meta, engine }) {
     const st = engine.companionState(c.id);
     const [renaming, setRenaming] = useState(false);
     const [draft, setDraft] = useState(st.nickname || '');
+    const inputRef = useRef(null);
+    const renameBtnRef = useRef(null);
+    const restoreFocusRef = useRef(false);
     const party = meta.party || [];
     const inParty = party.includes(c.id);
     const slots = meta.partySlots || 1;
     const full = !inParty && party.length >= slots;
     const evolved = isEvolved(st.tier);
+    const baseName = evolved ? c.evolvedName : c.name;
     const hearts = bondHearts(st.bondXp);
     const perk = bondPerkFor(hearts);
     const nextXp = hearts < MAX_HEARTS ? BOND_THRESHOLDS[hearts] : null;
     const stats = companionStats(c.id, { level: 1, tier: Math.max(1, st.tier), bondHearts: hearts });
-    const displayName = perk.canRename && st.nickname ? st.nickname : (evolved ? c.evolvedName : c.name);
+    const displayName = perk.canRename && st.nickname ? st.nickname : baseName;
     const food = FOOD_DB[c.favouriteFood];
     const descId = `menag-next-${c.id}`;
     const cost = st.unlocked ? TIER_COSTS[st.tier + 1] : c.unlockCost;
+    const closeRename = (restoreFocus = true) => {
+        restoreFocusRef.current = restoreFocus;
+        setRenaming(false);
+    };
+    useEffect(() => {
+        if (!renaming) {
+            if (restoreFocusRef.current) {
+                restoreFocusRef.current = false;
+                renameBtnRef.current && renameBtnRef.current.focus();
+            }
+            return;
+        }
+        inputRef.current && inputRef.current.focus();
+        const onKey = (e) => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                setDraft(st.nickname || '');
+                closeRename(true);
+            }
+        };
+        window.addEventListener('keydown', onKey, true);
+        return () => window.removeEventListener('keydown', onKey, true);
+    }, [renaming, st.nickname]);
     const saveRename = (e) => {
         e.preventDefault();
         engine.renameCompanion(c.id, draft);
-        setRenaming(false);
+        closeRename(true);
     };
     return (
         <article className={`companion-card${st.unlocked ? '' : ' companion-card--locked'}${st.tier >= MAX_TIER ? ' companion-card--max' : ''}`} data-companion={c.id}>
@@ -100,13 +128,13 @@ function CompanionCard({ c, meta, engine }) {
             {st.unlocked && perk.canRename && (
                 renaming ? (
                     <form className="companion-rename" onSubmit={saveRename}>
-                        <input className="companion-rename__input" type="text" maxLength={20} placeholder={c.name}
-                            aria-label={`Nickname for ${c.name}`} value={draft} onChange={e => setDraft(e.target.value)} />
+                        <input ref={inputRef} className="companion-rename__input" type="text" maxLength={20} placeholder={baseName}
+                            aria-label={`Nickname for ${baseName}`} value={draft} onChange={e => setDraft(e.target.value)} />
                         <button type="submit" className="btn btn--gold" data-rename-save>Save</button>
-                        <button type="button" className="btn btn--ghost" onClick={() => { setDraft(st.nickname || ''); setRenaming(false); }}>Cancel</button>
+                        <button type="button" className="btn btn--ghost" onClick={() => { setDraft(st.nickname || ''); closeRename(true); }}>Cancel</button>
                     </form>
                 ) : (
-                    <button type="button" className="btn btn--ghost companion-rename__btn" data-rename-companion
+                    <button ref={renameBtnRef} type="button" className="btn btn--ghost companion-rename__btn" data-rename-companion
                         onClick={() => { setDraft(st.nickname || ''); setRenaming(true); }}>
                         {st.nickname ? 'Change nickname' : 'Rename (5♥)'}
                     </button>

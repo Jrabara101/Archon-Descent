@@ -277,7 +277,7 @@ export const metaMethods = {
     renameCompanion(id, name) {
         const st = this.companionState(id);
         if (!COMPANION_DB[id] || !st.unlocked || bondHearts(st.bondXp) < 5) return false;
-        const clean = String(name || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 20);
+        const clean = String(name || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 20);
         const next = { unlocked: st.unlocked, tier: st.tier, bondXp: st.bondXp };
         if (clean) next.nickname = clean;
         this.meta.companions = { ...this.meta.companions, [id]: next };
@@ -460,7 +460,11 @@ export const metaMethods = {
         if ((s.bestWave || 0) >= 10) this.unlockAchievement('wave_survivor');
         if (this.allies && this.allies.length >= 2) this.unlockAchievement('not_alone');
         if (this.companions && this.companions().length >= 3) {
-            if (this.companions().length > (s.maxCompanions || 0)) { s.maxCompanions = this.companions().length; this.meta.stats = s; }
+            if (this.companions().length > (s.maxCompanions || 0)) {
+                s.maxCompanions = this.companions().length;
+                this.meta.stats = s;
+                this.saveMeta();
+            }
             this.unlockAchievement('full_pack');
         }
         if ((s.maxAscension || 0) >= 3) this.unlockAchievement('ascendant');
@@ -469,7 +473,7 @@ export const metaMethods = {
         if ((s.reactionsTriggered || 0) >= 1) this.unlockAchievement('elemental_alchemist');
         if ((s.maxWeaponUpgrade || 0) >= 5) this.unlockAchievement('master_smith');
         if ((s.blackMarketPacts || 0) >= 1) this.unlockAchievement('dark_bargain');
-        if (Object.values(this.meta.companions || {}).some(c => bondHearts(c.bondXp || 0) >= 5)) this.unlockAchievement('soulbound_friend');
+        if (Object.values(this.meta.companions || {}).some(c => c && bondHearts(c.bondXp || 0) >= 5)) this.unlockAchievement('soulbound_friend');
     },
 
     // Progress for the Codex achievement list (unlocked ones show their date instead).

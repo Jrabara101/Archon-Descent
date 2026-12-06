@@ -133,6 +133,7 @@ export const runMethods = {
         this.generateLevel();
         this.spawnParty();
         this.applyDeepPockets();
+        this.checkAchievements();
         sfx.playVictory();
         music.start();
         music.setTarget(0);

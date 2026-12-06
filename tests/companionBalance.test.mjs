@@ -9,6 +9,9 @@ import {
     companionStats,
     reviveCost
 } from '../src/game/companionData.js';
+import { gearFor, gearTier } from '../src/game/companionGearData.js';
+import { COLLAR_ITEMS } from '../src/game/merchantData.js';
+import { ALL_CLASSES } from '../src/game/data.js';
 import { ARSENAL_DB, arsenalStatAtDepth } from '../src/game/arsenalData.js';
 import {
     levelStats,
@@ -19,21 +22,33 @@ import {
     paceLevelAtDepth
 } from '../src/game/progression.js';
 
-test('anti-goal: no single companion out-DPSes a paced player from depth 1 to 50', () => {
+const median = (a) => {
+    const s = [...a].sort((x, y) => x - y);
+    const m = s.length >> 1;
+    return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+
+test('anti-goal: no single companion with real Tier V gear + collar out-DPSes 6-class median player from depth 1 to 50', () => {
+    const maxCollar = COLLAR_ITEMS.reduce((best, c) => ((c.stats && c.stats.atk) || 0) > ((best.stats && best.stats.atk) || 0) ? c : best, {});
     for (const d of [1, 5, 10, 20, 30, 40, 50]) {
         const lvl = paceLevelAtDepth(d);
-        const p = levelStats('warrior', lvl);
-        const pAtk = p.atk + gearStatBonus(d, 1.5);
         const e = scaleEnemy(FLOOR_MODEL.avgBase(d), d);
-        // Player basic-attack DPS (including baseline crit; before skills, talents, or Hub upgrades)
-        const pDps = computeHit(pAtk, e.def, { variance: false }) * (1 + (5 + lvl) / 100);
-        // First Beastmaster camp is at B04, so B01 companions have no Beastmaster gear yet
-        const gearStats = d >= 5 ? { atk: 8, def: 5, hp: 30 } : {};
+        const pMedDps = median(ALL_CLASSES.map(cls => {
+            const p = levelStats(cls, lvl);
+            return computeHit(p.atk + gearStatBonus(d, 1.5), e.def, { variance: false }) * (1 + (5 + lvl) / 100);
+        }));
+        const gTier = d < 5 ? 0 : d < 10 ? 3 : 5;
         for (const c of Object.values(COMPANION_DB)) {
-            const st = companionStats(c.id, { level: lvl, tier: 5, gearStats, loyalty: 'devoted', bondHearts: 5 });
+            const bestW = gTier
+                ? gearFor(c.id).filter(g => g.slot === 'weapon').map(g => gearTier(g, gTier).stats || {}).reduce((a, b) => (b.atk || 0) > (a.atk || 0) ? b : a, {})
+                : {};
+            const gearStats = gTier
+                ? { atk: (bestW.atk || 0) + ((maxCollar.stats && maxCollar.stats.atk) || 0), crit: (bestW.crit || 0) + ((maxCollar.stats && maxCollar.stats.crit) || 0) }
+                : {};
+            const st = companionStats(c.id, { level: lvl, tier: d < 5 ? 3 : 5, gearStats, loyalty: 'devoted', bondHearts: 5 });
             const cHit = computeHit(st.atk, e.def * (1 - st.pierce / 100), { variance: false });
             const cDps = cHit * (st.spd / 100) * (1 + 0.5 * st.crit / 100);
-            assert.ok(cDps < pDps * 0.75, `${c.id} at d=${d} (Lv ${lvl}): companion DPS ${cDps.toFixed(1)} >= 75% of player ${pDps.toFixed(1)}`);
+            assert.ok(cDps < pMedDps * 0.70, `${c.id} at d=${d} (Lv ${lvl}): companion DPS ${cDps.toFixed(1)} >= 70% of median player ${pMedDps.toFixed(1)}`);
         }
     }
 });

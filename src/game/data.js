@@ -325,7 +325,7 @@ export const ACHIEVEMENTS_DB = [
     { id: 'elemental_alchemist', name: 'Elemental Alchemist', icon: '⚗️', desc: 'Trigger an Element Reaction in combat.', check: (stats) => (stats.reactionsTriggered || 0) >= 1 },
     { id: 'master_smith', name: 'Master Smith', icon: '⚒️', desc: 'Upgrade a weapon to +5 at the Arcane Anvil.', check: (stats) => (stats.maxWeaponUpgrade || 0) >= 5 },
     { id: 'dark_bargain', name: 'Dark Bargain', icon: '🎭', desc: 'Seal a cursed pact at the Wandering Black Market.', check: (stats) => (stats.blackMarketPacts || 0) >= 1 },
-    { id: 'soulbound_friend', name: 'Soulbound', icon: '💛', desc: 'Reach 5 Bond Hearts with any companion.', check: (stats, meta) => Object.values(meta.companions || {}).some(c => (c.bondXp || 0) >= 200) }
+    { id: 'soulbound_friend', name: 'Soulbound', icon: '💛', desc: 'Reach 5 Bond Hearts with any companion.', check: (stats, meta) => Object.values(meta.companions || {}).some(c => c && (c.bondXp || 0) >= 200) }
 ];
 
 // Skill numbers moved out of skills.js (Phase 1). Phase 3 folds these into the skill registry.
