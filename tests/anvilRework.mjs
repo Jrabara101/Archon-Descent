@@ -1,8 +1,8 @@
 // Phase 4: Arcane Anvil rework (Upgrade +1..+5, 8 Enchants, Companion Collars, 4 Element Reactions, Skill Swap, Tabbed UI).
-import { chromium } from 'playwright-core';
+import { launchBrowser } from './browser.mjs';
 
 const URL = process.argv[2] || 'http://localhost:5175/';
-const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+const browser = await launchBrowser();
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 const errors = [];
 page.on('pageerror', e => errors.push('pageerror: ' + e.message));

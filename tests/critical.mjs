@@ -1,7 +1,7 @@
 // Regression test for critical bugs #1-#5. Run against the dev server on :5173.
-import { chromium } from 'playwright-core';
+import { launchBrowser } from './browser.mjs';
 
-const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+const browser = await launchBrowser();
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 const errors = [];
 page.on('pageerror', e => errors.push('pageerror: ' + e.message + ' @ ' + (e.stack || '').split('\n')[1]));
@@ -164,3 +164,4 @@ for (const t of results) console.log(`${t.pass ? 'PASS' : 'FAIL'}  ${t.name}\n  
 console.log(`\n${results.filter(t => t.pass).length}/${results.length} passed`);
 console.log('errors:', errors.slice(0, 15));
 await browser.close();
+process.exit(results.every(t => t.pass) && errors.length === 0 ? 0 : 1);

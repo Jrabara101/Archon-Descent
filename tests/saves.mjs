@@ -1,8 +1,8 @@
 // Phase 1 Task 7: autosave v3 and v2 → v3 stat migration. Dev server :5173.
-import { chromium } from 'playwright-core';
+import { launchBrowser } from './browser.mjs';
 import { levelStats } from '../src/game/progression.js';
 
-const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+const browser = await launchBrowser();
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 const errors = [];
 page.on('pageerror', e => errors.push('pageerror: ' + e.message));

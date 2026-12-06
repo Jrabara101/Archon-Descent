@@ -1,5 +1,6 @@
-# Builds the Vite app and publishes dist/ to GitHub Pages on every push to main.
-# Pages source must be "GitHub Actions" (Settings > Pages); the old legacy builder served the repo root unbuilt.
+# Verifies the build (syntax, unit tests, headless Chrome smoke suites, production sub-path check),
+# deploys dist/ to GitHub Pages on every push to main, and smoke-tests the live URL after publish.
+# Pages source must be "GitHub Actions" (Settings > Pages).
 name: Deploy to GitHub Pages
 
 on:
@@ -9,16 +10,16 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
+    name: Verify & Build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,18 +28,57 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Syntax-check engine modules
-        run: for f in src/game/*.js; do node --check "$f"; done
-      - run: npm run build
+        run: npm run check:syntax
+      - name: Run unit tests
+        run: npm run test:unit
+      - name: Run headless Chrome smoke suites
+        run: npm run test:smoke
+      - name: Build production bundle
+        run: npm run build
+      - name: Verify production bundle at GitHub Pages sub-path
+        run: npm run verify:dist
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
+          include-hidden-files: true
 
   deploy:
+    name: Deploy to Pages
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  verify-live:
+    name: Verify Live URL
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Verify live GitHub Pages URL
+        env:
+          DEPLOYED_URL: ${{ needs.deploy.outputs.page_url }}
+        run: |
+          LIVE_URL="$DEPLOYED_URL"
+          if [ -z "$LIVE_URL" ]; then
+            OWNER=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
+            REPO="${GITHUB_REPOSITORY#*/}"
+            LIVE_URL="https://${OWNER}.github.io/${REPO}/"
+          fi
+          npm run verify:live -- --url "$LIVE_URL" --retries 8 --delay-ms 10000 --expect-pkg-version

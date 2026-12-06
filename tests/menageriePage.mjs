@@ -1,8 +1,8 @@
 // Companions Phase 1 Task 8: Hub Menagerie and Arsenal UI. Dev server :5173.
-import { chromium } from 'playwright-core';
+import { launchBrowser } from './browser.mjs';
 
 const SHOTS = process.argv.includes('--shots') ? process.argv[process.argv.indexOf('--shots') + 1] : null;
-const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+const browser = await launchBrowser();
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 const errors = [];
 page.on('pageerror', e => errors.push('pageerror: ' + e.message));

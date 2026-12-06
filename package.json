@@ -6,7 +6,13 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "cap:sync": "vite build && npx cap sync android"
+    "cap:sync": "vite build && npx cap sync android",
+    "check:syntax": "node scripts/check-syntax.mjs",
+    "test:unit": "node --test tests/*.test.mjs",
+    "test:smoke": "node scripts/ci-smoke.mjs",
+    "verify:dist": "node scripts/verify-live.mjs --dist --expect-pkg-version",
+    "verify:live": "node scripts/verify-live.mjs",
+    "test": "npm run check:syntax && npm run test:unit"
   },
   "repository": {
     "type": "git",

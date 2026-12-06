@@ -1,9 +1,9 @@
 // Phase 6: Balance pass, Bond Heart perks (1-5♥ + 5♥ rename), Armory deep scaling,
 // 5 new achievements, expanded Codex (7 tabs), Guide & What's New. Dev server :5176.
-import { chromium } from 'playwright-core';
+import { launchBrowser } from './browser.mjs';
 
 const URL = process.argv[2] || 'http://localhost:5176/';
-const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+const browser = await launchBrowser();
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 const errors = [];
 page.on('pageerror', e => errors.push('pageerror: ' + e.message));

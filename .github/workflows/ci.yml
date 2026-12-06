@@ -1,14 +1,25 @@
-# Builds every pull request and non-main branch push, so a broken build never reaches main.
+# Gates every pull request and non-main branch push with syntax checks,
+# Node unit tests, headless Chrome smoke suites, and a production sub-path bundle check.
 name: CI
 
 on:
   pull_request:
   push:
     branches-ignore: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
+    name: Verify & Build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,11 +28,19 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Syntax-check engine modules
-        run: for f in src/game/*.js; do node --check "$f"; done
-      - run: npm run build
+        run: npm run check:syntax
+      - name: Run unit tests
+        run: npm run test:unit
+      - name: Run headless Chrome smoke suites
+        run: npm run test:smoke
+      - name: Build production bundle
+        run: npm run build
+      - name: Verify production bundle at GitHub Pages sub-path
+        run: npm run verify:dist
       - name: Upload build
         uses: actions/upload-artifact@v4
         with:
           name: dist
           path: dist
+          include-hidden-files: true
           retention-days: 7
