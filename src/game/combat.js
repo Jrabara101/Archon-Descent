@@ -22,13 +22,13 @@ export const combatMethods = {
     },
 
     // [old]
-    damagePlayer(rawDmg) {
+    damagePlayer(rawDmg, { dot = false } = {}) {
         // Divine Shield / Lay on Hands Tier V: no damage of any kind
         if (this.player.immuneTurns > 0) { this.spawnDamageNumber(this.player.x, this.player.y, 'IMMUNE', '#fde68a'); this.fxShieldRipple(this.player.x, this.player.y); return 0; }
         // Titan Wall (Bulwark Golem): immune first, so nothing below is consumed by a blocked hit
         if (this.isPlayerImmune()) { this.spawnDamageNumber(this.player.x, this.player.y, 'IMMUNE', '#a8b59a'); return 0; }
-        // Stoneskin (Bulwark Golem): the first hit of the floor is blocked outright
-        if (this.stoneskinBlock()) { this.spawnDamageNumber(this.player.x, this.player.y, 'Stoneskin!', '#a8b59a'); return 0; }
+        // Stoneskin (Bulwark Golem): the first direct hit of the floor is blocked outright (never DoT ticks)
+        if (!dot && this.stoneskinBlock()) { this.spawnDamageNumber(this.player.x, this.player.y, 'Stoneskin!', '#a8b59a'); return 0; }
         let dmg = rawDmg * this.getIncomingDamageMultiplier() * this.companionGuardMult();
         if (this.relics.includes('glass_cannon')) dmg *= 1.15;
         if (this.activeMutators && this.activeMutators.includes('glass')) dmg *= 1.3;
@@ -115,7 +115,7 @@ export const combatMethods = {
                     this.lastAttacker = s.source
                         ? `${s.source} (${s.type})`
                         : (s.type === 'burn' ? 'burning flames' : 'poison');
-                    const actual = this.damagePlayer(dmg);
+                    const actual = this.damagePlayer(dmg, { dot: true });
                     this.spawnDamageNumber(entity.x, entity.y, `-${actual}`, s.type === 'burn' ? '#f97316' : s.type === 'bleed' ? '#dc2626' : '#84cc16');
                     this.resetGhostDelay(entity);
                     if (this.player.hp <= 0) {

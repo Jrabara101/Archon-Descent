@@ -245,7 +245,7 @@ export const companionKitMethods = {
             if (!this.calmMotion()) this.triggerCameraShake(8, 200);
             for (const e of this.enemies) {
                 if (e.dying || e.hp <= 0 || cheb(c, e) > 2) continue;
-                this.applyStatus(e, 'stun', 2); // 1 enemy action (statuses tick before the enemy acts)
+                this.applyStatus(e, 'stun', 1); // stun sets skipTurn before s.turns--, so 1 skips 1 enemy action
             }
         }
     },
@@ -288,7 +288,7 @@ export const companionKitMethods = {
         if (gain > 0) { p.mp += gain; this.spawnDamageNumber(p.x, p.y, `+${gain} MP`, '#60a5fa'); }
         this.logMessage(`${c.name} blooms and the whole floor lights up.`, 'log-combat-player');
         if (tier5) {
-            for (const e of this.ultimateTargets(c)) this.applyStatus(e, 'stun', 2); // 1 enemy action
+            for (const e of this.ultimateTargets(c)) this.applyStatus(e, 'stun', 1); // stun skips 1 enemy action
         }
     },
 

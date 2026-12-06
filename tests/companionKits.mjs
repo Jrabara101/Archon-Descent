@@ -305,6 +305,37 @@ r = await run(() => {
 check('golem stoneskin: 1 block (2 at Tier IV), blocks the first hit then hits land', r.t1 === 1 && r.t4 === 2 && r.first === 0 && r.second > 0 && r.left === 0, JSON.stringify(r));
 check('golem stoneskin: titan wall immunity does not burn a charge; downed golem blocks nothing', r.afterImm === 1 && r.down > 0, JSON.stringify(r));
 
+// Ruling #7 (owed fix): Stoneskin must NOT be consumed by burn, poison, or bleed DoT ticks
+r = await run(() => {
+    const g = window.game; const { cx, cy, c } = window.__one('golem', { tier: 1 });
+    g.companionFloorStart();
+    g.player.hp = g.player.maxHp = 1000;
+    g.player.statuses = [
+        { type: 'burn', turns: 2, source: 'Lava Orc' },
+        { type: 'poison', turns: 2, source: 'Trap' },
+        { type: 'bleed', turns: 2 }
+    ];
+    g.processStatuses(g.player);
+    const hpAfterDots = g.player.hp;
+    const chargesAfterDots = c.stoneskin;
+    // Direct hit afterwards is still blocked by Stoneskin
+    const directHit = g.damagePlayer(40);
+    const chargesAfterHit = c.stoneskin;
+    // Ruling #1 full chain: Titan Wall > Stoneskin > Sanctuary floorOne
+    g.companionFloorStart();
+    g.zones = []; g.addSanctuary(cx, cy, 4, { floorOne: true });
+    g.player.hp = 10; g.player.titanWall = 1;
+    const dWall = g.damagePlayer(500); const sAfterWall = c.stoneskin;
+    g.player.titanWall = 0;
+    const dStone = g.damagePlayer(500); const sAfterStone = c.stoneskin;
+    const dSanc = g.damagePlayer(500); const hpAfterSanc = g.player.hp;
+    return { hpAfterDots, chargesAfterDots, directHit, chargesAfterHit, dWall, sAfterWall, dStone, sAfterStone, dSanc, hpAfterSanc };
+});
+check('golem stoneskin: burn/poison/bleed ticks do not consume a charge; direct hit afterwards still blocks',
+    r.hpAfterDots < 1000 && r.chargesAfterDots === 1 && r.directHit === 0 && r.chargesAfterHit === 0, JSON.stringify(r));
+check('damagePlayer order: Titan Wall -> Stoneskin -> Sanctuary floorOne',
+    r.dWall === 0 && r.sAfterWall === 1 && r.dStone === 0 && r.sAfterStone === 0 && r.hpAfterSanc === 1, JSON.stringify(r));
+
 r = await run(() => {
     const g = window.game; const { cx, cy, c } = window.__one('golem');
     window.__put(c, cx - 1, cy);
@@ -484,8 +515,49 @@ r = await run(() => {
     return out;
 });
 check('wisp soulbloom: whole floor explored, +50% max MP', r.z1 && r.after1 === 0 && r.mp1 === 50, JSON.stringify(r));
-check('wisp soulbloom: only Tier V stuns foes in view (1 turn = 2 ticks)', !r.stun1 && r.stun5 && r.stunTurns5 === 2 && r.after5 === 0, JSON.stringify(r));
+check('wisp soulbloom: only Tier V stuns foes in view for exactly 1 enemy turn', !r.stun1 && r.stun5 && r.stunTurns5 === 1 && r.after5 === 0, JSON.stringify(r));
 check('wisp auto-ult: < 60% explored or < 30% MP only', r.autoFull === false && r.autoLowMp === true && r.autoUnexplored === true, JSON.stringify(r));
+
+// Ruling #4: verify actual enemy turns affected (not just raw status counters)
+r = await run(() => {
+    const g = window.game; const out = {};
+    const undo = window.__noAvoid();
+    try {
+        // Peck: 2 missed attacks, then hits on 3rd turn
+        let o = window.__one('corvus', { level: 3 });
+        window.__put(o.c, o.cx - 2, o.cy);
+        let e = window.__foe(o.cx + 1, o.cy, { atk: 20 });
+        g.updateFOV();
+        g.useCompanionSkill(o.c);
+        const peckDmg = [];
+        for (let i = 0; i < 3; i++) { const h = g.player.hp; g.processEnemyAI(); peckDmg.push(h - g.player.hp); }
+        out.peckDmg = peckDmg;
+
+        // Titan Wall T5 shockwave: stuns for exactly 1 enemy turn, then enemy acts on 2nd
+        o = window.__one('golem', { level: 6, tier: 5 });
+        window.__put(o.c, o.cx - 1, o.cy);
+        e = window.__foe(o.cx + 1, o.cy, { atk: 20 });
+        g.player.titanWall = 1; o.c.reflect = 50;
+        g.tickTitanWall(); // triggers T5 shockwave
+        const shockDmg = [];
+        for (let i = 0; i < 2; i++) { const h = g.player.hp; g.processEnemyAI(); shockDmg.push(h - g.player.hp); }
+        out.shockDmg = shockDmg;
+
+        // Soulbloom T5: stuns for exactly 1 enemy turn, then enemy acts on 2nd
+        o = window.__one('wisp', { level: 6, tier: 5 });
+        window.__put(o.c, o.cx - 2, o.cy);
+        e = window.__foe(o.cx + 1, o.cy, { atk: 20 });
+        g.updateFOV(); o.c.gauge = 100; g.fireCompanionUltimate(o.c);
+        const bloomDmg = [];
+        for (let i = 0; i < 2; i++) { const h = g.player.hp; g.processEnemyAI(); bloomDmg.push(h - g.player.hp); }
+        out.bloomDmg = bloomDmg;
+    } finally { undo(); }
+    return out;
+});
+check('ruling #4 actual enemy actions: Peck misses 2 then hits; T5 stuns skip 1 then act',
+    r.peckDmg[0] === 0 && r.peckDmg[1] === 0 && r.peckDmg[2] > 0
+    && r.shockDmg[0] === 0 && r.shockDmg[1] > 0
+    && r.bloomDmg[0] === 0 && r.bloomDmg[1] > 0, JSON.stringify(r));
 
 // ---------- moth ----------
 r = await run(() => {
@@ -741,6 +813,17 @@ r = await run(() => {
 check('chompers bag +2 once: 14 at start, still 14 after a floor and a resume; [wolf] 12; Tier IV 15',
     r.start === 14 && r.bonus === 2 && r.next === 14 && r.saved === 2 && r.resumed === 14 && r.resumedBonus === 2 && r.wolf === 12 && r.wolfBonus === 0 && r.t4 === 15, JSON.stringify(r));
 
+// Ruling #3: verify Bag screen DOM renders Chompers' extra slots
+await run(() => { window.__arena(['chompers']); window.game.emitHud(); });
+await page.click('button[aria-label*="Character and inventory"]');
+await page.waitForSelector('.drawer .bag .slot');
+const bagDom = await page.evaluate(() => ({
+    slots: document.querySelectorAll('.drawer .bag .slot').length,
+    label: [...document.querySelectorAll('.drawer__label')].find(el => el.textContent.startsWith('Bag'))?.textContent?.trim()
+}));
+await page.click('button[aria-label="Close character panel"]');
+check('ruling #3 bag screen DOM renders 14 slots with Chompers', bagDom.slots === 14 && /\/14$/.test(bagDom.label || ''), JSON.stringify(bagDom));
+
 r = await run(() => {
     const g = window.game; const out = {};
     const { cx, cy, c } = window.__one('chompers', { level: 3 });
@@ -964,19 +1047,33 @@ check('sporeling summon cap 6: with 5 alive a Bloom adds only 1; a full cap refu
 
 r = await run(() => {
     const g = window.game; const out = {};
+    const KEY = 'archonDescent_autosave';
     for (const tier of [1, 5]) {
         const { cx, cy } = window.__one('sporeling', { level: 6, tier });
         const opts = tier === 5 ? { floorLong: true } : { turnsLeft: 10 };
         g.addRisenAlly({ x: cx - 3, y: cy - 3, name: 'Mushroom', icon: 'm', color: '#fff', atk: 1, owner: 'sporeling', ...opts });
+        if (tier === 5) {
+            // Ruling #2: floorLong survives full save/resume roundtrip
+            localStorage.setItem(KEY, JSON.stringify(g.serializeRun()));
+            g.resumeRun(); g.ui.closeAllModals(); g.transition = null;
+            localStorage.removeItem(KEY);
+            const resumed = g.ownedSummons('sporeling')[0];
+            out.resumedFl = !!(resumed && resumed.floorLong === true && resumed.turnsLeft === undefined);
+        }
         for (let i = 0; i < 12; i++) g.updateAllies();
         out['live' + tier] = g.ownedSummons('sporeling').length;
+        // Also verify a timed mushroom still alive (turnsLeft > 0) clears on floor change
+        if (tier === 1) {
+            g.addRisenAlly({ x: cx - 3, y: cy - 3, name: 'Mushroom', icon: 'm', color: '#fff', atk: 1, owner: 'sporeling', turnsLeft: 8 });
+            out.beforeNext1 = g.ownedSummons('sporeling').length;
+        }
         g.level++; g.generateLevel(); g.transition = null;
         out['next' + tier] = g.ownedSummons('sporeling').length;
     }
     return out;
 });
-check('risen mushrooms die with the floor below T5 (timed); T5 ones last the floor, then clear',
-    r.live1 === 0 && r.next1 === 0 && r.live5 === 1 && r.next5 === 0, JSON.stringify(r));
+check('risen mushrooms: below T5 expire and clear on floor change; T5 floorLong survives resume + 12 turns, clears on next floor',
+    r.live1 === 0 && r.beforeNext1 === 1 && r.next1 === 0 && r.resumedFl && r.live5 === 1 && r.next5 === 0, JSON.stringify(r));
 
 // ---------- Necromancer leaves companion-owned allies alone ----------
 r = await run(async () => {
