@@ -113,3 +113,13 @@ test('each class guide names its starter passive from the starting kit', () => {
 test('the skills page notes that more skills are bought in the Archon Hub', () => {
     assert.equal(guide.GUIDE_HUB_NOTE, 'More skills and passives — and their tiers — are bought with souls in the Archon Hub.');
 });
+
+test('Companions guide covers nine companions, five party slots, and personalities', () => {
+    const card = GUIDE_INVENTORY.find(c => c.title === 'Companions');
+    assert.ok(card, 'Companions guide card exists');
+    const text = card.points.join(' ');
+    assert.match(text, /nine companions/i);
+    assert.match(text, /five party slots/i);
+    assert.match(text, /guardians/i);
+    assert.match(text, /skittish/i);
+});

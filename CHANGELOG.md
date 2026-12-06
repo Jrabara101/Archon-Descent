@@ -6,9 +6,9 @@ All notable changes to Archon's Descent are documented in this file.
 
 ### Added
 
-- **Companions.** A free Spirit Wolf joins your first run; unlock the Ember Drake in the Hub Menagerie and set up to two party slots. Companions have stats, levels, loyalty, favourite foods (which count double), and can be knocked down and revived for gold at Merchant Camps or the Anvil.
-- **Bond Gauge and ultimates.** Companions fill their Bond Gauge and unleash Alpha Howl or Wyrmfire, automatically by default. Settings has "Let me call companion ultimates" (keys C / 7).
-- **Merchant shelves.** Food, revives and Beastmaster companion gear, plus Warrior class gear on the Merchant's Armory shelf. The Hub gains a Menagerie page and an Arsenal page (where class gear is unlocked); the HUD shows a row per companion.
+- **Companions.** A free Spirit Wolf joins your first run; unlock up to nine companions (Spirit Wolf, Ember Hatchling, Bulwark Golem, Lantern Wisp, Nyx, Seraph Moth, Corvus, Chompers, Sporeling) and up to five party slots in the Hub Menagerie. Companions have personalities (aggressive, guardian, skittish, greedy, steady), stats, levels, loyalty, favourite foods (which count double), and can be knocked down and revived for gold at Merchant Camps or the Anvil.
+- **Bond Gauge and ultimates.** Every companion has a passive, Level 3 skill, Level 6 ultimate, Tier III evolution, and Tier V upgrade (Alpha Howl, Wyrmfire, Titan Wall, Soulbloom, Nine Shadows, Sanctuary, Murder of Crows, Jackpot, Fungal Bloom). Ultimates fire automatically by default, with an optional manual mode in Settings (keys C / 7, or tap a ready chip on phones).
+- **Companion gear & Merchant shelves.** 90 companion gear items (5 weapons and 5 armors per companion, Tiers I–V) unlocked in the Menagerie and sold at the Merchant's Beastmaster shelf, alongside party-filtered favourite foods, revives, and Warrior class gear on the Armory shelf. The Hub Menagerie uses a 3/2/1 responsive grid, and phones (≤720 px) with 3+ companions show compact wrapping party chips.
 
 ### Changed
 
