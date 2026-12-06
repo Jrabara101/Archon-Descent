@@ -387,3 +387,25 @@
     .party__chip-item { flex: 1 1 0; }
     .party__chip { width: 100%; min-width: 44px; min-height: 44px; padding: 2px 3px; }
 }
+
+/* ================= Carried supplies (Merchant Camp v2) ================= */
+.pack-strip {
+    position: absolute; left: 50%; transform: translateX(-50%);
+    bottom: calc(var(--space-4) + var(--safe-bottom) + 4.9rem);
+    display: flex; gap: var(--space-2); padding: 0.35rem;
+    background: rgba(9, 13, 22, 0.85); border: 1px solid var(--line-strong); border-radius: var(--r-panel);
+    backdrop-filter: blur(6px);
+}
+.pack-slot { width: 2.9rem; height: 2.9rem; min-width: 44px; min-height: 44px; }
+.pack-slot .potion { font-size: 1.25rem; }
+@media (max-width: 720px) {
+    .pack-strip { bottom: calc(var(--space-4) + var(--safe-bottom) + 4.4rem); }
+}
+/* Touch layout: the belt is two rows in the bottom-right corner, so the strip stacks above it there */
+.hud--touch .pack-strip {
+    left: auto; transform: none;
+    right: calc(var(--space-3) + var(--safe-right));
+    bottom: calc(var(--space-4) + var(--safe-bottom) + 8.4rem);
+    padding: 3px; gap: 4px;
+}
+.hud--touch .pack-slot { width: 44px; height: 44px; }

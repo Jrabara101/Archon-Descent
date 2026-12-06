@@ -481,3 +481,29 @@ select {
 .stock__item--upgraded { border-color: var(--gold); box-shadow: 0 0 12px rgba(250, 204, 21, 0.2); }
 .slot--upgraded { border-color: var(--gold) !important; box-shadow: 0 0 10px rgba(250, 204, 21, 0.28); }
 .item-detail__name--upgraded { text-shadow: 0 0 10px rgba(250, 204, 21, 0.45); }
+
+/* ================= Merchant Camp v2 & Wandering Black Market ================= */
+.chip--luck { border-color: rgba(52, 211, 153, 0.6); color: #a7f3d0; }
+.chip--curse { border-color: rgba(244, 63, 94, 0.7); color: #fda4af; }
+.modal--crimson { --tone: #f43f5e; }
+.shop__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
+.shop__head .modal__section { margin: 0; }
+.shop__reroll { min-height: 44px; gap: 0.35rem; }
+.stock__owned { font-weight: 600; color: var(--gold-soft); font-size: var(--fs-xs); }
+.pacts { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: var(--space-3); margin-top: var(--space-2); }
+.pact {
+    display: grid; gap: var(--space-2); align-content: start; min-width: 0;
+    padding: var(--space-3); border: 1px solid rgba(244, 63, 94, 0.45); border-radius: var(--r-control);
+    background: linear-gradient(180deg, rgba(76, 5, 25, 0.55), rgba(15, 10, 18, 0.85));
+}
+.pact--owned { border-color: rgba(244, 63, 94, 0.9); box-shadow: 0 0 12px rgba(244, 63, 94, 0.25); }
+.pact__head { display: flex; align-items: center; gap: var(--space-2); font-weight: 700; color: var(--text-strong); }
+.pact__icon { font-size: 1.5rem; }
+.pact__upside, .pact__curse { margin: 0; font-size: var(--fs-sm); line-height: 1.4; overflow-wrap: anywhere; }
+.pact__upside strong { color: var(--green); margin-right: 0.3rem; }
+.pact__curse strong { color: #f43f5e; margin-right: 0.3rem; }
+.pact__curse { color: #fecdd3; }
+.pact__buy { min-height: 44px; border-color: rgba(244, 63, 94, 0.7); }
+.field-supplies { display: grid; gap: var(--space-2); }
+.field-supplies__item { min-height: 44px; }
+.taglist--curse li { color: #fecdd3; }

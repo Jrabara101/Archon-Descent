@@ -209,7 +209,7 @@ export const inputMethods = {
             if (top.type === 'pause') { this.togglePause(); return true; }
             if (top.type === 'howToPlay') { this.closeHowToPlay(); return true; }
             if (top.props && top.props.dismissible) { this.ui.closeModal(); return true; }
-            if (top.type === 'shop' || top.type === 'anvil') { this.ui.closeModal(); return true; }
+            if (top.type === 'shop' || top.type === 'blackMarket' || top.type === 'anvil') { this.ui.closeModal(); return true; }
             if (top.type === 'forge') { this.declineForgeSwap(); return true; }
             return false; // talent drafts, route choices and end screens need an explicit choice
         }

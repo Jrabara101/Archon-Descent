@@ -115,6 +115,33 @@ function Belt({ hud }) {
     );
 }
 
+// Carried Merchant Camp consumables (keys B, T, R)
+const PACK_ITEMS = [
+    { id: 'bomb', name: 'Alchemist Bomb', icon: '💣', key: 'B', desc: 'Blasts foes within 2 tiles. Takes a turn.' },
+    { id: 'teleport_scroll', name: 'Teleport Scroll', icon: '📜', key: 'T', desc: 'Blinks you and your party to a safe tile. Takes a turn.' },
+    { id: 'revive_token', name: 'Revive Token', icon: '🕊️', key: 'R', desc: 'Revives a downed companion at half health. Free action.' },
+];
+
+function PackStrip({ hud }) {
+    const engine = getEngine();
+    const cons = hud.consumables || {};
+    const owned = PACK_ITEMS.filter(p => (cons[p.id] || 0) > 0);
+    if (!owned.length) return null;
+    return (
+        <div className="pack-strip" role="toolbar" aria-label="Carried supplies">
+            {owned.map(p => (
+                <button key={p.id} className="belt-slot pack-slot" data-pack={p.id}
+                    onClick={() => engine.canAct() && engine.useConsumable(p.id)}
+                    aria-label={`${p.name}, key ${p.key}, ${cons[p.id]} carried`} title={`${p.name} (${p.key}): ${p.desc}`}>
+                    <span className="hotkey" aria-hidden="true">{p.key}</span>
+                    <span className="potion" aria-hidden="true">{p.icon}</span>
+                    <span className="count-badge num">{cons[p.id]}</span>
+                </button>
+            ))}
+        </div>
+    );
+}
+
 const LOYALTY_WORD = { devoted: 'Devoted', content: 'Content', sulking: 'Sulking' };
 
 const COMPACT_PARTY_QUERY = '(max-width: 720px), (max-height: 520px) and (orientation: landscape)';
@@ -220,12 +247,14 @@ function Vitals({ hud }) {
             <Meter label="HP" value={hud.hp} max={hud.maxHp} tone="hp" compact />
             <Meter label="MP" value={hud.mp} max={hud.maxMp} tone="mp" compact />
             <Meter label="XP" value={hud.xp} max={hud.xpNeeded} tone="xp" compact showText={false} />
-            {(hud.statuses.length > 0 || hud.haste > 0 || hud.battleCry > 0 || hud.keys > 0) && (
+            {(hud.statuses.length > 0 || hud.haste > 0 || hud.battleCry > 0 || hud.keys > 0 || hud.luck > 0 || hud.noHealing) && (
                 <div className="vitals__chips">
                     {hud.statuses.map(s => <span key={s.type} className={`chip chip--${s.type}`}>{STATUS_LABEL[s.type] || s.type} {s.text ?? s.turns}</span>)}
                     {hud.haste > 0 && <span className="chip chip--haste">⚡ Haste {hud.haste}</span>}
                     {hud.battleCry > 0 && <span className="chip chip--buff">📯 Battle Cry {hud.battleCry}</span>}
                     {hud.keys > 0 && <span className="chip chip--gold">🗝️ ×{hud.keys}</span>}
+                    {hud.luck > 0 && <span className="chip chip--luck" data-chip="luck">🍀 Luck {hud.luck}</span>}
+                    {hud.noHealing && <span className="chip chip--curse" data-chip="no-healing" title="Blood Oath: you cannot heal HP">🩸 No Healing</span>}
                 </div>
             )}
             {party.length > 0 && (
@@ -398,6 +427,26 @@ function CharacterDrawer({ hud, onClose }) {
             </div>
             {selItem && <ItemDetail item={selItem} where={sel} onClose={() => setSel(null)} />}
 
+            <h3 className="drawer__label">Field Supplies</h3>
+            <div className="field-supplies">
+                {PACK_ITEMS.map(p => {
+                    const n = (hud.consumables || {})[p.id] || 0;
+                    return (
+                        <button key={p.id} className="stock__item field-supplies__item" data-field-use={p.id} disabled={n <= 0}
+                            onClick={() => { const engine = getEngine(); if (engine.canAct()) { engine.useConsumable(p.id); onClose(); } }}>
+                            <span className="stock__icon" aria-hidden="true">{p.icon}</span>
+                            <span className="stock__name">{p.name} <span className="muted">({p.key})</span><span className="stock__desc">{p.desc}</span></span>
+                            <span className="stock__price num">×{n}</span>
+                        </button>
+                    );
+                })}
+            </div>
+
+            {(hud.cursedItems || []).length > 0 && <>
+                <h3 className="drawer__label">Cursed Pacts</h3>
+                <ul className="taglist taglist--curse">{hud.cursedItems.map(c => <li key={c.id} data-pact-owned={c.id}><span aria-hidden="true">{c.icon}</span> {c.name}<span className="taglist__desc">Upside: {c.upside} Curse: {c.curse}</span></li>)}</ul>
+            </>}
+
             <h3 className="drawer__label">Relics</h3>
             {hud.relics.length ? <ul className="taglist">{hud.relics.map(r => <li key={r.id} title={r.desc}><span aria-hidden="true">{r.icon}</span> {r.name}<span className="taglist__desc">{r.desc}</span></li>)}</ul> : <p className="muted">None yet. Bosses, elites, chests and shrines drop them.</p>}
 
@@ -441,6 +490,7 @@ export default function Hud() {
             <Vitals hud={hud} />
             <LogFeed />
             {touch && <TouchPad />}
+            <PackStrip hud={hud} />
             <Belt hud={hud} />
             {drawer && <CharacterDrawer hud={hud} onClose={() => setDrawer(false)} />}
         </div>

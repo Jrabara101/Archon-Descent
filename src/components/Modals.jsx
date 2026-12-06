@@ -28,36 +28,127 @@ function TalentDraft({ choices, lvl }) {
     );
 }
 
+function StockButton({ it, gold, onBuy, owned }) {
+    const afford = gold >= it.price;
+    return (
+        <button className="stock__item" data-stock={it.id} disabled={!afford || it.equipped} onClick={() => onBuy(it.id)}>
+            <span className="stock__icon" aria-hidden="true"><GameIcon glyph={it.icon} /></span>
+            <span className="stock__name">{it.name}{owned > 0 && <span className="stock__owned num"> ×{owned} carried</span>}<span className="stock__desc">{it.desc}</span></span>
+            {it.equipped ? <span className="stock__price">Equipped</span> : <span className="stock__price num">{it.price}</span>}
+        </button>
+    );
+}
+
 function Shop({ bark }) {
     const engine = getEngine();
     const hud = useStore(s => s.hud);
     const [msg, setMsg] = useState(null);
+    const [target, setTarget] = useState(null);
     const stock = engine.getShopStock();
-    const sections = [['Supplies', stock.supplies], ['Food', stock.foods], ['Beastmaster', stock.gear], ['Armory', stock.arsenal], ['Revive', stock.revives]];
+    const gold = hud ? hud.gold : 0;
+    const carried = (hud && hud.consumables) || {};
+    const party = stock.party || [];
+    const collarTarget = party.find(c => c.cid === target) || party.find(c => !c.down) || party[0] || null;
+    const buy = id => setMsg(engine.buyShopItem(id));
+    const reroll = () => setMsg(engine.rerollShop());
+    const list = (items) => (
+        <div className="stock">
+            {items.map(it => <StockButton key={it.id} it={it} gold={gold} onBuy={buy} owned={carried[it.id] || 0} />)}
+        </div>
+    );
     return (
         <Modal title="Merchant camp" tone="epic"
             actions={<button className="btn" onClick={() => ui.closeModal('shop')}>Leave camp</button>}>
             <p className="modal__lede">“{bark}”</p>
-            <p className="modal__gold num"><GameIcon iconKey="coin" /> {hud ? hud.gold : 0} gold</p>
-            {sections.map(([title, list]) => (list.length > 0 || title !== 'Revive') && (
-                <div key={title}>
-                    <h3 className="modal__section">{title}</h3>
-                    {title === 'Food' && <p className="muted">Feeds your whole party. Favourites count double.</p>}
-                    {list.length === 0 && <p className="muted">Nothing on offer this floor.</p>}
+            <p className="modal__gold num"><GameIcon iconKey="coin" /> {gold} gold</p>
+
+            <div className="shop__head">
+                <h3 className="modal__section">Supplies</h3>
+                <button type="button" className="btn btn--ghost shop__reroll" data-shop-reroll
+                    disabled={gold < stock.rerollCost} onClick={reroll}
+                    aria-label={`Reroll the shelves for ${stock.rerollCost} gold`}>
+                    Reroll <span className="num">{stock.rerollCost}g</span>
+                </button>
+            </div>
+            <p className="muted">Potions are always stocked. Four rotating shelves change every floor{stock.rerollCount > 0 ? ` (rerolled ${stock.rerollCount}×)` : ''}.</p>
+            {list(stock.supplies)}
+
+            <h3 className="modal__section">Food</h3>
+            <p className="muted">Feeds your whole party. Favourites count double.</p>
+            {stock.foods.length === 0 ? <p className="muted">Nothing on offer this floor.</p> : list(stock.foods)}
+
+            <h3 className="modal__section">Beastmaster</h3>
+            {list(stock.beastmasterSupplies || [])}
+            {(stock.collars || []).length > 0 && party.length > 0 && (
+                <>
+                    <div className="anvil__targets" role="group" aria-label="Collar wearer">
+                        {party.map(c => (
+                            <button key={c.cid} type="button" data-collar-target={c.cid}
+                                className={`btn anvil__target${collarTarget && collarTarget.cid === c.cid ? ' btn--gold' : ' btn--ghost'}`}
+                                aria-pressed={!!(collarTarget && collarTarget.cid === c.cid)} onClick={() => setTarget(c.cid)}>
+                                <GameIcon glyph={c.icon} /> {c.name}{c.collar && c.collar.name ? ` · ${c.collar.name}` : ''}
+                            </button>
+                        ))}
+                    </div>
                     <div className="stock">
-                        {list.map(it => {
-                            const afford = hud && hud.gold >= it.price;
+                        {stock.collars.map(it => {
+                            const worn = !!(collarTarget && collarTarget.collar && collarTarget.collar.id === it.id);
                             return (
-                                <button key={it.id} className="stock__item" data-stock={it.id} disabled={!afford || it.equipped} onClick={() => setMsg(engine.buyShopItem(it.id))}>
+                                <button key={it.id} className={`stock__item${worn ? ' stock__item--on' : ''}`} data-stock={it.id}
+                                    disabled={worn || gold < it.price}
+                                    onClick={() => setMsg(engine.buyShopItem(it.id, collarTarget && collarTarget.cid))}>
                                     <span className="stock__icon" aria-hidden="true"><GameIcon glyph={it.icon} /></span>
-                                    <span className="stock__name">{it.name}<span className="stock__desc">{it.desc}</span></span>
-                                    {it.equipped ? <span className="stock__price">Equipped</span> : <span className="stock__price num">{it.price}</span>}
+                                    <span className="stock__name">{it.name}<span className="stock__desc">{it.desc}{collarTarget ? ` For ${collarTarget.name}.` : ''}</span></span>
+                                    {worn ? <span className="stock__price">Worn</span> : <span className="stock__price num">{it.price}</span>}
                                 </button>
                             );
                         })}
                     </div>
-                </div>
-            ))}
+                </>
+            )}
+            {stock.gear.length > 0 ? list(stock.gear) : <p className="muted">No companion gear on offer this floor.</p>}
+
+            <h3 className="modal__section">Armory</h3>
+            {stock.arsenal.length === 0 ? <p className="muted">Nothing on offer this floor.</p> : list(stock.arsenal)}
+
+            {stock.revives.length > 0 && (<><h3 className="modal__section">Revive</h3>{list(stock.revives)}</>)}
+            {msg && <p className={msg.ok ? 'ok' : 'warn'} role="status">{msg.message}</p>}
+        </Modal>
+    );
+}
+
+function BlackMarket({ bark }) {
+    const engine = getEngine();
+    const hud = useStore(s => s.hud);
+    const [msg, setMsg] = useState(null);
+    const stock = engine.getBlackMarketStock();
+    const gold = hud ? hud.gold : 0;
+    return (
+        <Modal title="Wandering black market" tone="crimson" wide
+            actions={<>
+                <span className="gold-readout">Gold: <strong className="num">{gold}</strong></span>
+                <button className="btn" onClick={() => ui.closeModal('blackMarket')}>Walk away</button>
+            </>}>
+            <p className="modal__lede">“{bark}”</p>
+            <p className="muted">Every pact lasts the rest of the run. There is no undoing a signature.</p>
+            <div className="pacts">
+                {stock.map(it => (
+                    <article key={it.id} className={`pact${it.owned ? ' pact--owned' : ''}`} data-pact={it.id}>
+                        <header className="pact__head">
+                            <span className="pact__icon" aria-hidden="true">{it.icon}</span>
+                            <span className="pact__name">{it.name}</span>
+                        </header>
+                        <p className="pact__upside"><strong>Upside</strong> {it.upside}</p>
+                        <p className="pact__curse"><strong>Curse</strong> {it.curse}</p>
+                        <button className="btn pact__buy" data-pact-buy={it.id}
+                            disabled={it.owned || gold < it.price}
+                            onClick={() => setMsg(engine.buyBlackMarketItem(it.id))}>
+                            {it.owned ? 'Claimed' : <>Seal pact · <span className="num">{it.price}g</span></>}
+                        </button>
+                    </article>
+                ))}
+            </div>
+            {stock.length === 0 && <p className="muted">The cloth is bare. You already carry every curse I sell.</p>}
             {msg && <p className={msg.ok ? 'ok' : 'warn'} role="status">{msg.message}</p>}
         </Modal>
     );
@@ -150,7 +241,7 @@ function Anvil() {
                             <button key={c.cid} type="button" data-enchant-target={`collar:${c.cid}`}
                                 className={`btn anvil__target${target === `collar:${c.cid}` ? ' btn--gold' : ' btn--ghost'}`}
                                 aria-pressed={target === `collar:${c.cid}`} onClick={() => setTarget(`collar:${c.cid}`)}>
-                                <GameIcon glyph={c.icon} /> {c.name} collar
+                                <GameIcon glyph={c.icon} /> {c.collarName ? `${c.name}'s ${c.collarName}` : `${c.name} collar`}{c.enchant ? ` · ${c.enchant}` : ''}
                             </button>
                         ))}
                     </div>
@@ -411,7 +502,7 @@ function HowToPlayHost({ preRun = false, classType = 'warrior' }) {
 }
 
 const MODALS = {
-    talent: TalentDraft, shop: Shop, anvil: Anvil, forge: Forge, route: Route,
+    talent: TalentDraft, shop: Shop, blackMarket: BlackMarket, anvil: Anvil, forge: Forge, route: Route,
     pause: PauseMenu, howToPlay: HowToPlayHost, death: Death, bossRushVictory: BossRushVictory, trialVictory: TrialVictory, epilogue: Epilogue,
 };
 

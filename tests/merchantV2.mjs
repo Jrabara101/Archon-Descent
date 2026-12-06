@@ -340,7 +340,127 @@ r = await run(() => {
 });
 check('emitHud exposes consumables, luck, cursed pacts, noHealing', r.cons && r.cons.bomb === 2 && r.luck === 9 && Array.isArray(r.cursed) && r.cursed.length === 1 && r.noHealing === true, JSON.stringify(r));
 
-// __TASK4__
+// ================= Task 4: UI =================
+const openPlay = async (pg) => {
+    await pg.evaluate(() => {
+        const g = window.game; window.__setup(['wolf', 'drake'], 4);
+        g.runSeed = 31; g.player.gold = 5000;
+        g.meta.companionGear = { frostfang_bite: 2 };
+        g.ui.navigate && g.ui.navigate('play');
+        g.emitHud();
+    });
+    await pg.waitForTimeout(300);
+};
+await openPlay(page);
+r = await run(() => { window.game.openShop(); return true; });
+await page.waitForTimeout(300);
+r = await run(() => ({
+    heads: [...document.querySelectorAll('h3')].map(h => h.textContent.trim()),
+    reroll: document.querySelector('[data-shop-reroll]') && document.querySelector('[data-shop-reroll]').textContent,
+    supplies: [...document.querySelectorAll('.stock__item')].length,
+    collarTargets: document.querySelectorAll('[data-collar-target]').length,
+    revToken: !!document.querySelector('[data-stock="revive_token"]'),
+}));
+check('shop v2: 5 headings, reroll button, collar targets, revive token', ['Supplies', 'Food', 'Beastmaster', 'Armory'].every(t => r.heads.includes(t)) && /25g/.test(r.reroll || '') && r.collarTargets === 2 && r.revToken && r.supplies >= 10, JSON.stringify(r));
+const shelf = () => run(() => [...document.querySelectorAll('.stock')][0].textContent);
+const before = await shelf();
+await page.click('[data-shop-reroll]');
+await page.waitForTimeout(200);
+r = await run(() => ({ reroll: document.querySelector('[data-shop-reroll]').textContent, status: (document.querySelector('[role="status"]') || {}).textContent }));
+const after = await shelf();
+check('reroll button charges and restocks via UI', /50g/.test(r.reroll) && /restock/i.test(r.status || '') && before !== after, JSON.stringify({ ...r, same: before === after }));
+r = await run(() => {
+    const g = window.game;
+    const btn = document.querySelector('[data-stock="bomb"], [data-stock="teleport_scroll"]');
+    if (!btn) { g.shopOffer.supplies = ['pot_hp', 'pot_mp', 'bomb', 'teleport_scroll', 'treat', 'gear']; }
+    return true;
+});
+await page.evaluate(() => { window.game.ui.closeAllModals(); window.game.openShop(); });
+await page.waitForTimeout(200);
+await page.click('[data-stock="revive_token"]');
+await page.waitForTimeout(200);
+r = await run(() => ({ owned: (document.querySelector('[data-stock="revive_token"] .stock__owned') || {}).textContent, cons: window.game.player.consumables.revive_token }));
+check('buying a Revive Token in the shop stows it (shown as carried)', r.cons === 1 && /×1/.test(r.owned || ''), JSON.stringify(r));
+await page.evaluate(() => window.game.ui.closeAllModals());
+
+await page.evaluate(() => { const g = window.game; g.blackMarketOffer = null; g.cursedItems = []; g.openBlackMarket(); });
+await page.waitForTimeout(250);
+r = await run(() => ({ pacts: document.querySelectorAll('[data-pact]').length, crimson: !!document.querySelector('.modal--crimson'), upside: document.querySelectorAll('.pact__upside').length, curse: document.querySelectorAll('.pact__curse').length }));
+check('black market modal: 3 pacts with upside and curse blocks', r.pacts === 3 && r.crimson && r.upside === 3 && r.curse === 3, JSON.stringify(r));
+const firstPact = await run(() => document.querySelector('[data-pact-buy]').getAttribute('data-pact-buy'));
+await page.click(`[data-pact-buy="${firstPact}"]`);
+await page.waitForTimeout(200);
+r = await run((id) => ({ label: document.querySelector(`[data-pact-buy="${id}"]`).textContent, disabled: document.querySelector(`[data-pact-buy="${id}"]`).disabled, owned: window.game.cursedItems.includes(id) }), firstPact);
+check('sealing a pact shows Claimed and records it', r.owned && r.disabled && /Claimed/.test(r.label), JSON.stringify(r));
+await page.keyboard.press('Escape');
+await page.waitForTimeout(150);
+r = await run(() => window.game.ui.isBlocking ? document.querySelectorAll('.modal').length : -1);
+check('Escape closes the black market', r === 0, String(r));
+
+// HUD pack strip & chips
+r = await run(() => { const g = window.game; g.player.consumables = { bomb: 0, teleport_scroll: 0, revive_token: 0 }; g.emitHud(); return !!document.querySelector('.pack-strip'); });
+await page.waitForTimeout(100);
+r = await run(() => !!document.querySelector('.pack-strip'));
+check('pack strip hidden with no carried supplies', r === false, String(r));
+await page.evaluate(() => { const g = window.game; g.player.consumables = { bomb: 2, teleport_scroll: 1, revive_token: 0 }; g.player.luckTurns = 5; g.cursedItems = ['blood_oath']; g.emitHud(); });
+await page.waitForTimeout(150);
+r = await run(() => ({ slots: document.querySelectorAll('[data-pack]').length, luck: !!document.querySelector('[data-chip="luck"]'), noHeal: !!document.querySelector('[data-chip="no-healing"]') }));
+check('pack strip shows carried supplies; luck & no-healing chips', r.slots === 2 && r.luck && r.noHeal, JSON.stringify(r));
+r = await run(() => { const g = window.game; window.__clearAround(4); g.enemies = []; window.__foe(g.player.x + 1, g.player.y, 5000); return g.player.consumables.bomb; });
+await page.click('[data-pack="bomb"]');
+await page.waitForTimeout(150);
+r = await run(() => ({ bomb: window.game.player.consumables.bomb, foe: window.game.enemies[0] && window.game.enemies[0].hp }));
+check('tapping the bomb slot throws a bomb', r.bomb === 1 && r.foe < 5000, JSON.stringify(r));
+await page.keyboard.press('KeyT');
+await page.waitForTimeout(100);
+r = await run(() => window.game.player.consumables.teleport_scroll);
+check('T key reads the teleport scroll', r === 0, String(r));
+
+// Mobile & landscape geometry
+for (const [w, h] of [[360, 740], [800, 360]]) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true });
+    const pg = await ctx.newPage();
+    pg.on('pageerror', e => errors.push(`${w}x${h} pageerror: ` + e.message));
+    await pg.goto(URL);
+    await pg.waitForFunction(() => !!window.game, null, { timeout: 30000 });
+    await pg.evaluate(() => {
+        const g = window.game; g.settings.showHowToPlay = false;
+        g.meta.partySlots = 2; g.meta.party = ['wolf', 'drake'];
+        g.meta.companions = { ...g.meta.companions, drake: { unlocked: true, tier: 1, bondXp: 0 } };
+        g.startGame('warrior'); g.ui.closeAllModals(); g.transition = null;
+        g.level = 4; g.player.gold = 5000; g.runSeed = 31; g.shopOffer = null;
+        g.player.consumables = { bomb: 1, teleport_scroll: 1, revive_token: 1 }; g.player.luckTurns = 3; g.cursedItems = ['blood_oath'];
+        g.emitHud();
+    });
+    await pg.waitForTimeout(500);
+    const geo = await pg.evaluate(() => {
+        const rect = el => el && el.getBoundingClientRect();
+        const strip = rect(document.querySelector('.pack-strip')), belt = rect(document.querySelector('.belt'));
+        const overlap = (a, b) => a && b && !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top);
+        const others = ['.vitals', '.touchpad, .dpad, [aria-label*="Movement"]'].map(s => rect(document.querySelector(s))).filter(Boolean);
+        const slots = [...document.querySelectorAll('[data-pack]')].map(b => rect(b));
+        return {
+            strip: !!strip, inView: strip && strip.left >= 0 && strip.right <= innerWidth && strip.top >= 0 && strip.bottom <= innerHeight,
+            beltOverlap: overlap(strip, belt), otherOverlap: others.some(o => overlap(strip, o)),
+            tap: slots.every(s => s.width >= 44 && s.height >= 44), overflow: document.documentElement.scrollWidth > innerWidth,
+        };
+    });
+    check(`${w}x${h}: pack strip in view, no overlap, 44px taps, no overflow`, geo.strip && geo.inView && !geo.beltOverlap && !geo.otherOverlap && geo.tap && !geo.overflow, JSON.stringify(geo));
+    await pg.screenshot({ path: `.superpowers/sdd/2026-12-06-phase5-merchant-v2/hud_${w}x${h}.png` });
+    for (const [name, open] of [['shop', 'openShop'], ['blackMarket', 'openBlackMarket']]) {
+        await pg.evaluate((o) => { window.game.ui.closeAllModals(); window.game[o](); }, open);
+        await pg.waitForTimeout(350);
+        const m = await pg.evaluate(() => {
+            const modal = document.querySelector('.modal'); const r = modal.getBoundingClientRect();
+            const btns = [...modal.querySelectorAll('button')].filter(b => b.offsetParent).map(b => b.getBoundingClientRect());
+            const small = btns.filter(b => b.height < 44).length;
+            return { fits: r.left >= 0 && r.right <= innerWidth + 0.5, small, overflow: document.documentElement.scrollWidth > innerWidth, inner: modal.scrollWidth <= modal.clientWidth + 1 };
+        });
+        check(`${w}x${h}: ${name} fits, no horizontal overflow, buttons >=44px`, m.fits && !m.overflow && m.inner && m.small === 0, JSON.stringify(m));
+        await pg.screenshot({ path: `.superpowers/sdd/2026-12-06-phase5-merchant-v2/${name}_${w}x${h}.png` });
+    }
+    await ctx.close();
+}
 
 check('no page errors', errors.length === 0, errors.join(' | '));
 await browser.close();
