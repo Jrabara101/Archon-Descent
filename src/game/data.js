@@ -2,7 +2,7 @@
 // --- ARCHON'S DESCENT - GAME DATA & CONFIGURATION ---
 // ============================================================================
 
-export const GAME_VERSION = '2.3.0';
+export const GAME_VERSION = '2.4.0';
 export const CHANGELOG_ENTRIES = [
     'New skill belt with 12 new skills and 18 passives across all six classes (Tiers I–V), plus the Ranger longbow (range 4; 70% point-blank).',
     'Companions & Menagerie: nine companions across five party slots (Spirit Wolf is free), Lv 50 scaling, Endless breather recovery, Tier III evolutions, Bond Gauge ultimates, 90 Beastmaster gear items, and 1–5♥ Bond Heart perks with 5♥ custom nicknames.',

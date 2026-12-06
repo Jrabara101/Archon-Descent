@@ -14,10 +14,11 @@ let failed = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ' :: ' + detail}`); if (!ok) failed++; };
 const run = (fn, arg) => page.evaluate(fn, arg).catch(e => ({ __err: e.message.split('\n')[0] }));
 
-await run(() => {
+await run(async () => {
     const g = window.game;
     g.settings.showHowToPlay = false;
-    try { localStorage.setItem('archonDescent_lastSeenVersion', '2.3.0'); } catch (e) {}
+    const { GAME_VERSION } = await import('/src/game/data.js');
+    try { localStorage.setItem('archonDescent_lastSeenVersion', GAME_VERSION); } catch (e) {}
 });
 
 // ================= 1. Bond Heart perks (1..5♥) & 5♥ rename =================

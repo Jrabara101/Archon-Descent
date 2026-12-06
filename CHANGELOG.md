@@ -4,6 +4,8 @@ All notable changes to Archon's Descent are documented in this file.
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-06
+
 ### Added
 
 - **Companions.** A free Spirit Wolf joins your first run; unlock up to nine companions (Spirit Wolf, Ember Hatchling, Bulwark Golem, Lantern Wisp, Nyx, Seraph Moth, Corvus, Chompers, Sporeling) and up to five party slots in the Hub Menagerie. Companions have personalities (aggressive, guardian, skittish, greedy, steady), stats, levels, loyalty, favourite foods (which count double), and can be knocked down and revived for gold at Merchant Camps or the Anvil.
@@ -11,14 +13,18 @@ All notable changes to Archon's Descent are documented in this file.
 - **Companion Lv 50 scaling & Endless recovery.** Companion in-run level cap raised from 10 to 50 with a two-phase curve (fast Lv 1–10 for Lv 3 Skill and Lv 6 Ultimate, then player-paced Lv 11–50 growth across HP, ATK, DEF, CRIT, SPD, Armor Pierce up to 40%, Blind Resist up to 60%, and up to 2× gear stat scaling). Revive cost soft-caps at 400g; Endless Mode wave breathers heal standing companions 25%, refresh per-wave kits, and auto-revive downed companions at 50% HP every 3rd wave cleared.
 - **Arcane Anvil rework & Element Reactions.** Rebuilt the Arcane Anvil with five tabs: Weapon Upgrade (+1 to +5 with rising gold cost, glow, and +3 ATK per level), Enchant (8 elements — Ember, Rime, Venom, Storm, Bloodletter, Radiant, Void, Gale — on your weapon or any companion collar), Fuse, mid-run Skill Swap (rising gold fee), and Revive. Combining elements triggers four cross-character reactions: Shatter (Ember+Rime), Superconduct (Storm+Rime), Toxic Flare (Venom+Ember), and Hemorrhage (Bloodletter+Void).
 - **Companion gear, Class Arsenals & Merchant shelves.** 90 companion gear items (5 weapons and 5 armors per companion, Tiers I–V) unlocked in the Menagerie and sold at the Merchant's Beastmaster shelf, alongside party-filtered favourite foods, revives, and 30 Class Arsenal items across all six classes (Warrior, Paladin, Mage, Rogue, Necromancer, Ranger — 3 main-hand + 2 off-hand each, Tiers I–V) on the Armory shelf. The Hub Menagerie uses a 3/2/1 responsive grid, and phones (≤720 px) with 3+ companions show compact wrapping party chips.
-
 - **Merchant Camp v2.** Seeded rotating Supplies (potions always stocked plus four rotating shelves per floor) with a Gold Reroll (25g rising to a 150g cap); carried combat consumables — Alchemist Bomb (B), Teleport Scroll (T) and Revive Token (R) — shown in a pack strip above the belt and in the Character drawer's Field Supplies; Elixir of Luck (+15% Crit, +35% Gold, better loot for 30 turns); Star and Beastmaster Treats for companion XP; and eight Beastmaster Collars (stat, Bond Gauge and pre-enchanted Runed collars) that keep Anvil enchants.
 - **Wandering Black Market.** A rare 🎭 stall on 25% of Merchant Camps and 12% of deeper dungeon floors offers three of six cursed pacts that last the run: Blood Oath, Crown of Glass, Abyssal Ledger, Void Hourglass, Alpha's Bargain and Plague Censer — each a real upside with an enforced downside, listed under Cursed Pacts in the Character drawer.
 - **Phase 6 — Balance Pass, Bond Hearts, Codex & What's New.** Deep-floor Class Arsenal stat scaling past B04 so Armory purchases stay competitive into the Void; permanent 1–5♥ Bond Heart perks (starting affection, +10% Bond Gauge & deep-floor memory barks, -15% revive cost, and 5♥ Soulbound +5% stats + custom companion nicknames in the Menagerie); three new Codex tabs (Companions, Arsenal & Forge, Black Market); five new achievements (Full Pack, Elemental Alchemist, Master Smith, Dark Bargain, Soulbound); and refreshed How-to-Play guide and What's New notes.
+- **CI/CD & Android APK automation.** Hardened GitHub Pages CI/CD pipeline (syntax checks, Node unit tests, 8 cross-platform headless Chrome smoke suites, production sub-path verification, and post-deploy live URL checks) plus automated Android APK build & GitHub Release workflow.
 
 ### Changed
 
 - The Merchant no longer sells the Spirit Wolf; it is free in the Hub.
+
+### Fixed
+
+- **Merchant Camp v2 & Blood Oath polish.** Alchemist Bombs now clear `spellCast`/`freeShot` (preventing spurious Arcane Flow MP refunds) and respect line of sight; re-enchanted Runed collars can be re-bought in the shop; Blood Oath now suppresses `+0` Drain Life healing FX, shows `MP FULL` instead of `RESTORED` for Sigil+Siphon, and disables/refuses Health Potions in the shop; Star and Beastmaster Treats refuse (0 gold spent) when standing companions are capped; pre-Phase-5 non-daily saves roll fresh random `runSeed`s on resume; and empty `B`/`T`/`R` presses log in neutral system tone.
 
 ## [2.0.0] - 2026-10-14
 
