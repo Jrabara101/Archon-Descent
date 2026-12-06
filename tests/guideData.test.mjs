@@ -151,3 +151,17 @@ test('Guide documents Merchant Camp v2 consumable keys and the Black Market', ()
         assert.ok(text.includes(word), `merchant card mentions ${word}`);
     }
 });
+
+test('Phase 6 guide documents manual companion ult controls, Bond Hearts (1-5♥) and Hub Menagerie/Arsenal', () => {
+    const pcUlt = GUIDE_CONTROLS.pc.find(c => /companion ultimate/i.test(c.action));
+    assert.ok(pcUlt && pcUlt.keys.includes('C') && pcUlt.keys.includes('7'));
+    assert.ok(GUIDE_CONTROLS.android.some(c => /companion ultimate/i.test(c.action)));
+    const comp = GUIDE_INVENTORY.find(c => c.title === 'Companions');
+    const compText = comp.points.join(' ');
+    assert.match(compText, /Bond Hearts/i);
+    assert.match(compText, /Soulbound/i);
+    assert.match(compText, /nickname/i);
+    const hubText = GUIDE_WIN.loops.map(l => l.points.join(' ')).join(' ');
+    assert.match(hubText, /Menagerie/i);
+    assert.match(hubText, /Class Arsenals/i);
+});

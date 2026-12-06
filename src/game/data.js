@@ -4,14 +4,14 @@
 
 export const GAME_VERSION = '2.3.0';
 export const CHANGELOG_ENTRIES = [
-    'New skill belt: one passive, up to three skills and your Ultimate. Choose your loadout before every run.',
-    '12 new skills and 18 passives across the six classes. Upgrade each from Tier I to Tier V; Tier V adds a signature bonus.',
-    'Rangers now fire a longbow: shoot any visible enemy up to 4 tiles away (70% damage when it stands next to you).',
-    "The Archon Hub has a skill shop and five new upgrades: Iron Skin, Arcane Well, Scholar's Insight, Early Awakening and Provisioner.",
-    'Every descent earns souls: 5 for each floor you reach, plus more for your level and gold (Archon Trials earn none).',
-    'Rebalanced stats and damage: defence now blocks a share of every hit instead of a flat amount, on both sides of the fight.',
-    'Every skill, passive and tier has its own effects. Reduce motion now also turns off screen shake and impact hit-stop.',
-    'Companions: unlock up to nine companions across five party slots in the Hub Menagerie (Spirit Wolf is free), each with a personality, skill, ultimate, favourite food, and Beastmaster gear — plus a class Armory shelf for all six classes (30 items) at the Merchant.'
+    'New skill belt with 12 new skills and 18 passives across all six classes (Tiers I–V), plus the Ranger longbow (range 4; 70% point-blank).',
+    'Companions & Menagerie: nine companions across five party slots (Spirit Wolf is free), Lv 50 scaling, Endless breather recovery, Tier III evolutions, Bond Gauge ultimates, 90 Beastmaster gear items, and 1–5♥ Bond Heart perks with 5♥ custom nicknames.',
+    'Class Arsenals: 30 tiered items across all six classes (3 main-hand + 2 off-hand each) unlocked in the Archon Hub and bought on the Merchant Armory shelf (scaling cleanly past B04).',
+    'Arcane Anvil rework: upgrade weapons +1 to +5, enchant weapons or companion collars with 8 elements, trigger 4 cross-character Element Reactions (Shatter, Superconduct, Toxic Flare, Hemorrhage), Fuse, Skill Swap mid-run, and Revive.',
+    'Merchant Camp v2 & Wandering Black Market: 6 seeded rotating Supplies with Gold Reroll, Bomb (B), Teleport Scroll (T), Revive Token (R), Elixir of Luck, Beastmaster Collars, Treats, and rare Black Market cursed pacts with real downsides.',
+    'Expanded Codex & Guide: browse Companions, Arsenal & Forge (enchants & reactions), and Black Market tabs alongside 5 new achievements and an updated How-to-Play guide.',
+    'Rebalanced ratio-based defence and Archon Hub upgrades: every descent earns souls (5 per floor plus level and gold; Archon Trials earn none).',
+    'Per-tier skill visuals, mobile-ready HUD, and Reduce motion support (skips screen shake, hit-stop and ultimate zoom).'
 ];
 
 export const RARITY_COLORS = { common: '#94a3b8', rare: '#3b82f6', epic: '#a855f7', legendary: '#eab308' };

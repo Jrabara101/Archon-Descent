@@ -397,3 +397,49 @@
 .tier-ladder__now { color: var(--gold); font-weight: 700; }
 .tier-ladder__done { color: var(--text-strong); }
 .arsenal-soon { padding: var(--space-4); }
+
+/* ================= Phase 6: Bond Heart perks, rename & expanded Codex ================= */
+.companion-card__bond { font-size: var(--fs-xs); line-height: 1.45; margin: 0; }
+.companion-card__bond strong { color: var(--gold); }
+.companion-rename { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.companion-rename__input {
+    flex: 1 1 8rem; min-width: 0; min-height: 44px; padding: 0.45rem 0.7rem;
+    background: var(--bg-deep); color: var(--text-strong); border: 1px solid var(--line-strong); border-radius: var(--r-control);
+    font: inherit; font-size: var(--fs-sm);
+}
+.companion-rename__input:focus-visible { outline: 2px solid var(--gold); border-color: var(--gold); }
+.companion-rename__btn { justify-self: start; min-height: 44px; }
+
+.codex-tabs { flex-wrap: wrap; gap: 4px; }
+.codex-tabs .tab { min-height: 44px; padding: 0.5rem 0.8rem; }
+.codex-section__title { font-family: var(--font-display); font-size: 0.8rem; line-height: 1.6; color: var(--cyan); margin: var(--space-5) 0 var(--space-2); }
+.codex-section__note { font-size: var(--fs-sm); margin: 0 0 var(--space-3); }
+.codex-class-group { margin-top: var(--space-4); }
+.codex-class-group__head { font-size: var(--fs-md); color: var(--text-strong); margin: 0 0 var(--space-2); }
+.codex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); gap: var(--space-3); }
+.codex-grid--compact { grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); }
+.codex-card {
+    display: grid; gap: var(--space-2); align-content: start; min-width: 0;
+    padding: var(--space-3) var(--space-4);
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-panel);
+}
+.codex-card--locked { opacity: 0.78; }
+.codex-card--done { border-color: rgba(52, 211, 153, 0.35); }
+.codex-card__head { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.codex-card__icon { font-size: 1.7rem; line-height: 1; flex-shrink: 0; }
+.codex-card__icon .gicon { width: 1.9rem; height: 1.9rem; }
+.codex-card__title { min-width: 0; }
+.codex-card__title h3, .codex-card__title h4, .codex-card__title h5 { font-size: var(--fs-md); color: var(--text-strong); margin: 0; overflow-wrap: anywhere; }
+.codex-card__title p { font-size: var(--fs-xs); margin: 0; }
+.codex-card__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; font-size: var(--fs-xs); color: var(--muted); line-height: 1.45; }
+.codex-card__list strong { color: var(--text-strong); }
+.codex-card__foot { font-size: var(--fs-xs); margin: 0; padding-top: var(--space-1); border-top: 1px solid var(--line); }
+.codex-badge {
+    margin-left: auto; flex-shrink: 0; font-size: var(--fs-xs); font-weight: 700;
+    padding: 0.15rem 0.5rem; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--muted);
+}
+.codex-badge--gold { color: var(--gold); border-color: rgba(234, 179, 8, 0.45); background: rgba(234, 179, 8, 0.1); }
+.codex-badge--done { color: var(--green); border-color: rgba(52, 211, 153, 0.45); background: rgba(52, 211, 153, 0.1); }
+.codex-badge--crimson { color: var(--red); border-color: rgba(251, 113, 133, 0.5); background: rgba(251, 113, 133, 0.12); }
+.codex-curse__up { font-size: var(--fs-xs); color: var(--gold-soft); margin: 0; line-height: 1.45; }
+.codex-curse__down { font-size: var(--fs-xs); color: #fda4af; margin: 0; line-height: 1.45; }

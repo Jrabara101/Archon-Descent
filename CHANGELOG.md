@@ -14,6 +14,7 @@ All notable changes to Archon's Descent are documented in this file.
 
 - **Merchant Camp v2.** Seeded rotating Supplies (potions always stocked plus four rotating shelves per floor) with a Gold Reroll (25g rising to a 150g cap); carried combat consumables — Alchemist Bomb (B), Teleport Scroll (T) and Revive Token (R) — shown in a pack strip above the belt and in the Character drawer's Field Supplies; Elixir of Luck (+15% Crit, +35% Gold, better loot for 30 turns); Star and Beastmaster Treats for companion XP; and eight Beastmaster Collars (stat, Bond Gauge and pre-enchanted Runed collars) that keep Anvil enchants.
 - **Wandering Black Market.** A rare 🎭 stall on 25% of Merchant Camps and 12% of deeper dungeon floors offers three of six cursed pacts that last the run: Blood Oath, Crown of Glass, Abyssal Ledger, Void Hourglass, Alpha's Bargain and Plague Censer — each a real upside with an enforced downside, listed under Cursed Pacts in the Character drawer.
+- **Phase 6 — Balance Pass, Bond Hearts, Codex & What's New.** Deep-floor Class Arsenal stat scaling past B04 so Armory purchases stay competitive into the Void; permanent 1–5♥ Bond Heart perks (starting affection, +10% Bond Gauge & deep-floor memory barks, -15% revive cost, and 5♥ Soulbound +5% stats + custom companion nicknames in the Menagerie); three new Codex tabs (Companions, Arsenal & Forge, Black Market); five new achievements (Full Pack, Elemental Alchemist, Master Smith, Dark Bargain, Soulbound); and refreshed How-to-Play guide and What's New notes.
 
 ### Changed
 

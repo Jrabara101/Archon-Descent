@@ -1,14 +1,31 @@
+import { useRef } from 'react';
 import { ui } from '../bridge/store.js';
 import { useMeta } from '../bridge/engine.js';
-import { PageShell, artUrl, FOE_ART, formatTime, depthCode } from '../components/ui.jsx';
-import { BESTIARY_DB, LORE_DB, LORE_CHAPTER_NAMES, LORE_CHAPTER_OF, CLASS_INFO } from '../game/data.js';
+import { PageShell, GameIcon, Pips, ROMAN, artUrl, FOE_ART, formatTime, depthCode } from '../components/ui.jsx';
+import { BESTIARY_DB, LORE_DB, LORE_CHAPTER_NAMES, LORE_CHAPTER_OF, CLASS_INFO, ALL_CLASSES } from '../game/data.js';
+import { COMPANION_DB, FOOD_DB, bondHearts, bondPerkFor, isEvolved, COMPANION_LEVEL_CAP } from '../game/companionData.js';
+import { gearFor } from '../game/companionGearData.js';
+import { arsenalFor, ARSENAL_DB } from '../game/arsenalData.js';
+import { ENCHANTS, REACTIONS } from '../game/anvilData.js';
+import { BLACK_MARKET_ITEMS, COLLAR_ITEMS, ROTATING_SUPPLIES, BEASTMASTER_SUPPLIES } from '../game/merchantData.js';
+import { MAX_TIER } from '../game/skillData.js';
 
 const TABS = [
     { id: 'bestiary', label: 'Bestiary' },
+    { id: 'companions', label: 'Companions' },
+    { id: 'arsenal', label: 'Arsenal & Forge' },
+    { id: 'market', label: 'Black Market' },
     { id: 'lore', label: 'Lore' },
     { id: 'achievements', label: 'Achievements' },
     { id: 'history', label: 'Run history' },
 ];
+
+const REACTION_DESC = {
+    shatter: { pair: 'Ember + Rime', desc: 'Clears Chill for a burst of ice-shatter damage.' },
+    superconduct: { pair: 'Storm + Rime', desc: 'Stuns the target and arcs lightning within 2 tiles.' },
+    toxic_flare: { pair: 'Venom + Ember', desc: 'Detonates Poison in a 2-tile blast and spreads Burn.' },
+    hemorrhage: { pair: 'Bloodletter + Void', desc: 'Doubles Bleed duration and triggers heavy haemorrhage damage.' }
+};
 
 function Bestiary({ meta }) {
     const keys = Object.keys(BESTIARY_DB);
@@ -36,6 +53,223 @@ function Bestiary({ meta }) {
                         </article>
                     );
                 })}
+            </div>
+        </>
+    );
+}
+
+function CompanionsCodex({ meta, engine }) {
+    const list = Object.values(COMPANION_DB);
+    const unlockedCount = list.filter(c => engine.companionState(c.id).unlocked).length;
+    const totalGear = list.reduce((s, c) => s + gearFor(c.id).length, 0);
+    const ownedGear = Object.values(meta.companionGear || {}).filter(t => t > 0).length;
+    return (
+        <>
+            <p className="codex__progress">
+                {unlockedCount} of {list.length} companions unlocked · {ownedGear} of {totalGear} Beastmaster gear pieces owned. Max in-run level: {COMPANION_LEVEL_CAP}.
+            </p>
+            <div className="codex-grid">
+                {list.map(c => {
+                    const st = engine.companionState(c.id);
+                    const hearts = bondHearts(st.bondXp);
+                    const perk = bondPerkFor(hearts);
+                    const evolved = st.unlocked && isEvolved(st.tier);
+                    const displayName = st.unlocked && perk.canRename && st.nickname
+                        ? `${st.nickname} (${c.name})`
+                        : (evolved ? `${c.evolvedName} (${c.name})` : c.name);
+                    const food = FOOD_DB[c.favouriteFood];
+                    const cGear = gearFor(c.id);
+                    const ownedForC = cGear.filter(g => ((meta.companionGear || {})[g.id] || 0) > 0).length;
+                    return (
+                        <article key={c.id} className={`codex-card${st.unlocked ? '' : ' codex-card--locked'}`} data-codex-companion={c.id}>
+                            <header className="codex-card__head">
+                                <span className="codex-card__icon" aria-hidden="true"><GameIcon glyph={evolved ? c.evolvedIcon : c.icon} /></span>
+                                <div className="codex-card__title">
+                                    <h3>{displayName}</h3>
+                                    <p className="muted">{c.role} · {c.personality}</p>
+                                </div>
+                                <span className={`codex-badge${st.unlocked ? ' codex-badge--gold' : ''}`}>
+                                    {st.unlocked ? `Tier ${ROMAN[st.tier]}` : `${c.unlockCost} souls`}
+                                </span>
+                            </header>
+                            <dl className="companion-stats" aria-label={`${c.name} base stats`}>
+                                {[['HP', c.base.hp], ['ATK', c.base.atk], ['DEF', c.base.def], ['SPD', c.base.spd], ['CRIT', `${c.base.crit}%`]].map(([k, v]) => (
+                                    <div key={k}><dt>{k}</dt><dd className="num">{v}</dd></div>
+                                ))}
+                            </dl>
+                            <ul className="codex-card__list">
+                                <li><strong>{c.passive.name}</strong> (Passive): {c.passive.desc}</li>
+                                <li><strong>{c.skill.name}</strong> (Lv 3): {c.skill.desc}</li>
+                                <li><strong>{c.ultimate.name}</strong> (Lv 6): {c.ultimate.desc}</li>
+                                <li><strong>Tier III Evolution:</strong> {c.evolvedName} · <strong>Tier V:</strong> {c.ultimate.t5Desc}</li>
+                            </ul>
+                            <p className="codex-card__foot muted">
+                                Favourite: {food ? `${food.icon} ${food.name}` : c.favouriteFood} · Gear {ownedForC}/{cGear.length}
+                                {st.unlocked ? ` · Bond ${hearts}/5♥ (${perk.name})` : ''}
+                            </p>
+                        </article>
+                    );
+                })}
+            </div>
+        </>
+    );
+}
+
+function ArsenalCodex({ meta }) {
+    const ownedMap = meta.arsenal || {};
+    const allItems = Object.values(ARSENAL_DB);
+    const unlockedCount = allItems.filter(a => (ownedMap[a.id] || 0) > 0).length;
+    const seenReactions = new Set((meta.stats && meta.stats.reactionsSeen) || []);
+    const reactionList = Object.values(REACTIONS);
+    return (
+        <>
+            <p className="codex__progress">
+                {unlockedCount} of {allItems.length} Class Arsenal items unlocked · {seenReactions.size} of {reactionList.length} Element Reactions triggered.
+            </p>
+
+            <h3 className="codex-section__title">Element Reactions (Arcane Anvil &amp; Companion Collars)</h3>
+            <div className="codex-grid codex-grid--compact">
+                {reactionList.map(r => {
+                    const seen = seenReactions.has(r.id);
+                    const info = REACTION_DESC[r.id] || { pair: r.pair.join(' + '), desc: '' };
+                    return (
+                        <article key={r.id} className={`codex-card${seen ? ' codex-card--done' : ''}`} data-codex-reaction={r.id}>
+                            <header className="codex-card__head">
+                                <div className="codex-card__title">
+                                    <h4 style={{ color: r.color }}>{r.name}</h4>
+                                    <p className="muted">{info.pair}</p>
+                                </div>
+                                <span className={`codex-badge${seen ? ' codex-badge--done' : ''}`}>{seen ? 'Triggered' : 'Undiscovered'}</span>
+                            </header>
+                            <p className="muted">{info.desc}</p>
+                        </article>
+                    );
+                })}
+            </div>
+
+            <h3 className="codex-section__title">Arcane Anvil Enchants (8 Elements)</h3>
+            <div className="codex-grid codex-grid--compact">
+                {ENCHANTS.map(e => (
+                    <article key={e.id} className="codex-card" data-codex-enchant={e.id}>
+                        <header className="codex-card__head">
+                            <span className="codex-card__icon" aria-hidden="true">{e.icon}</span>
+                            <div className="codex-card__title">
+                                <h4>{e.name}</h4>
+                                <p className="muted num">{e.cost}g · 30% on hit</p>
+                            </div>
+                        </header>
+                        <p className="muted">{e.effect}</p>
+                    </article>
+                ))}
+            </div>
+
+            <h3 className="codex-section__title">Class Arsenals (30 Items · Depth-Scaled Past B04)</h3>
+            {ALL_CLASSES.map(cls => {
+                const items = arsenalFor(cls);
+                const clsOwned = items.filter(a => (ownedMap[a.id] || 0) > 0).length;
+                return (
+                    <section key={cls} className="codex-class-group" data-codex-class={cls}>
+                        <h4 className="codex-class-group__head">
+                            {CLASS_INFO[cls].name} <span className="muted num">({clsOwned}/{items.length} unlocked)</span>
+                        </h4>
+                        <div className="codex-grid codex-grid--compact">
+                            {items.map(a => {
+                                const tier = ownedMap[a.id] || 0;
+                                return (
+                                    <article key={a.id} className={`codex-card${tier > 0 ? '' : ' codex-card--locked'}`} data-codex-arsenal={a.id}>
+                                        <header className="codex-card__head">
+                                            <span className="codex-card__icon" aria-hidden="true"><GameIcon glyph={a.icon} /></span>
+                                            <div className="codex-card__title">
+                                                <h5>{a.name}</h5>
+                                                <p className="muted">{a.slot === 'shield' ? 'Off-hand' : 'Main-hand'}</p>
+                                            </div>
+                                            <span className={`codex-badge${tier >= MAX_TIER ? ' codex-badge--gold' : tier > 0 ? ' codex-badge--done' : ''}`}>
+                                                {tier > 0 ? `Tier ${ROMAN[tier]}` : `${a.unlockCost} souls`}
+                                            </span>
+                                        </header>
+                                        <span className="skill-card__tier">
+                                            <Pips value={tier} max={MAX_TIER} label={`${a.name} tier`} />
+                                        </span>
+                                        <ul className="codex-card__list">
+                                            <li><strong>T III:</strong> {a.tiers[2].text}</li>
+                                            <li><strong>T IV:</strong> {a.tiers[3].text}</li>
+                                            <li><strong>T V:</strong> {a.tiers[4].text}</li>
+                                        </ul>
+                                    </article>
+                                );
+                            })}
+                        </div>
+                    </section>
+                );
+            })}
+        </>
+    );
+}
+
+function BlackMarketCodex({ meta }) {
+    const sealed = (meta.stats && meta.stats.pactsSealed) || {};
+    const braved = BLACK_MARKET_ITEMS.filter(b => (sealed[b.id] || 0) > 0).length;
+    const supplies = [...ROTATING_SUPPLIES, ...BEASTMASTER_SUPPLIES];
+    return (
+        <>
+            <p className="codex__progress">
+                {braved} of {BLACK_MARKET_ITEMS.length} Wandering Black Market pacts braved · {COLLAR_ITEMS.length} Beastmaster Collars catalogued.
+            </p>
+
+            <h3 className="codex-section__title">Wandering Black Market — Cursed Pacts (🎭)</h3>
+            <p className="muted codex-section__note">Appears rarely on 25% of Merchant Camps and 12% of deeper floors (B03+). Every pact lasts the rest of the run.</p>
+            <div className="codex-grid codex-grid--compact">
+                {BLACK_MARKET_ITEMS.map(item => {
+                    const count = sealed[item.id] || 0;
+                    return (
+                        <article key={item.id} className={`codex-card${count > 0 ? ' codex-card--done' : ''}`} data-codex-pact={item.id}>
+                            <header className="codex-card__head">
+                                <span className="codex-card__icon" aria-hidden="true">{item.icon}</span>
+                                <div className="codex-card__title">
+                                    <h4>{item.name}</h4>
+                                    <p className="muted num">{item.price} gold</p>
+                                </div>
+                                <span className={`codex-badge${count > 0 ? ' codex-badge--crimson' : ''}`}>
+                                    {count > 0 ? `Sealed ${count}×` : 'Untested'}
+                                </span>
+                            </header>
+                            <p className="codex-curse__up"><strong>Upside:</strong> {item.upside}</p>
+                            <p className="codex-curse__down"><strong>Curse:</strong> {item.curse}</p>
+                        </article>
+                    );
+                })}
+            </div>
+
+            <h3 className="codex-section__title">Beastmaster Collars ({COLLAR_ITEMS.length})</h3>
+            <div className="codex-grid codex-grid--compact">
+                {COLLAR_ITEMS.map(col => (
+                    <article key={col.id} className="codex-card" data-codex-collar={col.id}>
+                        <header className="codex-card__head">
+                            <span className="codex-card__icon" aria-hidden="true">{col.icon}</span>
+                            <div className="codex-card__title">
+                                <h4>{col.name}</h4>
+                                <p className="muted num">{col.price} gold</p>
+                            </div>
+                        </header>
+                        <p className="muted">{col.desc}</p>
+                    </article>
+                ))}
+            </div>
+
+            <h3 className="codex-section__title">Merchant Camp v2 — Field Supplies</h3>
+            <div className="codex-grid codex-grid--compact">
+                {supplies.map(s => (
+                    <article key={s.id} className="codex-card" data-codex-supply={s.id}>
+                        <header className="codex-card__head">
+                            <span className="codex-card__icon" aria-hidden="true"><GameIcon glyph={s.icon} /></span>
+                            <div className="codex-card__title">
+                                <h4>{s.name}</h4>
+                                <p className="muted num">{s.price} gold</p>
+                            </div>
+                        </header>
+                        <p className="muted">{s.desc}</p>
+                    </article>
+                ))}
             </div>
         </>
     );
@@ -69,7 +303,7 @@ function Achievements({ engine }) {
             <p className="codex__progress">{done} of {list.length} unlocked.</p>
             <ul className="achievements">
                 {list.map(a => (
-                    <li key={a.id} className={`achievement${a.unlockedAt ? ' achievement--done' : ''}`}>
+                    <li key={a.id} className={`achievement${a.unlockedAt ? ' achievement--done' : ''}`} data-achievement={a.id}>
                         <span className="achievement__icon" aria-hidden="true">{a.unlockedAt ? a.icon : '🔒'}</span>
                         <span className="achievement__name">{a.name}</span>
                         <span className="achievement__desc">{a.desc}</span>
@@ -129,18 +363,35 @@ function History({ meta }) {
 
 export default function Codex({ params }) {
     const { meta, engine } = useMeta();
+    const tabRefs = useRef({});
     const tab = TABS.some(t => t.id === (params && params.tab)) ? params.tab : 'bestiary';
     if (!engine) return null;
+
+    const onTabKey = e => {
+        const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+        if (!step) return;
+        e.preventDefault();
+        const ids = TABS.map(t => t.id);
+        const next = ids[(ids.indexOf(tab) + step + ids.length) % ids.length];
+        ui.navigate('codex', { tab: next });
+        tabRefs.current[next] && tabRefs.current[next].focus();
+    };
+
     return (
         <PageShell title="Codex" className="codex-page">
-            <div className="tabs" role="tablist" aria-label="Codex sections">
+            <div className="tabs codex-tabs" role="tablist" aria-label="Codex sections" onKeyDown={onTabKey}>
                 {TABS.map(t => (
-                    <button key={t.id} role="tab" aria-selected={tab === t.id} className={`tab${tab === t.id ? ' tab--on' : ''}`}
+                    <button key={t.id} role="tab" data-codex-tab={t.id} aria-selected={tab === t.id}
+                        ref={el => { tabRefs.current[t.id] = el; }}
+                        className={`tab${tab === t.id ? ' tab--on' : ''}`}
                         onClick={() => ui.navigate('codex', { tab: t.id })}>{t.label}</button>
                 ))}
             </div>
             <div className="codex__body" role="tabpanel">
                 {tab === 'bestiary' && <Bestiary meta={meta} />}
+                {tab === 'companions' && <CompanionsCodex meta={meta} engine={engine} />}
+                {tab === 'arsenal' && <ArsenalCodex meta={meta} />}
+                {tab === 'market' && <BlackMarketCodex meta={meta} />}
                 {tab === 'lore' && <Lore meta={meta} />}
                 {tab === 'achievements' && <Achievements engine={engine} />}
                 {tab === 'history' && <History meta={meta} />}
