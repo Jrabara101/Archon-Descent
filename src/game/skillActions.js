@@ -385,7 +385,8 @@ export const SKILL_ACTIONS = {
     },
 
     army_of_the_dead(ctx) {
-        this.allies = this.allies.filter(a => a.type !== 'summon');
+        // Companion-owned allies (Sporeling minis, risen mushrooms) are not the Necromancer's to recall
+        this.allies = this.allies.filter(a => a.type !== 'summon' || a.owner);
         let count = 0;
         const want = ctx.t5 ? 5 : 3;
         for (let tries = 0; tries < 40 && count < want; tries++) {
@@ -648,7 +649,7 @@ export const SKILL_ACTIONS = {
 
     bone_armor(ctx) {
         const p = this.player;
-        const skeletons = this.allies.filter(a => a.type === 'summon' && (a.turnsLeft === undefined || a.turnsLeft > 0)).length;
+        const skeletons = this.allies.filter(a => a.type === 'summon' && !a.owner && (a.turnsLeft === undefined || a.turnsLeft > 0)).length;
         const shield = Math.round(p.maxHp * (0.2 + 0.05 * skeletons) * ctx.power);
         p.boneShield = shield; p.boneShieldMax = shield; p.boneShieldT5 = !!ctx.t5;
         sfx.playMagic();

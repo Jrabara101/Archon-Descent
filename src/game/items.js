@@ -349,8 +349,8 @@ export const itemMethods = {
     },
 
     // [old] 
-    dropLootAt(x, y) {
-        const item = this.generateProceduralItem(); item.x = x; item.y = y; item.popZ = 0; item.popVz = 4 + Math.random() * 1.5;
+    dropLootAt(x, y, forcedRarity = null) {
+        const item = this.generateProceduralItem(forcedRarity); item.x = x; item.y = y; item.popZ = 0; item.popVz = 4 + Math.random() * 1.5;
         this.itemsOnGround.push(item); this.spawnGoldSparkles(x, y);
     },
 

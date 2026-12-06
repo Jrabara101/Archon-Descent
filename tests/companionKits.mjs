@@ -348,7 +348,7 @@ r = await run(() => {
     } finally { undo(); }
 });
 check('golem titan wall: 3 turns immune, reflect 50% while up, cleared after', r.wall === 3 && r.reflect === 50 && r.imm.join() === 'true,true,true' && r.afterWall === 0 && !r.reflectAfter, JSON.stringify(r));
-check('golem titan wall reflects 50% of damage taken', r.dealt > 0 && r.back >= Math.floor(r.dealt * 0.5) && r.back < r.dealt, JSON.stringify(r));
+check('golem titan wall reflects 50% of damage taken', r.dealt > 0 && r.back >= Math.floor(Math.floor(r.dealt * 0.5) * 0.9) && r.back < r.dealt /* computeHit spreads ±10% */, JSON.stringify(r));
 check('golem titan wall T5 shockwave stuns foes within 2 of the golem only', r.foeStunned && r.flankStunned && !r.farStunned, JSON.stringify(r));
 
 r = await run(() => {
@@ -720,6 +720,286 @@ r = await run(() => {
     return out;
 });
 check('nyx nine shadows: gear mods apply (extra adds strikes, mult scales damage, statuses land)', r.n === 11 && Math.abs(r.m - 1.2) < 1e-9 && r.burn, JSON.stringify(r));
+
+// ---------- batch B: chompers ----------
+r = await run(() => {
+    const g = window.game; const out = {};
+    const KEY = 'archonDescent_autosave';
+    window.__arena(['chompers']);
+    out.start = g.inventory.length; out.bonus = g.bagBonus;
+    g.level++; g.generateLevel(); g.transition = null;
+    out.next = g.inventory.length;
+    localStorage.setItem(KEY, JSON.stringify(g.serializeRun()));
+    out.saved = JSON.parse(localStorage.getItem(KEY)).bagBonus;
+    g.resumeRun(); g.ui.closeAllModals(); g.transition = null;
+    out.resumed = g.inventory.length; out.resumedBonus = g.bagBonus;
+    localStorage.removeItem(KEY);
+    window.__arena(['wolf']); out.wolf = g.inventory.length; out.wolfBonus = g.bagBonus;
+    window.__arena(['chompers']); window.__tier('chompers', 4); window.__start('warrior'); out.t4 = g.inventory.length;
+    return out;
+});
+check('chompers bag +2 once: 14 at start, still 14 after a floor and a resume; [wolf] 12; Tier IV 15',
+    r.start === 14 && r.bonus === 2 && r.next === 14 && r.saved === 2 && r.resumed === 14 && r.resumedBonus === 2 && r.wolf === 12 && r.wolfBonus === 0 && r.t4 === 15, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const out = {};
+    const { cx, cy, c } = window.__one('chompers', { level: 3 });
+    const it = (id, rarity, type, statBonus, extra = {}) => ({ id, name: id, rarity, type, statBonus, icon: 'x', ...extra });
+    g.equipped.armor = it('equippedCommon', 'common', 'armor', 1);
+    g.inventory = Array(14).fill(null);
+    g.inventory[0] = it('leg', 'legendary', 'weapon', 1);
+    g.inventory[1] = it('rare', 'rare', 'weapon', 1);
+    g.inventory[2] = it('ars', 'epic', 'weapon', 1, { arsenalId: 'x', arsenalTier: 1 });
+    g.inventory[3] = g.equipped.armor;
+    g.inventory[4] = it('worn', 'common', 'weapon', 8);
+    g.inventory[5] = it('plain', 'common', 'weapon', 12);
+    const atk0 = c.atk;
+    const logs = []; const ol = g.logMessage; g.logMessage = (m, k) => { logs.push(m); return ol.call(g, m, k); };
+    try {
+        out.used = g.useCompanionSkill(c);
+        out.left = g.inventory.filter(Boolean).map(i => i.id);
+        out.devoured = c.devoured; out.gain = c.atk - atk0; out.cd = c.skillCd;
+        g.refreshCompanionStats(c); out.kept = c.atk - atk0;
+        out.log = logs.find(m => /devours/.test(m));
+        c.skillCd = 0; out.second = g.useCompanionSkill(c); out.left2 = g.inventory.filter(Boolean).length;
+        // next floor, but an aware foe is in view
+        g.level++; c.skillCd = 0;
+        const e = window.__foe(cx + 3, cy); g.updateFOV();
+        out.inCombat = g.useCompanionSkill(c); out.left3 = g.inventory.filter(Boolean).length;
+        // no foe: eats the 12-point common, +3 (ceil 25%); then nothing qualifies
+        g.enemies = []; c.skillCd = 0; out.third = g.useCompanionSkill(c); out.devoured3 = c.devoured;
+        g.level++; c.skillCd = 0; out.nothing = g.useCompanionSkill(c);
+        out.safe = ['leg', 'rare', 'ars', 'equippedCommon'].every(id => g.inventory.some(i => i && i.id === id));
+        // minimum +1 on the main stat (armor -> def)
+        g.level++; c.skillCd = 0; g.inventory[6] = it('rag', 'common', 'shield', 0); const d0 = c.devoured.def;
+        g.useCompanionSkill(c); out.minDef = c.devoured.def - d0;
+    } finally { g.logMessage = ol; }
+    return out;
+});
+check('chompers devour rules: only the plain common (lowest value) is eaten, +25% rounded up to ATK, cd 20',
+    r.used && JSON.stringify(r.left) === JSON.stringify(['leg', 'rare', 'ars', 'equippedCommon', 'plain']) && r.devoured.atk === 2 && r.gain === 2 && r.kept === 2 && r.cd === 20 && /Chompers devours worn \(\+2/.test(r.log), JSON.stringify(r));
+check('chompers devour: once per floor, never with an aware foe in view, false when nothing qualifies',
+    r.second === false && r.left2 === 5 && r.inCombat === false && r.left3 === 5 && r.third === true && r.devoured3.atk === 5 && r.nothing === false && r.safe && r.minDef === 1, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const out = {};
+    const spits = (tier, rnd, dist, down = false) => {
+        const { cx, cy, c } = window.__one('chompers', { tier });
+        window.__put(c, cx + 1, cy);
+        if (down) g.knockDownCompanion(c, 'test');
+        const e = window.__foe(c.x + dist, c.y, { hp: 0 });
+        const calls = []; const od = g.dropGoldAt; g.dropGoldAt = function (x, y, a) { calls.push({ x, y, a }); return od.call(this, x, y, a); };
+        const ro = Math.random; Math.random = () => rnd;
+        const logs = []; const ol = g.logMessage; g.logMessage = (m, k) => { logs.push(m); return ol.call(g, m, k); };
+        try { g.checkEnemyDeaths(); } finally { Math.random = ro; g.dropGoldAt = od; g.logMessage = ol; }
+        const spit = calls.filter(k => k.a === 5 + g.level);
+        return { n: spit.length, at: spit[0] && spit[0].x === e.x && spit[0].y === e.y, log: logs.filter(m => m === 'Chompers spits out a coin!').length };
+    };
+    out.hit = spits(1, 0.05, 2); out.miss = spits(1, 0.15, 2); out.t4 = spits(4, 0.15, 3); out.far = spits(1, 0.05, 4); out.down = spits(1, 0.05, 1, true);
+    return out;
+});
+check('chompers spit gold: 10% (20% Tier IV) on a kill within 3, 5+depth gold at the kill, logged',
+    r.hit.n === 1 && r.hit.at && r.hit.log === 1 && r.miss.n === 0 && r.t4.n === 1 && r.far.n === 0 && r.down.n === 0, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const out = {};
+    let { cx, cy, c } = window.__one('chompers', { level: 6 });
+    const loot = []; const od = g.dropLootAt; g.dropLootAt = function (x, y, rar) { loot.push({ x, y, rar }); return od.call(this, x, y, rar); };
+    try {
+        const normal = window.__foe(cx + 2, cy, { hp: 5000, maxHp: 5000 });
+        const elite = window.__foe(cx + 3, cy, { elite: true, hp: 500, maxHp: 500 });
+        const farElite = window.__foe(cx + 6, cy, { elite: true, hp: 500, maxHp: 500 });
+        g.updateFOV(); c.gauge = 100; out.fired = g.fireCompanionUltimate(c);
+        out.elite = elite.dying && elite.hp <= 0; out.by = elite.killedBy; out.normal = normal.hp; out.far = farElite.hp;
+        out.loot = loot.filter(l => l.x === elite.x && l.y === elite.y).length;
+        // no elite: the strongest normal foe
+        g.enemies = []; loot.length = 0;
+        const weak = window.__foe(cx + 2, cy, { hp: 50, maxHp: 50 }), strong = window.__foe(cx - 2, cy, { hp: 900, maxHp: 900 });
+        g.updateFOV(); c.gauge = 100; g.fireCompanionUltimate(c);
+        out.strong = strong.dying; out.weak = weak.hp;
+        // a boss loses 20% of its max HP and lives
+        g.enemies = [];
+        const boss = window.__foe(cx + 2, cy, { isBoss: true, hp: 1000, maxHp: 1000 }), minion = window.__foe(cx - 2, cy, { elite: true });
+        g.updateFOV(); c.gauge = 100; g.fireCompanionUltimate(c);
+        out.boss = boss.hp; out.minion = minion.hp;
+        // gear mods: mult scales the chunk, statuses land on the surviving boss
+        const um = g.ultimateMods; g.ultimateMods = () => ({ mult: 1.5, extra: 0, heal: 0, statuses: [{ type: 'burn', turns: 3 }] });
+        boss.hp = 1000; c.gauge = 100; g.fireCompanionUltimate(c); g.ultimateMods = um;
+        out.bossMod = boss.hp; out.burn = g.hasStatus(boss, 'burn');
+        // Tier V: an extra rarity roll (10% legendary)
+        ({ cx, cy, c } = window.__one('chompers', { level: 6, tier: 5 }));
+        const gens = []; const og = g.generateProceduralItem; g.generateProceduralItem = function (f) { gens.push(f || null); return og.call(this, f); };
+        const ro = Math.random;
+        try {
+            loot.length = 0; window.__foe(cx + 2, cy, { elite: true }); g.updateFOV();
+            Math.random = () => 0.05; c.gauge = 100; g.fireCompanionUltimate(c); Math.random = ro;
+            out.t5 = loot[0] && loot[0].rar; out.t5gen = gens[0];
+            loot.length = 0; gens.length = 0; g.enemies = []; window.__foe(cx + 2, cy, { elite: true }); g.updateFOV();
+            Math.random = () => 0.5; c.gauge = 100; g.fireCompanionUltimate(c); Math.random = ro;
+            out.t5miss = loot[0] && (loot[0].rar || null);
+            ({ cx, cy, c } = window.__one('chompers', { level: 6, tier: 1 }));
+            loot.length = 0; window.__foe(cx + 2, cy, { elite: true }); g.updateFOV();
+            Math.random = () => 0.05; c.gauge = 100; g.fireCompanionUltimate(c); Math.random = ro;
+            out.t1 = loot[0] && (loot[0].rar || null);
+        } finally { Math.random = ro; g.generateProceduralItem = og; }
+    } finally { g.dropLootAt = od; }
+    return out;
+});
+check('chompers jackpot: swallows the elite within 4 (credited, loot at its tile), others untouched',
+    r.fired && r.elite && r.by === 'Chompers' && r.normal === 5000 && r.far === 500 && r.loot === 2 && r.strong && r.weak === 50, JSON.stringify(r));
+check('chompers jackpot: a boss loses 20% max HP (mods: 1.5x chunk + statuses)', r.boss === 800 && r.minion === 1000 && r.bossMod === 700 && r.burn, JSON.stringify(r));
+check('chompers jackpot T5: extra rarity roll gives a legendary at 10%, none below Tier V', r.t5 === 'legendary' && r.t5gen === 'legendary' && r.t5miss === null && r.t1 === null, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const out = {};
+    const { cx, cy, c } = window.__one('chompers', { level: 1 });
+    window.__put(c, cx + 1, cy);
+    g.itemsOnGround = []; g.dropGoldAt(cx + 4, cy + 1, 50);
+    const pile = g.itemsOnGround[0]; const gold0 = g.player.gold;
+    for (let i = 0; i < 6 && g.itemsOnGround.includes(pile); i++) g.companionAct(c);
+    out.taken = !g.itemsOnGround.includes(pile); out.gold = g.player.gold - gold0; out.amount = pile.amount;
+    // an aware foe in view: no chasing
+    window.__put(c, cx + 1, cy);
+    g.dropGoldAt(cx + 4, cy + 1, 50); const pile2 = g.itemsOnGround[g.itemsOnGround.length - 1];
+    window.__foe(cx - 4, cy); g.updateFOV();
+    for (let i = 0; i < 6; i++) g.companionAct(c);
+    out.left = g.itemsOnGround.includes(pile2);
+    // a pile beyond 4 tiles of Chompers is ignored
+    g.enemies = []; window.__put(c, cx + 1, cy); g.itemsOnGround = [];
+    g.dropGoldAt(cx + 7, cy, 50); const pile3 = g.itemsOnGround[0];
+    for (let i = 0; i < 3; i++) g.companionAct(c);
+    out.farLeft = g.itemsOnGround.includes(pile3);
+    return out;
+});
+check('chompers greedy: walks onto a gold pile within 4 and collects it for the player; not with a foe in view, not beyond 4',
+    r.taken && r.gold === r.amount && r.left && r.farLeft, JSON.stringify(r));
+
+// ---------- batch B: sporeling ----------
+r = await run(() => {
+    const g = window.game; const out = {};
+    for (const tier of [1, 4]) {
+        const { cx, cy, c } = window.__one('sporeling', { tier });
+        window.__put(c, cx + 2, cy);
+        const n1 = window.__foe(c.x + 1, c.y), n2 = window.__foe(c.x, c.y + 2), n3 = window.__foe(c.x + 3, c.y);
+        g.knockDownCompanion(c, 'test');
+        const p = (e) => (e.statuses.find(s => s.type === 'poison') || {}).turns || 0;
+        out['t' + tier] = [p(n1), p(n2), p(n3)];
+    }
+    return out;
+});
+check('sporeling rot cloud: knocked down, poisons foes within 1 (2 at Tier IV) for 3 turns',
+    JSON.stringify(r.t1) === '[3,0,0]' && JSON.stringify(r.t4) === '[3,3,0]', JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const out = {};
+    const { cx, cy, c } = window.__one('sporeling', { level: 3 });
+    window.__put(c, cx + 2, cy);
+    const far = window.__foe(c.x + 4, c.y); g.updateFOV();
+    out.refused = g.useCompanionSkill(c);
+    window.__foe(c.x + 2, c.y + 1); g.updateFOV();
+    out.used = g.useCompanionSkill(c); out.cd = c.skillCd;
+    const minis = g.ownedSummons('sporeling');
+    out.n = minis.length;
+    out.ok = minis.every(m => m.name === 'Sporeling Mini' && m.atk === Math.round(c.atk * 0.4) && m.turnsLeft === 10 && m.owner === 'sporeling' && m.risen && Math.max(Math.abs(m.x - c.x), Math.abs(m.y - c.y)) === 1);
+    return out;
+});
+check('sporeling bloom: 3 minis (40% atk, 10 turns) next to it when a foe is within 2; refused otherwise; cd 12',
+    r.refused === false && r.used && r.n === 3 && r.ok && r.cd === 12, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const out = {};
+    let { cx, cy, c } = window.__one('sporeling', { level: 6 });
+    const a = window.__foe(cx + 2, cy), b = window.__foe(cx + 3, cy + 1), far = window.__foe(cx - 7, cy);
+    g.updateFOV(); c.gauge = 100; g.fireCompanionUltimate(c);
+    const st = (e, t) => (e.statuses.find(s => s.type === t) || {}).turns || 0;
+    out.a = [st(a, 'poison'), st(a, 'chill')]; out.far = st(far, 'poison'); out.window = c.fungalTurns;
+    a.hp = 0; g.checkEnemyDeaths();
+    const m = g.ownedSummons('sporeling').find(s => s.name === 'Mushroom');
+    out.rose = !!m && m.x === a.x && m.y === a.y && m.atk === Math.round(c.atk * 0.5) && m.turnsLeft === 10 && !m.floorLong;
+    const clean = window.__foe(cx - 2, cy); clean.hp = 0; g.checkEnemyDeaths();
+    out.cleanRose = g.ownedSummons('sporeling').some(s => s.x === clean.x && s.y === clean.y);
+    // the window closes after 6 turns
+    for (let i = 0; i < 6; i++) g.tickCompanionKit(c);
+    out.closed = c.fungalTurns; b.hp = 0; g.checkEnemyDeaths();
+    out.lateRose = g.ownedSummons('sporeling').some(s => s.x === b.x && s.y === b.y);
+    // Tier V: floor-long mushrooms
+    ({ cx, cy, c } = window.__one('sporeling', { level: 6, tier: 5 }));
+    const t = window.__foe(cx + 2, cy); g.updateFOV(); c.gauge = 100; g.fireCompanionUltimate(c);
+    t.hp = 0; g.checkEnemyDeaths();
+    const m5 = g.ownedSummons('sporeling')[0];
+    out.t5 = !!m5 && m5.floorLong === true && m5.turnsLeft === undefined;
+    // gear mods: extra lengthens poison and window, mult scales mushrooms, statuses land
+    ({ cx, cy, c } = window.__one('sporeling', { level: 6 }));
+    const u = window.__foe(cx + 2, cy); g.updateFOV();
+    const um = g.ultimateMods; g.ultimateMods = () => ({ mult: 2, extra: 2, heal: 0, statuses: [{ type: 'burn', turns: 3 }] });
+    c.gauge = 100; g.fireCompanionUltimate(c); g.ultimateMods = um;
+    out.modPoison = st(u, 'poison'); out.modWindow = c.fungalTurns; out.modBurn = g.hasStatus(u, 'burn');
+    u.hp = 0; g.checkEnemyDeaths();
+    const mm = g.ownedSummons('sporeling')[0]; out.modAtk = mm && mm.atk; out.wantAtk = Math.round(c.atk * 0.5 * 2);
+    return out;
+});
+check('sporeling fungal bloom: poison 4 + chill 2 (3 ticks) on foes within 5 in view, 6-turn rise window',
+    JSON.stringify(r.a) === '[4,3]' && r.far === 0 && r.window === 6, JSON.stringify(r));
+check('sporeling fungal rise: a poisoned foe rises as a Mushroom (50% atk, 10 turns); clean or late kills do not',
+    r.rose && !r.cleanRose && r.closed === 0 && !r.lateRose, JSON.stringify(r));
+check('sporeling fungal bloom T5 mushrooms are floor-long; gear mods apply (extra, mult, statuses)',
+    r.t5 && r.modPoison === 6 && r.modWindow === 8 && r.modBurn && r.modAtk === r.wantAtk, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const out = {};
+    const { cx, cy, c } = window.__one('sporeling', { level: 6 });
+    window.__put(c, cx + 2, cy);
+    for (let i = 0; i < 5; i++) g.addRisenAlly({ x: cx - 5 + i, y: cy - 5, name: 'Mushroom', icon: 'm', color: '#fff', atk: 1, turnsLeft: 10, owner: 'sporeling' });
+    window.__foe(c.x + 2, c.y); g.updateFOV();
+    out.used = g.useCompanionSkill(c); out.n = g.ownedSummons('sporeling').length;
+    c.skillCd = 0; out.full = g.useCompanionSkill(c);
+    // the rise is skipped silently at the cap
+    c.gauge = 100; g.fireCompanionUltimate(c);
+    const v = window.__foe(cx - 2, cy + 2); g.applyStatus(v, 'poison', 4); v.hp = 0; g.checkEnemyDeaths();
+    out.afterRise = g.ownedSummons('sporeling').length;
+    return out;
+});
+check('sporeling summon cap 6: with 5 alive a Bloom adds only 1; a full cap refuses Bloom and skips the rise',
+    r.used && r.n === 6 && r.full === false && r.afterRise === 6, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const out = {};
+    for (const tier of [1, 5]) {
+        const { cx, cy } = window.__one('sporeling', { level: 6, tier });
+        const opts = tier === 5 ? { floorLong: true } : { turnsLeft: 10 };
+        g.addRisenAlly({ x: cx - 3, y: cy - 3, name: 'Mushroom', icon: 'm', color: '#fff', atk: 1, owner: 'sporeling', ...opts });
+        for (let i = 0; i < 12; i++) g.updateAllies();
+        out['live' + tier] = g.ownedSummons('sporeling').length;
+        g.level++; g.generateLevel(); g.transition = null;
+        out['next' + tier] = g.ownedSummons('sporeling').length;
+    }
+    return out;
+});
+check('risen mushrooms die with the floor below T5 (timed); T5 ones last the floor, then clear',
+    r.live1 === 0 && r.next1 === 0 && r.live5 === 1 && r.next5 === 0, JSON.stringify(r));
+
+// ---------- Necromancer leaves companion-owned allies alone ----------
+r = await run(async () => {
+    const g = window.game; const out = {};
+    const { SKILL_ACTIONS } = await import('/src/game/skillActions.js');
+    const { cx, cy } = window.__one('sporeling', { level: 6 });
+    g.addRisenAlly({ x: cx - 3, y: cy - 3, name: 'Mushroom', icon: 'm', color: '#fff', atk: 1, turnsLeft: 10, owner: 'sporeling' });
+    g.allies.push({ x: cx + 3, y: cy + 3, visualX: cx + 3, visualY: cy + 3, type: 'summon', name: 'Raised Skeleton', turnsLeft: 5, atk: 1, hitFlash: 0, knockX: 0, knockY: 0 });
+    SKILL_ACTIONS.bone_armor.call(g, { power: 1, t5: false });
+    out.shield = g.player.boneShield; out.want = Math.round(g.player.maxHp * 0.25);
+    SKILL_ACTIONS.army_of_the_dead.call(g, { power: 1, t5: false });
+    out.mush = g.ownedSummons('sporeling').length;
+    out.oldSkel = g.allies.some(a => a.name === 'Raised Skeleton' && a.turnsLeft === 5);
+    return out;
+});
+check('necromancer: Bone Armor ignores and Army of the Dead keeps companion-owned allies', r.shield === r.want && r.mush === 1 && !r.oldSkel, JSON.stringify(r));
+
+r = await run(async () => {
+    const { COMPANION_DB } = await import('/src/game/companionData.js');
+    const p = COMPANION_DB.chompers.passive;
+    return { spit: p.spitChance, t4: p.t4SpitChance };
+});
+check('chompers spit chance lives in data (10 / 20)', r.spit === 10 && r.t4 === 20, JSON.stringify(r));
 
 check('no page errors', errors.length === 0, errors.join(' | '));
 await browser.close();

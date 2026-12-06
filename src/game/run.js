@@ -31,6 +31,7 @@ export const runMethods = {
         this.ui.clearLog();
 
         this.inventory = Array(12).fill(null);
+        this.bagBonus = 0;
         this.equipped = { weapon: null, armor: null, shield: null, accessory: null };
         this.talents = [];
         this.relics = [];
@@ -126,6 +127,7 @@ export const runMethods = {
         if (this.player) this.player.titanWall = 0; // Titan Wall never carries into a new run
         this.generateLevel();
         this.spawnParty();
+        this.applyDeepPockets();
         sfx.playVictory();
         music.start();
         music.setTarget(0);
@@ -474,7 +476,7 @@ export const runMethods = {
     serializeRun() {
         return {
             v: 3,
-            level: this.level, player: this.player, inventory: this.inventory, equipped: this.equipped,
+            level: this.level, player: this.player, inventory: this.inventory, equipped: this.equipped, bagBonus: this.bagBonus || 0,
             loadout: this.loadout,
             zones: this.zones || [], smokeClouds: this.smokeClouds || [],
             talents: this.talents, relics: this.relics,
@@ -549,6 +551,7 @@ export const runMethods = {
         this.ui.clearLog();
 
         this.level = data.level; this.player = data.player; this.inventory = data.inventory; this.equipped = data.equipped;
+        this.bagBonus = data.bagBonus || 0; // Deep Pockets slots are already in the saved inventory
         this.player.path = [];
         this.talents = data.talents || []; this.relics = data.relics || []; this.allies = data.allies || [];
         this.migrateLegacyPet();

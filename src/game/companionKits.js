@@ -132,6 +132,7 @@ export const companionKitMethods = {
         const def = COMPANION_DB[c.cid];
         if (def.passive.id === 'stoneskin') c.stoneskin = this.passiveAmount(c);
         if (def.skill.id === 'flare') c.skillCd = 0;
+        c.fungalTurns = 0; // the Fungal Bloom rise window never carries to a new floor
         // Omen: a warning when the floor holds an elite
         if (def.passive.id === 'omen' && !c.down && this.enemies.some(e => e.elite && !e.dying && e.hp > 0)) {
             this.showLoreToast(`${c.icon} ${c.name} caws: something strong waits on this floor.`);
@@ -151,6 +152,7 @@ export const companionKitMethods = {
     tickCompanionKit(c) {
         const pid = COMPANION_DB[c.cid].passive.id;
         const p = this.player;
+        if (c.fungalTurns > 0) c.fungalTurns--;
         if (pid === 'glimmer') {
             const every = this.passiveAmount(c);
             c.glimmerT = (c.glimmerT || 0) + 1;
@@ -378,5 +380,181 @@ Object.assign(companionKitMethods, {
             if (e.hp > 0) for (const s of mods.statuses) this.applyStatus(e, s.type, s.turns, { source: c.name });
         }
         c.gauge = 0; // bonus pecks must not recharge the gauge
+    }
+});
+
+// ---------------------------------------------------------------- Chompers and Sporeling (batch B)
+const SPORELING_CAP = 6;
+// Which companion stat a devoured bag item feeds, by item type
+const DEVOUR_STAT = { weapon: 'atk', armor: 'def', shield: 'def', accessory: 'hp' };
+const DEVOUR_LABEL = { atk: 'ATK', def: 'DEF', hp: 'HP' };
+
+Object.assign(companionKitMethods, {
+    // A standing companion with this passive, or null.
+    standingWithPassive(pid) {
+        return this.companions().find(c => !c.down && COMPANION_DB[c.cid].passive.id === pid) || null;
+    },
+
+    // Deep Pockets: extra bag slots once per run, right after the party is spawned. bagBonus is
+    // saved with the run, and the saved inventory already holds the slots, so a resume adds nothing.
+    applyDeepPockets() {
+        if (this.bagBonus > 0) return;
+        const ch = this.companions().find(c => COMPANION_DB[c.cid].passive.id === 'deep_pockets');
+        if (!ch) { this.bagBonus = 0; return; }
+        const n = this.passiveAmount(ch);
+        for (let i = 0; i < n; i++) this.inventory.push(null);
+        this.bagBonus = n;
+        this.updateInventoryUI();
+    },
+
+    // Non-boss kill hooks: Chompers' spat coin, Sporeling's fungal rise.
+    companionKillKit(enemy) {
+        const ch = this.standingWithPassive('deep_pockets');
+        if (ch && cheb(ch, enemy) <= 3) {
+            const p = COMPANION_DB[ch.cid].passive;
+            const chance = this.companionTier(ch) >= 4 ? p.t4SpitChance : p.spitChance;
+            if (Math.random() * 100 < chance) {
+                this.dropGoldAt(enemy.x, enemy.y, 5 + this.level);
+                this.logMessage(`${ch.name} spits out a coin!`, 'log-loot');
+            }
+        }
+        this.companionFungalRise(enemy);
+    },
+
+    // Greedy: with no aware foe in view, Chompers walks to the nearest gold pile within 4 tiles and
+    // collects it for the player when he steps onto it. Returns whether he acted.
+    companionFetchGold(c) {
+        if (this.personalityOf(c) !== 'greedy' || this.ultimateTargets(c).length > 0) return false;
+        const pile = (this.itemsOnGround || [])
+            .filter(i => i.isGold && cheb(c, i) <= 4)
+            .sort((a, b) => cheb(c, a) - cheb(c, b) || Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
+        if (!pile) return false;
+        let moved = false;
+        if (cheb(c, pile) === 1) {
+            const diagonalPinched = pile.x !== c.x && pile.y !== c.y && this.isDiagonalCornerSolid(pile.x, c.y) && this.isDiagonalCornerSolid(c.x, pile.y);
+            if (this.isFreeSpawnTile(pile.x, pile.y) && !diagonalPinched) { c.x = pile.x; c.y = pile.y; moved = true; }
+        } else {
+            moved = this.companionStep(c, pile);
+        }
+        if (!moved) return false;
+        for (let i = this.itemsOnGround.length - 1; i >= 0; i--) {
+            const it = this.itemsOnGround[i];
+            if (it.isGold && it.x === c.x && it.y === c.y) this.pickupItem(i);
+        }
+        return true;
+    },
+
+    // Devour: out of a fight, once per floor, eats the lowest-value Common bag item that is not
+    // equipped and not arsenal gear, and keeps 25% of its bonus (rounded up, at least +1).
+    companionDevour(c) {
+        if (c.devouredFloor === this.level || this.ultimateTargets(c).length > 0) return false;
+        const equippedIds = new Set(Object.values(this.equipped || {}).filter(Boolean).map(it => it.id));
+        const equippedRefs = new Set(Object.values(this.equipped || {}).filter(Boolean));
+        let idx = -1;
+        this.inventory.forEach((it, i) => {
+            if (!it || it.rarity !== 'common' || it.arsenalId || equippedRefs.has(it) || equippedIds.has(it.id)) return;
+            if (idx === -1 || (it.statBonus || 0) < (this.inventory[idx].statBonus || 0)) idx = i;
+        });
+        if (idx === -1) return false;
+        const item = this.inventory[idx];
+        const stat = DEVOUR_STAT[item.type] || 'hp';
+        const gain = Math.max(1, Math.ceil((item.statBonus || 0) * 0.25));
+        this.inventory[idx] = null;
+        c.devoured = { atk: 0, def: 0, hp: 0, ...(c.devoured || {}) };
+        c.devoured[stat] += gain;
+        c.devouredFloor = this.level;
+        this.refreshCompanionStats(c);
+        this.logMessage(`${c.name} devours ${item.name} (+${gain} ${DEVOUR_LABEL[stat]}).`, 'log-loot');
+        this.spawnDamageNumber(c.x, c.y, `+${gain} ${DEVOUR_LABEL[stat]}`, c.color);
+        this.updateInventoryUI();
+        return true;
+    },
+
+    // Jackpot: swallow the strongest aware foe in view within 4 (a boss first, then elites, then the
+    // toughest normal foe). A non-boss dies outright and its loot is spat out; a boss loses 20% max HP.
+    ultJackpot(c, mods) {
+        const rank = (e) => (e.isBoss ? 2 : e.elite ? 1 : 0);
+        const e = this.ultimateTargets(c, 4)
+            .sort((a, b) => rank(b) - rank(a) || b.maxHp - a.maxHp || b.hp - a.hp)[0];
+        if (!e) { this.logMessage(`${c.name} snaps at nothing.`, 'log-system'); return; }
+        if (this.fxBeam) this.fxBeam(c.x, c.y, e.x, e.y, c.color, 360);
+        c.lastTarget = e;
+        if (e.isBoss) {
+            const dmg = Math.max(1, Math.round(e.maxHp * 0.2 * mods.mult));
+            e.hp -= dmg; e.aware = true;
+            this.triggerHitFlash(e); this.resetGhostDelay(e);
+            this.spawnDamageNumber(e.x, e.y, `-${dmg}`, c.color);
+            this.logMessage(`${c.name} takes a huge bite out of ${e.name} (${dmg})!`, 'log-combat-player');
+            if (e.hp > 0) for (const s of mods.statuses) this.applyStatus(e, s.type, s.turns, { source: c.name });
+            else e.killedBy = c.name;
+            return;
+        }
+        e.hp = 0; e.killedBy = c.name;
+        this.spawnDamageNumber(e.x, e.y, 'JACKPOT!', '#facc15');
+        this.logMessage(`${c.name} swallows ${e.name} whole and spits out the loot!`, 'log-combat-player');
+        // Tier V: one extra rarity roll, 10% for a Legendary
+        const rarity = this.companionTier(c) >= 5 && Math.random() < 0.1 ? 'legendary' : null;
+        this.dropLootAt(e.x, e.y, rarity);
+    },
+
+    // Rot Cloud: a falling Sporeling poisons the foes around it. Its rise window closes.
+    companionKnockedDownKit(c) {
+        if (COMPANION_DB[c.cid].passive.id !== 'rot_cloud') return;
+        c.fungalTurns = 0;
+        const r = this.passiveAmount(c);
+        let n = 0;
+        for (const e of this.enemies) {
+            if (e.dying || e.hp <= 0 || cheb(c, e) > r) continue;
+            this.applyStatus(e, 'poison', 3, { source: c.name });
+            n++;
+        }
+        if (n > 0) this.logMessage(`${c.name} bursts in a rot cloud, poisoning ${n} foe${n > 1 ? 's' : ''}.`, 'log-combat-player');
+        if (this.fxNova) this.fxNova(c.x, c.y, '#84cc16', 1 + r * 0.4, 400);
+    },
+
+    // Room left under the Sporeling summon cap.
+    sporelingRoom() { return Math.max(0, SPORELING_CAP - this.ownedSummons('sporeling').length); },
+
+    companionBloom(c) {
+        if (!this.enemies.some(e => !e.dying && e.hp > 0 && e.aware && cheb(c, e) <= 2)) return false;
+        const want = Math.min(3, this.sporelingRoom());
+        if (want === 0) return false;
+        const mods = this.companionSkillMods(c);
+        let made = 0;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+            if (made >= want) break;
+            if (this.addRisenAlly({ x: c.x + dx, y: c.y + dy, name: 'Sporeling Mini', icon: '🍄', color: c.color, atk: Math.round(c.atk * 0.4 * mods.mult), turnsLeft: 10 + mods.extra, owner: 'sporeling' })) made++;
+        }
+        if (made === 0) return false;
+        this.logMessage(`${c.name} splits off ${made} mini${made > 1 ? 's' : ''}!`, 'log-combat-player');
+        if (this.fxNova) this.fxNova(c.x, c.y, c.color, 1, 320);
+        return true;
+    },
+
+    ultFungalBloom(c, mods) {
+        this.logMessage(`${c.name} bursts into a Fungal Bloom!`, 'log-combat-player');
+        if (this.fxNova) this.fxNova(c.x, c.y, '#84cc16', 2.2, 520);
+        for (const e of this.ultimateTargets(c, 5)) {
+            this.applyStatus(e, 'poison', 4 + mods.extra, { source: c.name });
+            this.applyStatus(e, 'chill', 2 + 1, { source: c.name }); // 2 enemy turns: statuses tick before the enemy acts
+            for (const s of mods.statuses) this.applyStatus(e, s.type, s.turns, { source: c.name });
+        }
+        c.fungalTurns = 6 + mods.extra;
+        c.fungalMult = mods.mult;
+    },
+
+    // A poisoned foe dying inside the Fungal Bloom window rises as an allied Mushroom.
+    companionFungalRise(enemy) {
+        const s = this.companions().find(c => !c.down && c.fungalTurns > 0);
+        if (!s) return;
+        const poisoned = this.hasStatus(enemy, 'poison') || enemy.killedBy === 'poison' || enemy.killedBy === s.name;
+        if (!poisoned || this.sporelingRoom() === 0) return;
+        const floorLong = this.companionTier(s) >= 5;
+        const a = this.addRisenAlly({
+            x: enemy.x, y: enemy.y, name: 'Mushroom', icon: '🍄', color: '#a3b18a',
+            atk: Math.round(s.atk * 0.5 * (s.fungalMult || 1)), owner: 'sporeling',
+            ...(floorLong ? { floorLong: true } : { turnsLeft: 10 })
+        });
+        if (a) this.logMessage(`${enemy.name} rises as a mushroom!`, 'log-combat-player');
     }
 });

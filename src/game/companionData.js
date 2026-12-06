@@ -156,9 +156,9 @@ export const COMPANION_DB = {
         role: 'Wildcard', personality: 'greedy',
         base: { hp: 80, atk: 7, def: 6, spd: 80, crit: 8 },
         favouriteFood: 'gold_coins', eatsAnything: true, unlockCost: 250,
-        passive: { id: 'deep_pockets', name: 'Deep Pockets', desc: '+2 bag slots for the run; 10% chance to spit 5+depth gold on a nearby kill (+3 slots and 20% at Tier IV).', value: 2, t4Value: 3 },
-        skill: { id: 'devour', name: 'Devour', desc: 'Eats a common item from your bag, once per floor, out of combat.', cooldown: 20 },
-        ultimate: { id: 'jackpot', name: 'Jackpot', desc: 'Bursts open and showers the room in coins and strikes.', t5Desc: 'The jackpot pays out twice.' },
+        passive: { id: 'deep_pockets', name: 'Deep Pockets', desc: '+2 bag slots for the run if he starts it with you; 10% chance to spit out 5+depth gold when a foe dies within 3 tiles (+3 slots and 20% at Tier IV). Out of a fight he fetches gold within 4 tiles for you.', value: 2, t4Value: 3, spitChance: 10, t4SpitChance: 20 },
+        skill: { id: 'devour', name: 'Devour', desc: 'Once per floor, with no foe in view: eats the weakest Common item in your bag (never equipped or arsenal gear) and keeps 25% of its bonus, at least +1.', cooldown: 20 },
+        ultimate: { id: 'jackpot', name: 'Jackpot', desc: 'Swallows the strongest foe in view within 4 tiles (elites first) and spits out its loot. A boss loses 20% of its max HP instead.', t5Desc: 'The loot gets an extra roll: 10% chance of a Legendary.' },
         barks: {
             boss: 'Chompers snaps his lid shut and rattles.',
             lowHp: 'Chompers clacks weakly, a coin falling out.',
@@ -174,8 +174,8 @@ export const COMPANION_DB = {
         base: { hp: 50, atk: 5, def: 3, spd: 90, crit: 5 },
         favouriteFood: 'rotten_log', unlockCost: 140,
         passive: { id: 'rot_cloud', name: 'Rot Cloud', desc: 'When knocked down, poisons foes within 1 tile for 3 turns (2 tiles at Tier IV).', value: 1, t4Value: 2 },
-        skill: { id: 'bloom', name: 'Bloom', desc: 'Sprouts small mushroom allies that fight for a few turns.', cooldown: 12 },
-        ultimate: { id: 'fungal_bloom', name: 'Fungal Bloom', desc: 'Mushrooms erupt across the room and poison foes in view.', t5Desc: 'The mushrooms linger beyond the floor.' },
+        skill: { id: 'bloom', name: 'Bloom', desc: 'With a foe within 2 tiles, splits off up to 3 Sporeling Minis (40% of its attack) for 10 turns. At most 6 sporeling allies at once.', cooldown: 12 },
+        ultimate: { id: 'fungal_bloom', name: 'Fungal Bloom', desc: 'Poisons foes in view within 5 tiles for 4 turns and chills them for 2. For 6 turns, a poisoned foe that dies rises as an allied Mushroom (50% of its attack) for 10 turns.', t5Desc: 'Risen mushrooms last the whole floor.' },
         barks: {
             boss: 'The sporeling puffs a nervous cloud of spores.',
             lowHp: 'The sporeling wilts, cap drooping.',

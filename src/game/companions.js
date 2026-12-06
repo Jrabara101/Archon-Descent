@@ -9,8 +9,8 @@ const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
 const sum = (list, key) => list.reduce((s, e) => s + (e[key] || 0), 0);
 
 // Skill / ultimate id -> engine method. An id with no entry fires nothing (data-only companions are safe).
-const SKILL_HANDLERS = { pounce: 'companionPounce', cinder_breath: 'companionCinderBreath', intercept: 'companionIntercept', flare: 'companionFlare', mending_dust: 'companionMendingDust', shadow_swap: 'companionShadowSwap', peck: 'companionPeck' };
-const ULT_HANDLERS = { alpha_howl: 'ultAlphaHowl', wyrmfire: 'ultWyrmfire', titan_wall: 'ultTitanWall', soulbloom: 'ultSoulbloom', sanctuary: 'ultSanctuary', nine_shadows: 'ultNineShadows', murder_of_crows: 'ultMurderOfCrows' };
+const SKILL_HANDLERS = { pounce: 'companionPounce', cinder_breath: 'companionCinderBreath', intercept: 'companionIntercept', flare: 'companionFlare', mending_dust: 'companionMendingDust', shadow_swap: 'companionShadowSwap', peck: 'companionPeck', devour: 'companionDevour', bloom: 'companionBloom' };
+const ULT_HANDLERS = { alpha_howl: 'ultAlphaHowl', wyrmfire: 'ultWyrmfire', titan_wall: 'ultTitanWall', soulbloom: 'ultSoulbloom', sanctuary: 'ultSanctuary', nine_shadows: 'ultNineShadows', murder_of_crows: 'ultMurderOfCrows', jackpot: 'ultJackpot', fungal_bloom: 'ultFungalBloom' };
 
 export const companionMethods = {
     companionsAllowed() { return !this.trialMode; },
@@ -39,6 +39,8 @@ export const companionMethods = {
             const t = item && gearTier(item, s.tier);
             if (t && t.stats) for (const [k, v] of Object.entries(t.stats)) gearStats[k] = (gearStats[k] || 0) + v;
         }
+        // Devour (Chompers): stats eaten from bag items stack on top of gear for the run
+        if (c.devoured) for (const [k, v] of Object.entries(c.devoured)) gearStats[k] = (gearStats[k] || 0) + v;
         const tier = Math.max(1, this.companionState(c.cid).tier || 1);
         const st = companionStats(c.cid, { level: c.level, tier, gearStats, loyalty: loyaltyState(c.affection) });
         const ratio = c.maxHp > 0 && c.hp > 0 ? Math.min(1, c.hp / c.maxHp) : 1;
@@ -166,6 +168,7 @@ export const companionMethods = {
             .filter(e => !e.dying && e.hp > 0 && e.aware && cheb(c, e) <= 6 && cheb(e, this.player) <= this.huntRange(c) && this.fog[e.y] && this.fog[e.y][e.x] === 2)
             .sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
         if (hunt && this.companionStep(c, hunt)) return;
+        if (this.companionFetchGold(c)) return; // Chompers (greedy)
         this.companionFollow(c);
     },
 
@@ -280,6 +283,7 @@ export const companionMethods = {
     knockDownCompanion(c, sourceName) {
         Object.assign(c, { down: true, hp: 0, gauge: 0, statuses: [] });
         this.logMessage(`${c.name} is knocked down${sourceName ? ` by ${sourceName}` : ''}!`, 'log-combat-enemy');
+        this.companionKnockedDownKit(c); // Rot Cloud
         this.companionBark(c, 'down');
     },
 
