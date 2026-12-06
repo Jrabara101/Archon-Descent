@@ -52,7 +52,7 @@ export const combatMethods = {
         return dmg;
     },
 
-    applyDamageToEnemy(enemy, rawDmg) {
+    applyDamageToEnemy(enemy, rawDmg, opts = {}) {
         // Warded affix: a shield that swallows one hit, then recharges a few turns later
         if (enemy.wardCharge > 0) {
             enemy.wardCharge = 0;
@@ -76,13 +76,19 @@ export const combatMethods = {
             mult *= 1 + (this.passiveT5('opportunist') ? 0.35 : this.passiveValue('opportunist', 0.2));
             this.passiveSignal('opportunist');
         }
-        // Ratio mitigation by the enemy's DEF, ±10% spread, rounded once (spec 5.2)
-        return computeHit(rawDmg, enemy.def, { mult });
+        // Ratio mitigation by the enemy's DEF (reduced by armor pierce if supplied), ±10% spread, rounded once (spec 5.2)
+        const pierce = Math.min(75, Math.max(0, opts.pierce || 0));
+        const effDef = Math.max(0, (enemy.def || 0) * (1 - pierce / 100));
+        return computeHit(rawDmg, effDef, { mult });
     },
 
     // [old] 
     applyStatus(entity, type, turns, opts = {}) {
         if (entity === this.player && type === 'chill' && this.relics && this.relics.includes('frost_walker')) return;
+        if (entity && entity.type === 'companion' && type === 'blind' && (entity.blindResist || 0) > 0 && Math.random() < entity.blindResist / 100) {
+            this.spawnDamageNumber(entity.x, entity.y, 'RESIST', '#7dd3fc');
+            return;
+        }
         if (!entity.statuses) entity.statuses = [];
         // Elemental Attunement (Mage passive): burn and chill on enemies last longer
         if (entity !== this.player && (type === 'burn' || type === 'chill') && this.hasPassive('elemental_attunement')) {

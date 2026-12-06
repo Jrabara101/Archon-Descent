@@ -555,6 +555,7 @@ export const runMethods = {
         this.player.path = [];
         this.talents = data.talents || []; this.relics = data.relics || []; this.allies = data.allies || [];
         this.migrateLegacyPet();
+        for (const c of this.companions()) this.refreshCompanionStats(c, { keepHp: true });
         this.shopOffer = data.shopOffer || null;
         this.playerTraps = data.playerTraps || []; this.ambushTriggers = data.ambushTriggers || [];
         this.hordeTriggers = data.hordeTriggers || []; this.hordeState = data.hordeState || null; this.hordeBreatherTimer = 0;

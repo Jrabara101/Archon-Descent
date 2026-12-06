@@ -31,7 +31,7 @@ export const companionMethods = {
         return c;
     },
 
-    refreshCompanionStats(c) {
+    refreshCompanionStats(c, { keepHp = false } = {}) {
         const gearStats = {};
         for (const slot of ['weapon', 'armor']) {
             const s = c.gear && c.gear[slot];
@@ -44,8 +44,8 @@ export const companionMethods = {
         const tier = Math.max(1, this.companionState(c.cid).tier || 1);
         const st = companionStats(c.cid, { level: c.level, tier, gearStats, loyalty: loyaltyState(c.affection) });
         const ratio = c.maxHp > 0 && c.hp > 0 ? Math.min(1, c.hp / c.maxHp) : 1;
-        Object.assign(c, { maxHp: st.maxHp, atk: st.atk, def: st.def, spd: st.spd, crit: st.crit });
-        c.hp = c.down ? 0 : Math.max(1, Math.round(st.maxHp * ratio));
+        Object.assign(c, { maxHp: st.maxHp, atk: st.atk, def: st.def, spd: st.spd, crit: st.crit, pierce: st.pierce, blindResist: st.blindResist });
+        c.hp = c.down ? 0 : (keepHp ? Math.min(st.maxHp, Math.max(1, c.hp || st.maxHp)) : Math.max(1, Math.round(st.maxHp * ratio)));
     },
 
     // Stand every given companion on a free tile next to the player (falls back to the player's tile).
@@ -210,6 +210,10 @@ export const companionMethods = {
     },
 
     companionAttack(c, enemy, mult = 1, opts = {}) {
+        if (this.hasStatus(c, 'blind') && Math.random() >= (c.blindResist || 0) / 100) {
+            this.spawnDamageNumber(c.x, c.y, 'MISS', '#94a3b8');
+            return 0;
+        }
         let raw = c.atk * mult;
         if (c.wyrmTurns > 0) raw *= 1.3;
         if (COMPANION_DB[c.cid].passive.id === 'pack_instinct' && enemy === this.lastPlayerTarget) raw *= 1 + this.passiveAmount(c) / 100;
@@ -217,7 +221,7 @@ export const companionMethods = {
         for (const e of weapon) if (e.kind === 'bonusVsStatus' && this.hasStatus(enemy, e.status)) raw *= 1 + e.pct / 100;
         const crit = !!opts.forceCrit || Math.random() < (c.crit || 0) / 100;
         if (crit) raw *= 1.5;
-        const dmg = this.applyDamageToEnemy(enemy, raw);
+        const dmg = this.applyDamageToEnemy(enemy, raw, { pierce: c.pierce || 0 });
         enemy.hp -= dmg;
         enemy.aware = true;
         c.lastTarget = enemy;
@@ -570,6 +574,38 @@ export const companionMethods = {
         this.emitHud();
         this.saveAutosave();
         return { ok: true, message: `${c.name} is revived.` };
+    },
+
+    // Endless Mode respite between waves: heal standing companions 25% + refresh per-wave kits;
+    // revive downed companions at 50% HP every 3rd wave cleared.
+    companionEndlessBreather() {
+        const list = this.companions();
+        if (list.length === 0) return;
+        for (const c of list) {
+            if (c.down) continue;
+            const heal = Math.min(c.maxHp - c.hp, Math.ceil(c.maxHp * 0.25));
+            if (heal > 0) {
+                c.hp += heal;
+                this.spawnDamageNumber(c.x, c.y, `+${heal}`, '#34d399');
+            }
+            this.companionKitFloorStart(c);
+        }
+        if (this.endlessWave > 0 && this.endlessWave % 3 === 0) {
+            const revived = [];
+            for (const c of list) {
+                if (!c.down) continue;
+                c.down = false;
+                c.gauge = 0;
+                c.statuses = [];
+                this.refreshCompanionStats(c);
+                c.hp = Math.max(1, Math.ceil(c.maxHp * 0.5));
+                this.logMessage(`${c.name} rallies for the next wave!`, 'log-system');
+                this.companionBark(c, 'revived');
+                this.companionKitFloorStart(c);
+                revived.push(c);
+            }
+            if (revived.length > 0) this.placeCompanionsNearPlayer(revived);
+        }
     },
 
     // The run is over: each party companion banks bond XP for the next visit.

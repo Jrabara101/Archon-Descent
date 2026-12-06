@@ -842,6 +842,7 @@ export const generationMethods = {
         sfx.playLevelUp();
         this.player.hp = Math.min(this.player.maxHp, this.player.hp + Math.ceil(this.player.maxHp * 0.15));
         this.player.mp = Math.min(this.player.maxMp, this.player.mp + Math.ceil(this.player.maxMp * 0.15));
+        this.companionEndlessBreather();
         this.updateStatsUI();
     },
 

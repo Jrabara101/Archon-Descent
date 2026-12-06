@@ -475,7 +475,7 @@ r = await run(async () => {
     g.startGame('warrior'); g.ui.closeAllModals(); g.transition = null;
     return { br, en, normal: g.companions().map(c => c.level) };
 });
-check('FIX Boss Rush companions start at min(10, max(1, floor(lvl/2)))', r.br.levels.length === 2 && r.br.want > 1 && r.br.levels.every(l => l === r.br.want), JSON.stringify(r));
+check('FIX Boss Rush companions start at min(50, max(1, round(lvl*0.8)))', r.br.levels.length === 2 && r.br.want > 1 && r.br.levels.every(l => l === r.br.want), JSON.stringify(r));
 check('FIX Endless companions start at the same rule', r.en.levels.length === 2 && r.en.levels.every(l => l === r.en.want), JSON.stringify(r));
 check('FIX normal runs still start companions at level 1', r.normal.every(l => l === 1), JSON.stringify(r));
 
@@ -493,6 +493,95 @@ check('FIX lastTarget is not written to the autosave; +10 same-target bonus stil
 
 r = await run(async () => { const { COMPANION_DB } = await import('/src/game/companionData.js'); return COMPANION_DB.wolf.name; });
 check('FIX wolf is named Spirit Wolf', r === 'Spirit Wolf', r);
+
+// ---------- Lv 50 scaling, armor pierce, blind resist, save hydration, Endless recovery ----------
+r = await run(() => {
+    const g = window.game;
+    g.meta.companions = { ...g.meta.companions, wolf: { unlocked: true, tier: 1, bondXp: 0 } };
+    window.__arena(['wolf']);
+    const w = g.companions()[0];
+    g.grantCompanionXp(1_000_000);
+    return { level: w.level, xp: w.xp, pierce: w.pierce, blindResist: w.blindResist, spd: w.spd, crit: w.crit, maxHp: w.maxHp, atk: w.atk, def: w.def };
+});
+check('Lv 50 huge XP burst caps cleanly at 50 with full derived stats', r.level === 50 && r.xp === 0 && r.pierce === 40 && r.blindResist === 60 && r.spd === 160 && r.crit === 30 && r.maxHp === 474 && r.atk === 84 && r.def === 51, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const { cx, cy } = window.__arena(['wolf']);
+    const w = g.companions()[0]; window.__put(w, cx + 1, cy);
+    w.atk = 80; w.crit = 0;
+    const e1 = window.__foe(cx + 2, cy, { def: 100, statuses: [] });
+    const e2 = window.__foe(cx + 2, cy + 1, { def: 100, statuses: [] });
+    const rnd = Math.random; Math.random = () => 0.5;
+    try {
+        w.pierce = 0; const plain = g.companionAttack(w, e1);
+        w.pierce = 40; const pierced = g.companionAttack(w, e2);
+        return { plain, pierced };
+    } finally { Math.random = rnd; }
+});
+check('Armor pierce increases companion damage against high-DEF foes', r.pierced > r.plain && r.plain > 0, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const { cx, cy } = window.__arena(['wolf']);
+    const w = g.companions()[0]; window.__put(w, cx + 1, cy);
+    w.level = 50; g.refreshCompanionStats(w);
+    const e = window.__foe(cx + 2, cy, { statuses: [] });
+    const rnd = Math.random;
+    try {
+        Math.random = () => 0.2;
+        g.applyStatus(w, 'blind', 3);
+        const resistedOnApply = !g.hasStatus(w, 'blind');
+        Math.random = () => 0.9;
+        g.applyStatus(w, 'blind', 3);
+        const landedOnHighRoll = g.hasStatus(w, 'blind');
+        const missedWhileBlind = g.companionAttack(w, e);
+        Math.random = () => 0.2;
+        const struckThroughBlind = g.companionAttack(w, e);
+        return { resistedOnApply, landedOnHighRoll, missedWhileBlind, struckThroughBlind, blindResist: w.blindResist };
+    } finally { Math.random = rnd; }
+});
+check('Blind resist blocks blind on apply and lets companion strike through blind', r.blindResist === 60 && r.resistedOnApply && r.landedOnHighRoll && r.missedWhileBlind === 0 && r.struckThroughBlind > 0, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; window.__arena(['wolf', 'drake']);
+    const [w, d] = g.companions();
+    w.level = 25; g.refreshCompanionStats(w); w.hp = Math.floor(w.maxHp / 2);
+    const halfHp = w.hp;
+    d.level = 25; g.refreshCompanionStats(d); d.down = true; d.hp = 0;
+    g.saveAutosave();
+    const saved = JSON.parse(localStorage.getItem('archonDescent_autosave'));
+    for (const a of saved.allies) { delete a.pierce; delete a.blindResist; }
+    localStorage.setItem('archonDescent_autosave', JSON.stringify(saved));
+    g.resumeRun(); g.ui.closeAllModals(); g.transition = null;
+    const rw = g.companions().find(c => c.cid === 'wolf');
+    const rd = g.companions().find(c => c.cid === 'drake');
+    return {
+        halfHp,
+        w: { hp: rw.hp, maxHp: rw.maxHp, pierce: rw.pierce, blindResist: rw.blindResist, down: rw.down },
+        d: { hp: rd.hp, pierce: rd.pierce, blindResist: rd.blindResist, down: rd.down }
+    };
+});
+check('Legacy autosave hydrates pierce and blindResist without reviving downed allies or altering HP', r.w.pierce === 15 && r.w.blindResist === 23 && Math.abs(r.w.hp - r.halfHp) <= 1 && !r.w.down && r.d.pierce === 15 && r.d.blindResist === 23 && r.d.down && r.d.hp === 0, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game;
+    g.meta.companions = { ...g.meta.companions, golem: { unlocked: true, tier: 1, bondXp: 0 }, wolf: { unlocked: true, tier: 1, bondXp: 0 } };
+    g.meta.partySlots = 2; g.meta.party = ['golem', 'wolf'];
+    g.startEndless('warrior'); g.ui.closeAllModals(); g.transition = null;
+    const golem = g.companions().find(c => c.cid === 'golem');
+    const wolf = g.companions().find(c => c.cid === 'wolf');
+    golem.hp = Math.floor(golem.maxHp / 2);
+    const startHp = golem.hp;
+    golem.stoneskin = 0; golem.affection = 60;
+    wolf.down = true; wolf.hp = 0; wolf.statuses = [{ type: 'poison', turns: 3 }];
+    g.endlessWave = 1; g.startEndlessBreather();
+    const w1 = { golemHp: golem.hp, expectedHp: Math.min(golem.maxHp, startHp + Math.ceil(golem.maxHp * 0.25)), stoneskin: golem.stoneskin, aff: golem.affection, wolfDown: wolf.down };
+    g.endlessWave = 2; g.startEndlessBreather();
+    const w2 = { wolfDown: wolf.down };
+    g.endlessWave = 3; g.startEndlessBreather();
+    const w3 = { wolfDown: wolf.down, wolfHp: wolf.hp, expectedRevive: Math.max(1, Math.ceil(wolf.maxHp * 0.5)), statuses: wolf.statuses.length, dist: Math.max(Math.abs(wolf.x - g.player.x), Math.abs(wolf.y - g.player.y)) };
+    return { w1, w2, w3 };
+});
+check('Endless breather heals standing 25% + refreshes Stoneskin without affection decay; revives downed on wave 3', r.w1.golemHp === r.w1.expectedHp && r.w1.stoneskin >= 1 && r.w1.aff === 60 && r.w1.wolfDown && r.w2.wolfDown && !r.w3.wolfDown && r.w3.wolfHp === r.w3.expectedRevive && r.w3.statuses === 0 && r.w3.dist <= 3, JSON.stringify(r));
 
 check('no page errors', errors.length === 0, errors.join(' | '));
 await browser.close();
