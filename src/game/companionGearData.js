@@ -1,6 +1,6 @@
 // ============================================================================
 // --- COMPANION GEAR DATA (spec section 9) ---
-// Wolf and Drake: 5 weapons + 5 armors each, Tiers I-V. Pure data.
+// All 9 companions: 5 weapons + 5 armors each (90 items), Tiers I-V. Pure data.
 // Each tier's `effects` is cumulative: the effects active at that tier.
 // ============================================================================
 
@@ -34,10 +34,12 @@ const HARNESS = [
 // theme(lv) builds the theme effect at strength 1 or 2; stats rise 25% per tier.
 // Names the companion's own skill/ultimate and the effect it gains (spec: gear text must say what changes).
 function modText(name, e) {
+    if (e.text) return `${name} ${e.text}.`;
     const bits = [];
     if (e.dmgPct) bits.push(`deals +${e.dmgPct}% damage`);
     if (e.healPlayerPct) bits.push(`heals the player ${e.healPlayerPct}%`);
-    if (e.extraTurns) bits.push(`lasts ${e.extraTurns} turn longer`);
+    if (e.extraTurns) bits.push(`lasts ${e.extraTurns} turn${e.extraTurns > 1 ? 's' : ''} longer`);
+    if (e.extraRadius) bits.push(`reaches +${e.extraRadius} tile${e.extraRadius > 1 ? 's' : ''} further`);
     if (e.addStatus) bits.push(`inflicts ${e.addStatus.type} for ${e.addStatus.turns} turn${e.addStatus.turns > 1 ? 's' : ''}`);
     return `${name} ${bits.join(' and ')}.`;
 }
@@ -98,7 +100,98 @@ export const COMPANION_GEAR = Object.fromEntries([
     A('drake', 'Obsidian Hide', '⬛', 50, { def: 5, hp: 15 }, (l) => ({ kind: 'dodge', chance: l === 1 ? 0.1 : 0.16 }), { kind: 'guardPlayer', pct: 8 }, skill({ dmgPct: 10 }), ult({ healPlayerPct: 10 }), 'Glassy block (dodge)'),
     A('drake', 'Smoulder Cloak', '🧣', 45, { def: 2, hp: 25 }, (l) => ({ kind: 'regen', hp: l === 1 ? 2 : 3 }), { kind: 'thorns', pct: 10 }, burnSk, ult({ healPlayerPct: 10 }), 'Fire immunity (regen)'),
     A('drake', 'Hoardguard Mail', '💰', 55, { def: 4, hp: 20 }, (l) => ({ kind: 'goldOnHit', amount: l === 1 ? 2 : 4 }), { kind: 'thorns', pct: 10 }, skill({ dmgPct: 10 }), ult({ dmgPct: 15 }), 'Gold when struck'),
-    A('drake', 'Wyrmheart Aegis', '❤️‍🔥', 60, { def: 3, hp: 30 }, (l) => ({ kind: 'regen', hp: l === 1 ? 2 : 4 }), { kind: 'guardPlayer', pct: 8 }, burnSk, ult({ healPlayerPct: 15 }), 'Heart of fire (regen)')
+    A('drake', 'Wyrmheart Aegis', '❤️‍🔥', 60, { def: 3, hp: 30 }, (l) => ({ kind: 'regen', hp: l === 1 ? 2 : 4 }), { kind: 'guardPlayer', pct: 8 }, burnSk, ult({ healPlayerPct: 15 }), 'Heart of fire (regen)'),
+
+    // --- Bulwark Golem weapons ---
+    W('golem', 'Quake Fists', '🥊', 55, { atk: 3 }, (l) => oh('stun', l === 1 ? 0.12 : 0.2, 1), oh('chill', 0.15, 2), stunSk, ult({ addStatus: { type: 'stun', turns: 1 }, text: 'stuns nearby foes for 1 turn on cast' }), 'Heavy quake blows (stun)'),
+    W('golem', 'Boulder Hurl', '🪨', 50, { atk: 4 }, (l) => oh('chill', l === 1 ? 0.18 : 0.28, 2), { kind: 'bonusVsStatus', status: 'chill', pct: 15 }, skill({ addStatus: { type: 'chill', turns: 2 } }), ult({ dmgPct: 20, text: 'reflects +20% more damage' }), 'Crushing stone impact (ranged as chill + bonus)'),
+    W('golem', 'Spiked Knuckles', '⚙️', 60, { atk: 4, def: 1 }, (l) => ({ kind: 'thorns', pct: l === 1 ? 15 : 25 }), oh('bleed', 0.15, 3), skill({ addStatus: { type: 'bleed', turns: 3 } }), ult({ dmgPct: 25, text: 'reflects +25% more damage' }), 'Spiked gauntlets (thorns on attack)'),
+    W('golem', 'Magnetite Grip', '🧲', 65, { atk: 3, def: 2 }, (l) => oh('marked', l === 1 ? 0.2 : 0.3, 3), { kind: 'guardPlayer', pct: 6 }, skill({ extraTurns: 1 }), ult({ extraTurns: 1 }), 'Magnetic grip (pull as mark + guard)'),
+    W('golem', 'Runehammer Arms', '🔨', 75, { atk: 5 }, (l) => oh('stun', l === 1 ? 0.15 : 0.22, 1), { kind: 'thorns', pct: 15 }, skill({ addStatus: { type: 'stun', turns: 1 }, extraTurns: 1 }), ult({ dmgPct: 25, extraTurns: 1, text: 'reflects +25% more damage and lasts 1 turn longer' }), 'Runic shockwave arms (stun + thorns)'),
+    // --- Bulwark Golem armors ---
+    A('golem', 'Granite Shell', '🪨', 40, { def: 5, hp: 25 }, (l) => ({ kind: 'guardPlayer', pct: l === 1 ? 8 : 14 }), { kind: 'thorns', pct: 10 }, skill({ extraTurns: 1 }), ult({ healPlayerPct: 10 }), 'Dense granite plating (DEF + guards player)'),
+    A('golem', 'Mirror Plating', '🪞', 55, { def: 4, hp: 20 }, (l) => ({ kind: 'thorns', pct: l === 1 ? 20 : 32 }), { kind: 'guardPlayer', pct: 6 }, skill({ addStatus: { type: 'blind', turns: 2 } }), ult({ dmgPct: 30, text: 'reflects +30% more damage' }), 'Polished reflect plating (thorns)'),
+    A('golem', 'Moss Mantle', '🌿', 45, { def: 3, hp: 30 }, (l) => ({ kind: 'regen', hp: l === 1 ? 2 : 4 }), { kind: 'guardPlayer', pct: 6 }, skill({ extraTurns: 1 }), ult({ healPlayerPct: 15 }), 'Living moss mantle (regen)'),
+    A('golem', 'Rune Core', '🔷', 60, { def: 4, hp: 25 }, (l) => ({ kind: 'dodge', chance: l === 1 ? 0.1 : 0.16 }), { kind: 'regen', hp: 2 }, skill({ addStatus: { type: 'cursed', turns: 3 } }), ult({ extraTurns: 1 }), 'Warding rune core (spell resist as dodge)'),
+    A('golem', 'Fortress Frame', '🏰', 70, { def: 6, hp: 30 }, (l) => ({ kind: 'guardPlayer', pct: l === 1 ? 10 : 16 }), { kind: 'thorns', pct: 15 }, skill({ extraRadius: 1, text: 'taunt radius +1 tile' }), ult({ extraTurns: 1, healPlayerPct: 10 }), 'Bastion frame (taunt radius +1 at Tier IV)'),
+
+    // --- Lantern Wisp weapons ---
+    W('wisp', 'Spark Mote', '⚡', 50, { atk: 3 }, (l) => oh('stun', l === 1 ? 0.12 : 0.2, 1), { kind: 'mpOnHit', mp: 1 }, skill({ addStatus: { type: 'stun', turns: 1 }, text: 'stuns aware foes in range for 1 turn' }), ult({ addStatus: { type: 'stun', turns: 1 }, text: 'stuns foes in view for 1 turn' }), 'Crackling spark (shock as stun)'),
+    W('wisp', 'Sunbeam Lens', '🔆', 55, { atk: 3 }, (l) => oh('blind', l === 1 ? 0.2 : 0.32, 2), { kind: 'bonusVsStatus', status: 'blind', pct: 15 }, skill({ addStatus: { type: 'blind', turns: 3 }, text: 'blinds aware foes in range for 2 attacks' }), ult({ addStatus: { type: 'blind', turns: 3 }, text: 'blinds foes in view for 2 attacks' }), 'Focused light beam (blind on hit)'),
+    W('wisp', 'Will-o-Fire', '🔥', 60, { atk: 4 }, (l) => oh('burn', l === 1 ? 0.22 : 0.34, 3), { kind: 'bonusVsStatus', status: 'burn', pct: 15 }, skill({ addStatus: { type: 'burn', turns: 3 }, text: 'burns aware foes in range for 3 turns' }), ult({ addStatus: { type: 'burn', turns: 3 }, text: 'burns foes in view for 3 turns' }), 'Trailing ember flame (burn on hit)'),
+    W('wisp', 'Starshard', '✨', 65, { atk: 4, crit: 6 }, (l) => ({ kind: 'bonusVsStatus', status: 'marked', pct: l === 1 ? 15 : 25 }), oh('marked', 0.2, 3), skill({ dmgPct: 10, text: 'restores 10% of your max MP' }), ult({ dmgPct: 20, text: 'restores +10% more MP' }), 'Starlight prism (crit + bonus vs marked)'),
+    W('wisp', 'Echo Flame', '🕯️', 75, { atk: 5, spd: 15 }, (l) => oh('burn', l === 1 ? 0.2 : 0.3, 2), { kind: 'mpOnHit', mp: 2 }, skill({ extraRadius: 2, text: 'reaches +2 tiles further' }), ult({ dmgPct: 30, text: 'restores +15% more MP' }), 'Echoing twin flame (faster strikes as SPD + burn)'),
+    // --- Lantern Wisp armors ---
+    A('wisp', 'Glass Shell', '🫧', 45, { def: 2, hp: 15 }, (l) => ({ kind: 'guardPlayer', pct: l === 1 ? 8 : 14 }), { kind: 'regen', hp: 1 }, skill({ dmgPct: 10, text: 'restores 10% of your max MP' }), ult({ healPlayerPct: 10 }), 'Arcane glass shell (mana shield as guard)'),
+    A('wisp', 'Shimmer Veil', '🌫️', 50, { def: 2, hp: 15 }, (l) => ({ kind: 'dodge', chance: l === 1 ? 0.14 : 0.24 }), { kind: 'regen', hp: 1 }, skill({ addStatus: { type: 'blind', turns: 2 }, text: 'blinds aware foes in range' }), ult({ healPlayerPct: 12 }), 'Flickering veil (dodge)'),
+    A('wisp', 'Candle Ward', '🕯️', 45, { def: 2, hp: 20 }, (l) => ({ kind: 'regen', hp: l === 1 ? 2 : 3 }), { kind: 'guardPlayer', pct: 6 }, skill({ extraRadius: 2, text: 'reaches +2 tiles further' }), ult({ dmgPct: 20, text: 'restores +10% more MP' }), 'Bright candle ward (light as wider Flare reach at Tier IV)'),
+    A('wisp', 'Prism Coat', '🌈', 60, { def: 3, hp: 20 }, (l) => ({ kind: 'thorns', pct: l === 1 ? 18 : 28 }), { kind: 'dodge', chance: 0.1 }, skill({ addStatus: { type: 'cursed', turns: 3 }, text: 'curses aware foes in range' }), ult({ addStatus: { type: 'cursed', turns: 3 }, text: 'curses foes in view' }), 'Refracting prism coat (reflect magic as thorns)'),
+    A('wisp', 'Beacon Halo', '😇', 65, { def: 3, hp: 20, crit: 5 }, (l) => ({ kind: 'guardPlayer', pct: l === 1 ? 10 : 15 }), { kind: 'regen', hp: 2 }, skill({ extraRadius: 2, text: 'reaches +2 tiles further' }), ult({ healPlayerPct: 15, dmgPct: 20, text: 'heals the player 15% and restores +10% more MP' }), 'Guiding halo (+5% crit + guards player)'),
+
+    // --- Nyx weapons ---
+    W('nyx', 'Shadow Claws', '🐾', 55, { atk: 4, crit: 8 }, (l) => ({ kind: 'execute', belowPct: l === 1 ? 15 : 22 }), oh('bleed', 0.18, 3), skill({ addStatus: { type: 'bleed', turns: 3 } }), ult({ dmgPct: 20 }), 'Razor shadow claws (high crit + execute)'),
+    W('nyx', 'Venom Whiskers', '🐍', 55, { atk: 4 }, (l) => oh('poison', l === 1 ? 0.25 : 0.35, 3), { kind: 'bonusVsStatus', status: 'poison', pct: 15 }, skill({ addStatus: { type: 'poison', turns: 3 } }), ult({ addStatus: { type: 'poison', turns: 3 } }), 'Venom-tipped barbs (poison on hit)'),
+    W('nyx', 'Silent Talons', '🗡️', 65, { atk: 5, crit: 6 }, (l) => ({ kind: 'bonusVsStatus', status: 'blind', pct: l === 1 ? 20 : 35 }), oh('blind', 0.15, 2), skill({ addStatus: { type: 'blind', turns: 2 } }), ult({ dmgPct: 25 }), 'Silent ambush talons (stealth strike as bonus vs blinded)'),
+    W('nyx', 'Moonlit Fang', '🌕', 70, { atk: 5 }, (l) => ({ kind: 'lifesteal', pct: l === 1 ? 20 : 35 }), oh('bleed', 0.2, 3), skill({ extraTurns: 1 }), ult({ healPlayerPct: 15 }), 'Blood-drinking fang (lifesteal)'),
+    W('nyx', 'Nine-Lives Bell', '🔔', 75, { atk: 4, crit: 10 }, (l) => ({ kind: 'dodge', chance: l === 1 ? 0.1 : 0.18 }), { kind: 'lifesteal', pct: 15 }, skill({ extraTurns: 1 }), ult({ extraTurns: 2, text: 'gains +2 extra strikes' }), 'Lucky shadow bell (crit + extra Nine Shadows strikes)'),
+    // --- Nyx armors ---
+    A('nyx', 'Shade Silk', '🕸️', 45, { def: 2, hp: 15 }, (l) => ({ kind: 'dodge', chance: l === 1 ? 0.15 : 0.25 }), { kind: 'regen', hp: 1 }, skill({ extraTurns: 1 }), ult({ extraTurns: 1, text: 'gains +1 extra strike' }), 'Elusive shade silk (dodge)'),
+    A('nyx', 'Velvet Cloak', '🧥', 50, { def: 2, hp: 18 }, (l) => ({ kind: 'dodge', chance: l === 1 ? 0.12 : 0.2 }), { kind: 'guardPlayer', pct: 6 }, skill({ addStatus: { type: 'blind', turns: 2 } }), ult({ dmgPct: 15 }), 'Hushed velvet cloak (stealth as dodge)'),
+    A('nyx', "Thief's Harness", '🎒', 55, { def: 2, hp: 20 }, (l) => ({ kind: 'goldOnHit', amount: l === 1 ? 2 : 4 }), { kind: 'dodge', chance: 0.1 }, skill({ extraTurns: 1 }), ult({ dmgPct: 15 }), 'Pickpocket harness (+gold when struck; extra drops stay from Pilfer)'),
+    A('nyx', 'Midnight Fur', '🌌', 55, { def: 3, hp: 20, crit: 4 }, (l) => ({ kind: 'dodge', chance: l === 1 ? 0.12 : 0.2 }), { kind: 'regen', hp: 2 }, skill({ addStatus: { type: 'cursed', turns: 3 } }), ult({ dmgPct: 20 }), 'Dark-fur coat (night buff as dodge + crit)'),
+    A('nyx', 'Twin-Tail Ward', '🐈‍⬛', 65, { def: 3, hp: 25 }, (l) => ({ kind: 'dodge', chance: l === 1 ? 0.16 : 0.26 }), { kind: 'guardPlayer', pct: 8 }, skill({ extraTurns: 1 }), ult({ extraTurns: 1, healPlayerPct: 10, text: 'gains +1 extra strike and heals the player 10%' }), 'Split-shadow ward (block as high dodge + guard)'),
+
+    // --- Seraph Moth weapons ---
+    W('moth', 'Dust Stinger', '💨', 45, { atk: 3 }, (l) => oh('blind', l === 1 ? 0.2 : 0.32, 2), { kind: 'bonusVsStatus', status: 'blind', pct: 15 }, skill({ dmgPct: 5, text: 'heals +5% more max HP' }), ult({ addStatus: { type: 'blind', turns: 3 }, text: 'blinds nearby foes for 2 attacks' }), 'Blinding moth dust (blind on hit)'),
+    W('moth', 'Sunpollen', '🌻', 55, { atk: 3 }, (l) => ({ kind: 'healPlayerOnHit', hp: l === 1 ? 4 : 7 }), oh('blind', 0.15, 2), skill({ dmgPct: 10, text: 'heals +10% more max HP' }), ult({ healPlayerPct: 15 }), 'Warm sunpollen (heals player on hit)'),
+    W('moth', 'Glimmer Proboscis', '🦋', 60, { atk: 3 }, (l) => ({ kind: 'mpOnHit', mp: l === 1 ? 3 : 5 }), { kind: 'healPlayerOnHit', hp: 3 }, skill({ dmgPct: 8, text: 'heals +8% more max HP' }), ult({ extraTurns: 1 }), 'Arcane siphon (restores player MP on hit)'),
+    W('moth', 'Radiant Barb', '✨', 65, { atk: 4, crit: 4 }, (l) => oh('marked', l === 1 ? 0.2 : 0.32, 3), { kind: 'healPlayerOnHit', hp: 4 }, skill({ dmgPct: 10, text: 'heals +10% more max HP' }), ult({ dmgPct: 30, text: 'heals +3% more per turn' }), 'Holy radiant barb (marks foes + heals player)'),
+    W('moth', 'Nectar Lance', '🍯', 70, { atk: 4 }, (l) => ({ kind: 'healPlayerOnHit', hp: l === 1 ? 5 : 8 }), { kind: 'mpOnHit', mp: 3 }, skill({ dmgPct: 12, text: 'heals +12% more max HP' }), ult({ extraTurns: 1, healPlayerPct: 10 }), 'Sweet nectar lance (heals player; cleanse stays from Purify)'),
+    // --- Seraph Moth armors ---
+    A('moth', 'Halo Silk', '😇', 45, { def: 2, hp: 20 }, (l) => ({ kind: 'regen', hp: l === 1 ? 2 : 3 }), { kind: 'guardPlayer', pct: 6 }, skill({ dmgPct: 10, text: 'heals +10% more max HP' }), ult({ dmgPct: 30, text: 'heals +3% more per turn' }), 'Blessed silk (boosts Mending Dust and Sanctuary healing)'),
+    A('moth', 'Cocoon Shell', '🥚', 50, { def: 4, hp: 25 }, (l) => ({ kind: 'guardPlayer', pct: l === 1 ? 10 : 16 }), { kind: 'regen', hp: 2 }, skill({ dmgPct: 8, text: 'heals +8% more max HP' }), ult({ healPlayerPct: 15 }), 'Hardened cocoon (shield as DEF + guard)'),
+    A('moth', 'Dawnwing Veil', '🌅', 50, { def: 2, hp: 18 }, (l) => ({ kind: 'dodge', chance: l === 1 ? 0.14 : 0.22 }), { kind: 'regen', hp: 2 }, skill({ dmgPct: 8, text: 'heals +8% more max HP' }), ult({ extraTurns: 1 }), 'Shimmering dawn wings (dodge)'),
+    A('moth', 'Pollen Mantle', '🌼', 55, { def: 3, hp: 22 }, (l) => ({ kind: 'regen', hp: l === 1 ? 3 : 5 }), { kind: 'guardPlayer', pct: 8 }, skill({ dmgPct: 10, text: 'heals +10% more max HP' }), ult({ healPlayerPct: 15 }), 'Soothing pollen mantle (regen)'),
+    A('moth', 'Sanctum Robe', '🕊️', 65, { def: 3, hp: 25 }, (l) => ({ kind: 'guardPlayer', pct: l === 1 ? 10 : 16 }), { kind: 'regen', hp: 3 }, skill({ dmgPct: 12, text: 'heals +12% more max HP' }), ult({ extraRadius: 1, text: 'radius +1 tile' }), 'Sacred vestment (Sanctuary radius +1 at Tier V)'),
+
+    // --- Corvus weapons ---
+    W('corvus', 'Grave Beak', '🦴', 50, { atk: 4 }, (l) => oh('bleed', l === 1 ? 0.24 : 0.36, 4), { kind: 'bonusVsStatus', status: 'bleed', pct: 15 }, skill({ addStatus: { type: 'bleed', turns: 4 } }), ult({ dmgPct: 35, text: 'adds bonus pecking strikes' }), 'Serrated beak (bleed on hit)'),
+    W('corvus', 'Omen Talon', '🦅', 55, { atk: 4, crit: 4 }, (l) => oh('marked', l === 1 ? 0.25 : 0.4, 4), { kind: 'bonusVsStatus', status: 'marked', pct: 15 }, skill({ dmgPct: 20 }), ult({ addStatus: { type: 'marked', turns: 4 } }), 'Fateful talon (marks foes on hit)'),
+    W('corvus', 'Eye-Plucker', '👁️', 60, { atk: 4, crit: 4 }, (l) => oh('blind', l === 1 ? 0.22 : 0.34, 2), { kind: 'bonusVsStatus', status: 'blind', pct: 20 }, skill({ extraTurns: 1 }), ult({ extraTurns: 1 }), 'Cruel beak tip (blind on hit)'),
+    W('corvus', 'Hex Feather', '🪶', 65, { atk: 4 }, (l) => oh('cursed', l === 1 ? 0.22 : 0.34, 4), { kind: 'bonusVsStatus', status: 'cursed', pct: 15 }, skill({ addStatus: { type: 'cursed', turns: 3 } }), ult({ addStatus: { type: 'cursed', turns: 4 } }), 'Cursed quill (curses foes on hit)'),
+    W('corvus', 'Carrion Hook', '🪝', 75, { atk: 5 }, (l) => ({ kind: 'lifesteal', pct: l === 1 ? 18 : 30 }), oh('bleed', 0.2, 3), skill({ dmgPct: 25 }), ult({ healPlayerPct: 15, dmgPct: 30, text: 'pecks foes and heals the player 15%' }), 'Reaping carrion hook (heal on kill as lifesteal)'),
+    // --- Corvus armors ---
+    A('corvus', 'Bone Mantle', '💀', 45, { def: 4, hp: 20 }, (l) => ({ kind: 'thorns', pct: l === 1 ? 14 : 24 }), { kind: 'guardPlayer', pct: 6 }, skill({ dmgPct: 15 }), ult({ dmgPct: 30, text: 'adds bonus pecking strikes' }), 'Ossuary plate (DEF + thorns)'),
+    A('corvus', 'Shadow Plume', '🪶', 50, { def: 2, hp: 15 }, (l) => ({ kind: 'dodge', chance: l === 1 ? 0.14 : 0.24 }), { kind: 'regen', hp: 1 }, skill({ extraTurns: 1 }), ult({ extraTurns: 1 }), 'Dark feathers (dodge)'),
+    A('corvus', 'Crypt Shroud', '⚰️', 50, { def: 3, hp: 20 }, (l) => ({ kind: 'guardPlayer', pct: l === 1 ? 8 : 14 }), { kind: 'thorns', pct: 12 }, skill({ addStatus: { type: 'cursed', turns: 3 } }), ult({ healPlayerPct: 12 }), 'Grave-ward shroud (undead resist as guard)'),
+    A('corvus', "Raven's Cowl", '🐦‍⬛', 55, { def: 2, hp: 18, crit: 5 }, (l) => ({ kind: 'dodge', chance: l === 1 ? 0.12 : 0.2 }), { kind: 'bonusVsStatus', status: 'marked', pct: 12 }, skill({ dmgPct: 20 }), ult({ extraTurns: 1 }), 'Keen-eyed cowl (vision as crit + dodge)'),
+    A('corvus', 'Flockward', '🛡️', 65, { def: 3, hp: 22 }, (l) => ({ kind: 'dodge', chance: l === 1 ? 0.16 : 0.26 }), { kind: 'guardPlayer', pct: 10 }, skill({ extraTurns: 1 }), ult({ extraTurns: 1, healPlayerPct: 10 }), 'Circling crows (absorb hit as high dodge + guard)'),
+
+    // --- Chompers weapons ---
+    W('chompers', 'Gold Teeth', '🦷', 55, { atk: 4 }, (l) => ({ kind: 'goldOnHit', amount: l === 1 ? 3 : 6 }), { kind: 'execute', belowPct: 15 }, skill({ dmgPct: 15, text: 'keeps +15% more stats' }), ult({ extraTurns: 1, text: 'reaches +1 tile further and +5% legendary chance' }), 'Gilded fangs (+gold on hit)'),
+    W('chompers', 'Iron Jaw', '⛓️', 55, { atk: 5 }, (l) => oh('marked', l === 1 ? 0.22 : 0.34, 3), { kind: 'bonusVsStatus', status: 'marked', pct: 15 }, skill({ dmgPct: 15, text: 'keeps +15% more stats' }), ult({ dmgPct: 25, text: 'bites bosses for +25% more damage' }), 'Crushing iron jaw (armor break as mark)'),
+    W('chompers', 'Hungry Tongue', '👅', 60, { atk: 4 }, (l) => oh('chill', l === 1 ? 0.2 : 0.32, 2), { kind: 'lifesteal', pct: 15 }, skill({ dmgPct: 15, text: 'keeps +15% more stats' }), ult({ extraTurns: 1, text: 'reaches +1 tile further and +5% legendary chance' }), 'Snaring tongue (pull as chill + lifesteal)'),
+    W('chompers', 'Gemstone Fangs', '💎', 65, { atk: 5, crit: 8 }, (l) => ({ kind: 'goldOnHit', amount: l === 1 ? 3 : 5 }), { kind: 'execute', belowPct: 18 }, skill({ dmgPct: 15, text: 'keeps +15% more stats' }), ult({ dmgPct: 25, text: 'bites bosses for +25% more damage' }), 'Bejeweled fangs (high crit + gold on hit)'),
+    W('chompers', 'Bottomless Bite', '🕳️', 80, { atk: 6 }, (l) => ({ kind: 'execute', belowPct: l === 1 ? 18 : 25 }), { kind: 'lifesteal', pct: 18 }, skill({ dmgPct: 20, text: 'gives +20% more stats' }), ult({ dmgPct: 30, extraTurns: 1, text: 'reaches +1 tile further and bites bosses +30% harder' }), 'Insatiable maw (Devour +20% stats at Tier IV)'),
+    // --- Chompers armors ---
+    A('chompers', 'Reinforced Lid', '🧰', 45, { def: 5, hp: 25 }, (l) => ({ kind: 'guardPlayer', pct: l === 1 ? 8 : 15 }), { kind: 'thorns', pct: 12 }, skill({ dmgPct: 10, text: 'keeps +10% more stats' }), ult({ healPlayerPct: 12 }), 'Iron-banded lid (block as DEF + guard)'),
+    A('chompers', 'Velvet Lining', '🎀', 50, { def: 3, hp: 22 }, (l) => ({ kind: 'guardPlayer', pct: l === 1 ? 8 : 14 }), { kind: 'regen', hp: 2 }, skill({ dmgPct: 15, text: 'keeps +15% more stats' }), ult({ healPlayerPct: 15 }), 'Plush velvet lining (guards player; bag slots come from Deep Pockets)'),
+    A('chompers', 'Gilded Hull', '🪙', 55, { def: 4, hp: 22 }, (l) => ({ kind: 'goldOnHit', amount: l === 1 ? 3 : 6 }), { kind: 'thorns', pct: 12 }, skill({ dmgPct: 10, text: 'keeps +10% more stats' }), ult({ extraTurns: 1, text: 'reaches +1 tile further and +5% legendary chance' }), 'Gold-plated hull (+gold when struck)'),
+    A('chompers', 'False Bottom', '📦', 55, { def: 3, hp: 20 }, (l) => ({ kind: 'dodge', chance: l === 1 ? 0.14 : 0.22 }), { kind: 'goldOnHit', amount: 3 }, skill({ dmgPct: 15, text: 'keeps +15% more stats' }), ult({ extraTurns: 1, text: 'reaches +1 tile further and +5% legendary chance' }), 'Hidden compartment (dodge)'),
+    A('chompers', 'Treasure Vault', '🏦', 70, { def: 5, hp: 30 }, (l) => ({ kind: 'goldOnHit', amount: l === 1 ? 4 : 7 }), { kind: 'guardPlayer', pct: 10 }, skill({ dmgPct: 20, text: 'keeps +20% more stats' }), ult({ extraTurns: 2, text: 'reaches +2 tiles further and +10% legendary chance' }), 'Heavy vault chest (+gold when struck + Jackpot rarity boost)'),
+
+    // --- Sporeling weapons ---
+    W('sporeling', 'Spore Spit', '☠️', 50, { atk: 3 }, (l) => oh('poison', l === 1 ? 0.25 : 0.38, 3), { kind: 'bonusVsStatus', status: 'poison', pct: 15 }, skill({ dmgPct: 15, text: 'minis deal +15% damage' }), ult({ extraTurns: 2 }), 'Toxic spore glob (poison on hit)'),
+    W('sporeling', 'Root Lash', '🌱', 55, { atk: 4 }, (l) => oh('chill', l === 1 ? 0.22 : 0.34, 2), { kind: 'bonusVsStatus', status: 'chill', pct: 15 }, skill({ extraTurns: 2, text: 'minis last 2 turns longer' }), ult({ addStatus: { type: 'chill', turns: 3 } }), 'Snaring roots (root as chill)'),
+    W('sporeling', 'Mold Spike', '🍄', 60, { atk: 4 }, (l) => oh('marked', l === 1 ? 0.22 : 0.34, 3), oh('poison', 0.18, 3), skill({ dmgPct: 20, text: 'minis deal +20% damage' }), ult({ addStatus: { type: 'marked', turns: 4 } }), 'Corrosive mold spike (decay DEF as mark)'),
+    W('sporeling', 'Puffball Burst', '💨', 65, { atk: 4 }, (l) => oh('blind', l === 1 ? 0.2 : 0.32, 2), oh('poison', 0.2, 3), skill({ extraTurns: 2, text: 'minis last 2 turns longer' }), ult({ addStatus: { type: 'blind', turns: 3 } }), 'Choking spore burst (confuse as blind)'),
+    W('sporeling', 'Lifebloom Tendril', '🌺', 75, { atk: 4 }, (l) => ({ kind: 'healPlayerOnHit', hp: l === 1 ? 4 : 7 }), oh('poison', 0.2, 3), skill({ dmgPct: 20, text: 'minis deal +20% damage' }), ult({ healPlayerPct: 15 }), 'Symbiotic vine (heals player on hit)'),
+    // --- Sporeling armors ---
+    A('sporeling', 'Bark Cap', '🪵', 40, { def: 4, hp: 25 }, (l) => ({ kind: 'guardPlayer', pct: l === 1 ? 8 : 14 }), { kind: 'regen', hp: 2 }, skill({ dmgPct: 15, text: 'minis deal +15% damage' }), ult({ dmgPct: 20, text: 'raises +20% stronger mushrooms' }), 'Thick bark cap (DEF + guards player)'),
+    A('sporeling', 'Mycelium Mesh', '🕸️', 55, { def: 4, hp: 20 }, (l) => ({ kind: 'thorns', pct: l === 1 ? 15 : 25 }), { kind: 'guardPlayer', pct: 8 }, skill({ dmgPct: 25, text: 'hardens minis (+25% damage)' }), ult({ dmgPct: 25, text: 'raises +25% stronger mushrooms' }), 'Shared fungal weave (hardens Bloom minis at Tier IV)'),
+    A('sporeling', 'Rot Shell', '🦠', 50, { def: 3, hp: 22 }, (l) => oh('poison', l === 1 ? 0.3 : 0.45, 3), { kind: 'thorns', pct: 12 }, skill({ extraTurns: 2, text: 'minis last 2 turns longer' }), ult({ extraTurns: 2 }), 'Toxic shell (poisons attackers)'),
+    A('sporeling', 'Glowcap Veil', '✨', 50, { def: 2, hp: 20 }, (l) => ({ kind: 'regen', hp: l === 1 ? 2 : 4 }), { kind: 'dodge', chance: 0.1 }, skill({ extraTurns: 2, text: 'minis last 2 turns longer' }), ult({ healPlayerPct: 15 }), 'Bioluminescent veil (light + regen)'),
+    A('sporeling', 'Ancient Stump', '🌳', 65, { def: 4, hp: 40 }, (l) => ({ kind: 'regen', hp: l === 1 ? 3 : 5 }), { kind: 'guardPlayer', pct: 10 }, skill({ dmgPct: 20, extraTurns: 2, text: 'minis deal +20% damage and last 2 turns longer' }), ult({ dmgPct: 25, healPlayerPct: 12, text: 'raises +25% stronger mushrooms and heals the player 12%' }), 'Gnarled heartwood (high HP + regen)')
 ]);
 
 export const gearFor = (companionId) => Object.values(COMPANION_GEAR).filter(i => i.companion === companionId);

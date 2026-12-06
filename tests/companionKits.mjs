@@ -1098,6 +1098,79 @@ r = await run(async () => {
 });
 check('chompers spit chance lives in data (10 / 20)', r.spit === 10 && r.t4 === 20, JSON.stringify(r));
 
+// ---------- Task 6: new gear effects (lifesteal, healPlayerOnHit, mpOnHit, blind/marked onHit) + kit ult/skill mods ----------
+r = await run(() => {
+    const g = window.game; const out = {};
+    // lifesteal (Moonlit Fang on Nyx)
+    let { cx, cy, c } = window.__one('nyx', { level: 3 });
+    c.gear.weapon = { id: 'moonlit_fang', tier: 1 }; g.refreshCompanionStats(c);
+    c.hp = Math.max(1, Math.floor(c.maxHp / 2)); const nyxHp0 = c.hp;
+    let e = window.__foe(cx + 1, cy, { hp: 1000, maxHp: 1000 });
+    g.companionAttack(c, e);
+    out.lifesteal = c.hp - nyxHp0;
+
+    // healPlayerOnHit (Sunpollen on Moth)
+    ({ cx, cy, c } = window.__one('moth', { level: 3 }));
+    c.gear.weapon = { id: 'sunpollen', tier: 1 }; g.refreshCompanionStats(c);
+    g.player.maxHp = 500; g.player.hp = 300;
+    e = window.__foe(cx + 1, cy, { hp: 1000, maxHp: 1000 });
+    g.companionAttack(c, e);
+    out.healPlayer = g.player.hp - 300;
+
+    // mpOnHit (Glimmer Proboscis on Moth)
+    c.gear.weapon = { id: 'glimmer_proboscis', tier: 1 }; g.refreshCompanionStats(c);
+    g.player.maxMp = 100; g.player.mp = 20;
+    g.companionAttack(c, e);
+    out.mpOnHit = g.player.mp - 20;
+
+    // Soulbloom ultMod: mult boosts MP restore, extra adds stun/MP, statuses land on visible foes
+    ({ cx, cy, c } = window.__one('wisp', { level: 6, tier: 1 }));
+    g.player.maxMp = 100; g.player.mp = 0;
+    e = window.__foe(cx + 2, cy, { hp: 1000, maxHp: 1000 });
+    g.updateFOV();
+    let um = g.ultimateMods;
+    g.ultimateMods = () => ({ mult: 1.2, extra: 1, extraRadius: 0, heal: 0, statuses: [{ type: 'blind', turns: 3 }] });
+    c.gauge = 100; g.fireCompanionUltimate(c); g.ultimateMods = um;
+    out.soulbloomMp = g.player.mp;
+    out.soulbloomBlind = g.hasStatus(e, 'blind');
+
+    // Jackpot ultMod.extra: expands reach beyond 4 tiles (to 4 + extra)
+    ({ cx, cy, c } = window.__one('chompers', { level: 6, tier: 1 }));
+    window.__put(c, cx, cy);
+    const far = window.__foe(cx + 5, cy, { elite: true, hp: 500, maxHp: 500 });
+    g.updateFOV();
+    um = g.ultimateMods;
+    g.ultimateMods = () => ({ mult: 1, extra: 1, extraRadius: 0, heal: 0, statuses: [] });
+    c.gauge = 100; g.fireCompanionUltimate(c); g.ultimateMods = um;
+    out.jackpotExtraKilled = far.dying || far.hp <= 0;
+
+    // Fortress Frame (extraRadius on Intercept) + Sanctum Robe (extraRadius on Sanctuary) + Bottomless Bite (Devour +20%)
+    ({ cx, cy, c } = window.__one('golem', { level: 3 }));
+    window.__put(c, cx - 1, cy);
+    c.gear.armor = { id: 'fortress_frame', tier: 4 }; g.refreshCompanionStats(c);
+    window.__foe(cx + 1, cy, { statuses: [{ type: 'stun', turns: 99 }] }); // triggers intercept
+    const f4 = window.__foe(cx - 5, cy, { statuses: [{ type: 'stun', turns: 99 }] }); // dist 4 from golem
+    g.useCompanionSkill(c);
+    out.fortressRadius = g.hasStatus(f4, 'taunted');
+
+    ({ cx, cy, c } = window.__one('moth', { level: 6 }));
+    c.gear.armor = { id: 'sanctum_robe', tier: 5 }; g.refreshCompanionStats(c);
+    g.zones = []; c.gauge = 100; g.fireCompanionUltimate(c);
+    const sz = g.zones.find(z => z.sanctuary);
+    out.sanctumRadius = sz && sz.r;
+
+    ({ cx, cy, c } = window.__one('chompers', { level: 3 }));
+    c.gear.weapon = { id: 'bottomless_bite', tier: 4 }; g.refreshCompanionStats(c);
+    g.inventory = Array(14).fill(null);
+    g.inventory[0] = { id: 'c20', name: 'Plain Blade', rarity: 'common', type: 'weapon', statBonus: 20, icon: 'x' };
+    g.useCompanionSkill(c);
+    out.bottomlessGain = c.devoured && c.devoured.atk; // ceil(20 * 0.25 * 1.2) = 6 (vs base 5)
+    return out;
+});
+check('T6 new gear effects: lifesteal, healPlayerOnHit, mpOnHit', r.lifesteal > 0 && r.healPlayer > 0 && r.mpOnHit > 0, JSON.stringify(r));
+check('T6 kit mods: Soulbloom ultMod, Jackpot extra reach, Fortress Frame +1r, Sanctum Robe +1r, Bottomless Bite Devour +20%',
+    r.soulbloomMp > 50 && r.soulbloomBlind && r.jackpotExtraKilled && r.fortressRadius && r.sanctumRadius === 4 && r.bottomlessGain === 6, JSON.stringify(r));
+
 check('no page errors', errors.length === 0, errors.join(' | '));
 await browser.close();
 process.exit(failed ? 1 : 0);

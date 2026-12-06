@@ -233,8 +233,20 @@ export const companionMethods = {
                 }
             }
             for (const e of weapon) {
-                if (e.kind === 'onHitStatus' && enemy.hp > 0 && Math.random() < e.chance) this.applyStatus(enemy, e.status, e.turns, { source: c.name });
+                if (e.kind === 'onHitStatus' && enemy.hp > 0 && Math.random() < e.chance) this.applyStatus(enemy, e.status, e.turns, { source: c.name, ...(e.pct ? { pct: e.pct } : {}) });
                 if (e.kind === 'goldOnHit') this.player.gold += e.amount;
+                if (e.kind === 'lifesteal' && c.hp < c.maxHp) {
+                    const heal = Math.min(c.maxHp - c.hp, Math.max(1, Math.round(dmg * e.pct / 100)));
+                    if (heal > 0) { c.hp += heal; this.spawnDamageNumber(c.x, c.y, `+${heal}`, '#34d399'); }
+                }
+                if (e.kind === 'healPlayerOnHit' && this.player.hp > 0 && this.player.hp < this.player.maxHp) {
+                    const heal = Math.min(this.player.maxHp - this.player.hp, e.hp);
+                    if (heal > 0) { this.player.hp += heal; this.spawnDamageNumber(this.player.x, this.player.y, `+${heal}`, '#34d399'); }
+                }
+                if (e.kind === 'mpOnHit' && this.player.hp > 0 && this.player.mp < this.player.maxMp) {
+                    const gain = Math.min(this.player.maxMp - this.player.mp, e.mp);
+                    if (gain > 0) { this.player.mp += gain; this.spawnDamageNumber(this.player.x, this.player.y, `+${gain} MP`, '#60a5fa'); }
+                }
             }
         }
         // Omen (Corvus): every hit marks the foe (statuses tick before it acts: 3 turns = pass 4)
@@ -350,7 +362,7 @@ export const companionMethods = {
 
     companionSkillMods(c) {
         const mods = this.companionEffects(c, null, 'skillMod');
-        return { mult: 1 + sum(mods, 'dmgPct') / 100, dmgPct: sum(mods, 'dmgPct'), extra: sum(mods, 'extraTurns'), statuses: mods.filter(m => m.addStatus).map(m => m.addStatus) };
+        return { mult: 1 + sum(mods, 'dmgPct') / 100, dmgPct: sum(mods, 'dmgPct'), extra: sum(mods, 'extraTurns'), extraRadius: sum(mods, 'extraRadius'), statuses: mods.filter(m => m.addStatus).map(m => m.addStatus) };
     },
 
     // Enemies within range (Chebyshev) with a clear line from the companion, nearest first.
@@ -428,6 +440,7 @@ export const companionMethods = {
         return {
             mult: 1 + sum(mods, 'dmgPct') / 100,
             extra: sum(mods, 'extraTurns'),
+            extraRadius: sum(mods, 'extraRadius'),
             heal: sum(mods, 'healPlayerPct'),
             statuses: mods.filter(m => m.addStatus).map(m => m.addStatus)
         };

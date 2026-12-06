@@ -84,7 +84,8 @@ export const companionKitMethods = {
 
     addSanctuary(x, y, turns, opts = {}) {
         if (!this.zones) this.zones = [];
-        const z = { x, y, r: 3, turns, sanctuary: true, healPct: typeof opts.healPct === 'number' ? opts.healPct : 10, floorOne: !!opts.floorOne };
+        const r = typeof opts.r === 'number' ? opts.r : 3;
+        const z = { x, y, r, turns, sanctuary: true, healPct: typeof opts.healPct === 'number' ? opts.healPct : 10, floorOne: !!opts.floorOne };
         if (opts.source) z.source = opts.source;
         this.zones.push(z);
         return z;
@@ -212,11 +213,12 @@ export const companionKitMethods = {
 
     companionIntercept(c) {
         if (!this.foesAdjacentTo(this.player).some(e => e.aware)) return false;
-        const foes = this.enemies.filter(e => !e.dying && e.hp > 0 && e.aware && cheb(c, e) <= 3);
-        if (foes.length === 0) return false;
         const mods = this.companionSkillMods(c);
+        const r = 3 + (mods.extraRadius || 0);
+        const foes = this.enemies.filter(e => !e.dying && e.hp > 0 && e.aware && cheb(c, e) <= r);
+        if (foes.length === 0) return false;
         // statuses tick before the enemy acts: N+1 gives N enemy actions
-        const turns = 2 + 1 + mods.extra;
+        const turns = 2 + 1 + (mods.extra || 0);
         this.logMessage(`${c.name} bellows a challenge!`, 'log-combat-player');
         for (const e of foes) {
             this.applyStatus(e, 'taunted', turns, { by: c.cid });
@@ -227,10 +229,16 @@ export const companionKitMethods = {
     },
 
     ultTitanWall(c, mods) {
-        const turns = 3 + mods.extra;
+        const turns = 3 + (mods.extra || 0);
         this.player.titanWall = Math.max(this.player.titanWall || 0, turns);
-        c.reflect = 50;
+        c.reflect = Math.round(50 * mods.mult);
         this.logMessage(`${c.name} raises a Titan Wall around you!`, 'log-combat-player');
+        if (mods.statuses.length) {
+            for (const e of this.enemies) {
+                if (e.dying || e.hp <= 0 || !e.aware || cheb(c, e) > 2 + (mods.extraRadius || 0)) continue;
+                for (const s of mods.statuses) this.applyStatus(e, s.type, s.turns, { source: c.name });
+            }
+        }
         if (this.fxShieldRipple) this.fxShieldRipple(this.player.x, this.player.y);
     },
 
@@ -265,7 +273,8 @@ export const companionKitMethods = {
     },
 
     companionFlare(c) {
-        const R = 6;
+        const mods = this.companionSkillMods(c);
+        const R = 6 + (mods.extraRadius || 0) + (mods.extra || 0);
         const hidden = (this.secretWalls || []).filter(w => !w.revealed && cheb(c, w) <= R);
         if (this.unexploredNear(c, R) === 0 && hidden.length === 0) return false;
         for (let y = Math.max(0, c.y - R); y <= Math.min(this.mapHeight - 1, c.y + R); y++) {
@@ -274,6 +283,16 @@ export const companionKitMethods = {
             }
         }
         for (const w of hidden) w.revealed = true;
+        if (mods.statuses.length) {
+            for (const e of this.enemies) {
+                if (e.dying || e.hp <= 0 || !e.aware || cheb(c, e) > R) continue;
+                for (const s of mods.statuses) this.applyStatus(e, s.type, s.turns, { source: c.name });
+            }
+        }
+        if (mods.dmgPct > 0 && this.player && this.player.mp < this.player.maxMp) {
+            const mp = Math.min(this.player.maxMp - this.player.mp, Math.ceil(this.player.maxMp * mods.dmgPct / 100));
+            if (mp > 0) { this.player.mp += mp; this.spawnDamageNumber(this.player.x, this.player.y, `+${mp} MP`, '#60a5fa'); }
+        }
         this.logMessage(`${c.name} throws up a flare.`, 'log-combat-player');
         if (hidden.length > 0) this.logMessage("The wisp's flare shows a hidden passage.", 'log-loot');
         if (this.fxNova) this.fxNova(c.x, c.y, c.color, 2, 500);
@@ -284,11 +303,14 @@ export const companionKitMethods = {
         const tier5 = this.companionTier(c) >= 5;
         for (let y = 0; y < this.mapHeight; y++) for (let x = 0; x < this.mapWidth; x++) if (this.fog[y][x] === 0) this.fog[y][x] = 1;
         const p = this.player;
-        const gain = Math.min(p.maxMp - p.mp, Math.ceil(p.maxMp * 0.5));
+        const pct = 0.5 * mods.mult + (mods.extra || 0) * 0.1;
+        const gain = Math.min(p.maxMp - p.mp, Math.ceil(p.maxMp * pct));
         if (gain > 0) { p.mp += gain; this.spawnDamageNumber(p.x, p.y, `+${gain} MP`, '#60a5fa'); }
         this.logMessage(`${c.name} blooms and the whole floor lights up.`, 'log-combat-player');
-        if (tier5) {
-            for (const e of this.ultimateTargets(c)) this.applyStatus(e, 'stun', 1); // stun skips 1 enemy action
+        const targets = this.ultimateTargets(c);
+        for (const e of targets) {
+            if (tier5) this.applyStatus(e, 'stun', 1 + (mods.extra || 0)); // stun skips N enemy actions directly
+            for (const s of mods.statuses) this.applyStatus(e, s.type, s.turns, { source: c.name });
         }
     },
 
@@ -308,7 +330,15 @@ export const companionKitMethods = {
 
     ultSanctuary(c, mods) {
         const p = this.player;
-        this.addSanctuary(p.x, p.y, 5 + mods.extra, { floorOne: this.companionTier(c) >= 5, source: c.cid });
+        const r = 3 + (mods.extraRadius || 0);
+        const healPct = Math.round(10 * mods.mult);
+        this.addSanctuary(p.x, p.y, 5 + (mods.extra || 0), { r, healPct, floorOne: this.companionTier(c) >= 5, source: c.cid });
+        if (mods.statuses.length) {
+            for (const e of this.enemies) {
+                if (e.dying || e.hp <= 0 || !e.aware || cheb(p, e) > r) continue;
+                for (const s of mods.statuses) this.applyStatus(e, s.type, s.turns, { source: c.name });
+            }
+        }
         this.logMessage(`${c.name} raises a Sanctuary!`, 'log-combat-player');
     }
 };
@@ -340,7 +370,7 @@ Object.assign(companionKitMethods, {
         const tier5 = this.companionTier(c) >= 5;
         this.logMessage(`${c.name} splits into nine shadows!`, 'log-combat-player');
         let from = c, kills = 0;
-        for (let i = 0; i < 9 + mods.extra; i++) { // each point of gear extra adds a strike
+        for (let i = 0; i < 9 + (mods.extra || 0); i++) { // each point of gear extra adds a strike
             const e = this.ultimateTargets(c)
                 .sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y))[0];
             if (!e) break;
@@ -373,7 +403,7 @@ Object.assign(companionKitMethods, {
         if (this.fxNova) this.fxNova(c.x, c.y, c.color, 2, 500);
         for (const e of this.ultimateTargets(c)) {
             // blind 3 turns (+1: statuses tick before the enemy acts), bleed for the stated 4
-            this.applyStatus(e, 'blind', 3 + 1 + mods.extra, tier5 ? { source: c.name, blindFrenzy: true } : { source: c.name });
+            this.applyStatus(e, 'blind', 3 + 1 + (mods.extra || 0), tier5 ? { source: c.name, blindFrenzy: true } : { source: c.name });
             this.applyStatus(e, 'bleed', 4, { source: c.name });
             // gear damage bonuses peck on top (nothing extra at base strength)
             if (mods.mult > 1) this.companionAttack(c, e, mods.mult - 1);
@@ -457,8 +487,9 @@ Object.assign(companionKitMethods, {
         });
         if (idx === -1) return false;
         const item = this.inventory[idx];
+        const mods = this.companionSkillMods(c);
         const stat = DEVOUR_STAT[item.type] || 'hp';
-        const gain = Math.max(1, Math.ceil((item.statBonus || 0) * 0.25));
+        const gain = Math.max(1, Math.ceil((item.statBonus || 0) * 0.25 * mods.mult));
         this.inventory[idx] = null;
         c.devoured = { atk: 0, def: 0, hp: 0, ...(c.devoured || {}) };
         c.devoured[stat] += gain;
@@ -473,8 +504,9 @@ Object.assign(companionKitMethods, {
     // Jackpot: swallow the strongest aware foe in view within 4 (a boss first, then elites, then the
     // toughest normal foe). A non-boss dies outright and its loot is spat out; a boss loses 20% max HP.
     ultJackpot(c, mods) {
+        const extra = mods.extra || 0;
         const rank = (e) => (e.isBoss ? 2 : e.elite ? 1 : 0);
-        const e = this.ultimateTargets(c, 4)
+        const e = this.ultimateTargets(c, 4 + extra)
             .sort((a, b) => rank(b) - rank(a) || b.maxHp - a.maxHp || b.hp - a.hp)[0];
         if (!e) { this.logMessage(`${c.name} snaps at nothing.`, 'log-system'); return; }
         if (this.fxBeam) this.fxBeam(c.x, c.y, e.x, e.y, c.color, 360);
@@ -492,8 +524,9 @@ Object.assign(companionKitMethods, {
         e.hp = 0; e.killedBy = c.name;
         this.spawnDamageNumber(e.x, e.y, 'JACKPOT!', '#facc15');
         this.logMessage(`${c.name} swallows ${e.name} whole and spits out the loot!`, 'log-combat-player');
-        // Tier V: one extra rarity roll, 10% for a Legendary
-        const rarity = this.companionTier(c) >= 5 && Math.random() < 0.1 ? 'legendary' : null;
+        // Tier V: 10% legendary roll; gear extra adds +5% per rank
+        const legChance = (this.companionTier(c) >= 5 ? 0.1 : 0) + extra * 0.05;
+        const rarity = legChance > 0 && Math.random() < legChance ? 'legendary' : null;
         this.dropLootAt(e.x, e.y, rarity);
     },
 

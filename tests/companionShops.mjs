@@ -238,6 +238,25 @@ r = await run(async () => {
 });
 check('a made-up skill / ultimate id fires nothing and spends nothing (gauge, cooldown)', !r.err && r.used === false && r.fired === false && r.gauge === 100 && r.cd === 0 && r.bag, JSON.stringify(r));
 
+// ---------- phase 2 task 6: Beastmaster offers unlocked Moth item and buying equips it ----------
+r = await run(async () => {
+    const g = window.game;
+    const { beastmasterPrice } = await import('/src/game/companionGearData.js');
+    g.meta.companions = { ...g.meta.companions, moth: { unlocked: true, tier: 1, bondXp: 0 } };
+    g.meta.partySlots = 1; g.meta.party = ['moth'];
+    g.meta.companionGear = { sunpollen: 3 };
+    g.startGame('warrior'); g.ui.closeAllModals(); g.transition = null;
+    g.level = 4; g.shopOffer = null; g.player.gold = 500;
+    const stock = g.getShopStock();
+    const row = stock.gear.find(x => x.id === 'sunpollen');
+    const wantPrice = beastmasterPrice(3);
+    const m = g.companions()[0]; const atk0 = m.atk;
+    const res = row ? g.buyShopItem('sunpollen') : { ok: false };
+    return { found: !!row, price: row && row.price, wantPrice, ok: res.ok, equipped: m.gear.weapon, gold: g.player.gold, grew: m.atk > atk0 };
+});
+check('T6 beastmaster with [moth] offers unlocked Moth item at beastmasterPrice(3) and buying equips it',
+    r.found && r.price === r.wantPrice && r.ok && r.equipped && r.equipped.id === 'sunpollen' && r.equipped.tier === 3 && r.gold === 500 - r.wantPrice && r.grew, JSON.stringify(r));
+
 check('no page errors', errors.length === 0, errors.join(' | '));
 await browser.close();
 console.log(failed === 0 ? 'ALL PASS' : `${failed} FAILED`);
