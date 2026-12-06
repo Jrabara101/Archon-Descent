@@ -116,6 +116,54 @@ function Belt({ hud }) {
 
 const LOYALTY_WORD = { devoted: 'Devoted', content: 'Content', sulking: 'Sulking' };
 
+function useNarrowViewport() {
+    const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 720px)').matches);
+    useEffect(() => {
+        if (typeof window === 'undefined' || !window.matchMedia) return;
+        const mq = window.matchMedia('(max-width: 720px)');
+        const onChange = (e) => setNarrow(e.matches);
+        setNarrow(mq.matches);
+        mq.addEventListener('change', onChange);
+        return () => mq.removeEventListener('change', onChange);
+    }, []);
+    return narrow;
+}
+
+function PartyChip({ c, cKey }) {
+    const engine = getEngine();
+    const live = engine && engine.companions().find(x => x.cid === c.cid);
+    const manual = !!(engine && engine.settings.manualCompanionUlt);
+    const hpPct = Math.max(0, Math.min(100, Math.round((c.hp / (c.maxHp || 1)) * 100)));
+    const gaugePct = Math.max(0, Math.min(100, c.gauge));
+    const full = c.ultReady;
+    const canFire = !!(full && manual && live);
+    const label = `${c.name} Lv ${c.level}, ${c.down ? 'knocked down' : `${c.hp}/${c.maxHp} HP`}, ${LOYALTY_WORD[c.loyalty]}${canFire ? `, tap to fire ultimate${cKey ? ' (C)' : ''}` : ''}`;
+    return (
+        <li className="party__chip-item">
+            <button
+                type="button"
+                data-cid={c.cid}
+                className={`party__chip${c.down ? ' party__chip--down' : ''}${c.loyalty === 'sulking' ? ' party__chip--sulking' : ''}${canFire ? ' party__chip--ready' : ''}`}
+                style={{ '--cls': c.color }}
+                aria-label={label}
+                aria-disabled={!canFire}
+                title={label}
+                onClick={() => { if (canFire && engine.canAct()) engine.fireCompanionUltimate(live); }}
+            >
+                {c.loyalty === 'sulking' && <span className="party__sulk" role="img" aria-label="Sulking" title="Sulking">😾</span>}
+                {cKey && canFire && <span className="party__chip-key" aria-hidden="true">(C)</span>}
+                <span className="party__chip-icon" aria-hidden="true">{c.down ? '💤' : c.icon}</span>
+                <span className="party__chip-hp" aria-hidden="true"><span style={{ width: `${c.down ? 0 : hpPct}%` }} /></span>
+                {!c.ultLocked && (
+                    <span className={`party__chip-gauge${full ? ' party__chip-gauge--full' : ''}`} aria-hidden="true">
+                        <span style={{ width: `${c.down ? 0 : gaugePct}%` }} />
+                    </span>
+                )}
+            </button>
+        </li>
+    );
+}
+
 function PartyRow({ c, cKey }) {
     const engine = getEngine();
     const live = engine && engine.companions().find(x => x.cid === c.cid);
@@ -156,7 +204,9 @@ function PartyRow({ c, cKey }) {
 
 function Vitals({ hud }) {
     const party = hud.allies.filter(a => a.type === 'companion');
-    // The C key fires the first ready companion (fireCompanionUltimate with no argument), so only that row says (C)
+    const narrow = useNarrowViewport();
+    const useChips = narrow && party.length >= 3;
+    // The C key fires the first ready companion (fireCompanionUltimate with no argument), so only that row/chip says (C)
     const cTarget = party.find(a => a.ultReady);
     return (
         <section className="vitals" aria-label="Character status" style={{ '--cls': hud.color }}>
@@ -175,7 +225,13 @@ function Vitals({ hud }) {
                     {hud.keys > 0 && <span className="chip chip--gold">🗝️ ×{hud.keys}</span>}
                 </div>
             )}
-            {party.length > 0 && <ul className="party" aria-label="Party">{party.map(c => <PartyRow key={c.cid} c={c} cKey={c === cTarget} />)}</ul>}
+            {party.length > 0 && (
+                <ul className={`party${useChips ? ' party--chips' : ''}`} aria-label="Party">
+                    {party.map(c => useChips
+                        ? <PartyChip key={c.cid} c={c} cKey={c === cTarget} />
+                        : <PartyRow key={c.cid} c={c} cKey={c === cTarget} />)}
+                </ul>
+            )}
         </section>
     );
 }

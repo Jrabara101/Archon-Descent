@@ -19,42 +19,64 @@ const openHub = async () => {
 
 await run(() => {
     const g = window.game;
-    Object.assign(g.meta, { souls: 1000, companions: { wolf: { unlocked: true, tier: 1, bondXp: 0 } }, partySlots: 1, party: ['wolf'], companionGear: {}, arsenal: {} });
+    Object.assign(g.meta, { souls: 4000, companions: { wolf: { unlocked: true, tier: 1, bondXp: 0 } }, partySlots: 1, party: ['wolf'], companionGear: {}, arsenal: {} });
     g.saveMeta();
 });
 await openHub();
 
-let r = await run(() => ({ cards: document.querySelectorAll('.hub-menagerie [data-companion]').length, drake: !!document.querySelector('[data-companion="drake"]') }));
-check('Menagerie: a card per companion, drake present', r.cards === 2 && r.drake, JSON.stringify(r));
+let r = await run(() => {
+    const cards = [...document.querySelectorAll('.hub-menagerie [data-companion]')];
+    const ids = cards.map(el => el.getAttribute('data-companion'));
+    const complete = cards.every(el => {
+        const stats = el.querySelectorAll('.companion-stats dt').length === 5;
+        const ab = el.querySelectorAll('.companion-abilities li').length === 3;
+        return stats && ab;
+    });
+    const gridCols = getComputedStyle(document.querySelector('.menagerie-grid')).gridTemplateColumns.split(' ').length;
+    return { cards: cards.length, ids, complete, gridCols };
+});
+check('Menagerie: all 9 companion cards render with stats row and passive/skill/ultimate texts',
+    r.cards === 9 && r.complete && ['wolf', 'drake', 'golem', 'wisp', 'nyx', 'moth', 'corvus', 'chompers', 'sporeling'].every(id => r.ids.includes(id)), JSON.stringify(r));
+check('Menagerie desktop (>1000px) uses 3-column responsive grid', r.gridCols === 3, JSON.stringify(r));
+
 r = await run(() => (document.querySelector('.hub-menagerie .party-strip') || {}).textContent || '');
-check('Party strip shows Party 1/2 (slots capped at the companion count) and the slot cost', /Party 1\/2/.test(r) && /150/.test(r), r);
+check('Party strip shows Party 1/5 and the slot 2 cost (150)', /Party 1\/5/.test(r) && /150/.test(r), r);
 r = await run(() => (document.querySelector('[data-companion="drake"]') || {}).textContent || '');
 check('locked drake card shows its cost, role, stats, texts, food', /120/.test(r) && /Hoarding brawler/.test(r) && /\+15%|Hoard/.test(r) && /Charred Boar/.test(r) && /HP/.test(r) && /CRIT/.test(r), r);
 
 await page.click('[data-companion="drake"] [data-unlock]');
 r = await run(() => ({ souls: window.game.meta.souls, un: window.game.companionState('drake').unlocked }));
-check('Unlock spends 120', r.souls === 880 && r.un, JSON.stringify(r));
+check('Unlock spends 120', r.souls === 3880 && r.un, JSON.stringify(r));
 
-await page.click('.party-strip [data-buy-slot]');
-r = await run(() => ({ slots: window.game.meta.partySlots, souls: window.game.meta.souls }));
-check('Buying slot 2 spends 150', r.slots === 2 && r.souls === 730, JSON.stringify(r));
-await page.waitForTimeout(200);
+// Buy slots 2, 3, 4, 5 (150 + 300 + 500 + 800 = 1750)
+for (const wantSlot of [2, 3, 4, 5]) {
+    await page.click('.party-strip [data-buy-slot]');
+    await page.waitForTimeout(100);
+}
 r = await run(() => {
     const g = window.game;
     const strip = document.querySelector('.hub-menagerie .party-strip');
     const ok = g.buyPartySlot();
     return { button: !!strip.querySelector('[data-buy-slot]'), text: strip.textContent, ok, slots: g.meta.partySlots, souls: g.meta.souls };
 });
-check('FIX at 2 slots (= companion count) no buy button is shown', !r.button && /All slots open/.test(r.text), JSON.stringify(r));
-check('FIX buyPartySlot fails at the cap and souls are unchanged', r.ok === false && r.slots === 2 && r.souls === 730, JSON.stringify(r));
+check('Buying slots up to 5 works and shows All slots open at 5', r.slots === 5 && !r.button && /All slots open/.test(r.text) && r.souls === 2130, JSON.stringify(r));
+check('buyPartySlot fails at cap 5 and souls are unchanged', r.ok === false && r.slots === 5 && r.souls === 2130, JSON.stringify(r));
+
+// Unlock 3 more companions and set a party of 5
+for (const cid of ['golem', 'wisp', 'nyx']) {
+    await page.click(`[data-companion="${cid}"] [data-unlock]`);
+    await page.waitForTimeout(80);
+}
+for (const cid of ['drake', 'golem', 'wisp', 'nyx']) {
+    await page.click(`[data-companion="${cid}"] [data-party-toggle]`);
+    await page.waitForTimeout(80);
+}
+r = await run(() => window.game.meta.party);
+check('A party of 5 can be set', r.length === 5 && JSON.stringify(r) === '["wolf","drake","golem","wisp","nyx"]', JSON.stringify(r));
 
 await page.click('[data-companion="drake"] [data-party-toggle]');
 r = await run(() => window.game.meta.party);
-check('Toggling In party gives [wolf, drake]', JSON.stringify(r) === '["wolf","drake"]', JSON.stringify(r));
-
-await page.click('[data-companion="drake"] [data-party-toggle]');
-r = await run(() => window.game.meta.party);
-check('Toggling again removes drake', JSON.stringify(r) === '["wolf"]', JSON.stringify(r));
+check('Toggling removes drake from party', !r.includes('drake') && r.length === 4, JSON.stringify(r));
 
 await page.click('[data-companion="wolf"] [data-upgrade-companion]');
 r = await run(() => window.game.companionState('wolf').tier);
@@ -79,14 +101,27 @@ await page.click('.hub-arsenal [role=tab][data-class="warrior"]');
 
 check('buttons use aria-disabled, never disabled', await run(() => document.querySelectorAll('.hub-menagerie button[disabled], .hub-arsenal button[disabled]').length) === 0);
 
+// Tablet 800px: 2 columns
+await page.setViewportSize({ width: 800, height: 800 });
+await page.waitForTimeout(150);
+r = await run(() => getComputedStyle(document.querySelector('.menagerie-grid')).gridTemplateColumns.split(' ').length);
+check('Menagerie tablet (800px) uses 2-column grid', r === 2, String(r));
+
+await page.setViewportSize({ width: 1280, height: 800 });
 if (SHOTS) {
     await page.locator('.hub-menagerie').scrollIntoViewIfNeeded();
     await page.screenshot({ path: SHOTS + '/menagerie-desktop.png', fullPage: true });
 }
 await page.setViewportSize({ width: 360, height: 740 });
 await openHub();
-r = await run(() => document.documentElement.scrollWidth);
-check('360 px wide: no horizontal overflow', r <= 360, String(r));
+r = await run(() => {
+    const gridCols = getComputedStyle(document.querySelector('.menagerie-grid')).gridTemplateColumns.split(' ').length;
+    const buttons = [...document.querySelectorAll('.hub-menagerie [data-companion] [data-unlock], .hub-menagerie [data-companion] [data-upgrade-companion]')];
+    const allInViewportWidth = buttons.every(b => { const rect = b.getBoundingClientRect(); return rect.width > 0 && rect.left >= 0 && rect.right <= 360.5; });
+    return { sw: document.documentElement.scrollWidth, gridCols, btnCount: buttons.length, allInViewportWidth };
+});
+check('360 px wide: 1 column, no horizontal overflow, all 9 unlock/upgrade buttons reachable',
+    r.sw <= 360 && r.gridCols === 1 && r.btnCount === 9 && r.allInViewportWidth, JSON.stringify(r));
 if (SHOTS) {
     await page.click('[data-companion="wolf"] summary').catch(() => {});
     await page.screenshot({ path: SHOTS + '/menagerie-phone.png', fullPage: true });

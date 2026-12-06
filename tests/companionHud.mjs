@@ -163,6 +163,90 @@ await settle();
 const wide = await run(() => { const m = document.querySelector('.party__sulk'); return { hidden: !m || getComputedStyle(m).display === 'none', word: /Sulking/.test((document.querySelector('.party__loyalty') || {}).textContent || '') }; });
 check('wide screen: loyalty word shown, marker hidden', wide.hidden && wide.word, JSON.stringify(wide));
 
+// ---- Phase 2 Task 7: 5 companions, desktop rows vs phone chips <= 34% viewport, risen/mini render ----
+await page.setViewportSize({ width: 1280, height: 800 });
+await run(() => {
+    const g = window.game;
+    const five = ['wolf', 'drake', 'golem', 'wisp', 'nyx'];
+    for (const id of five) g.meta.companions[id] = { unlocked: true, tier: 1, bondXp: 0 };
+    g.meta.partySlots = 5; g.meta.party = five;
+    g.settings.manualCompanionUlt = true; g.settings.touchControls = 'off';
+    g.startGame('warrior'); g.ui.closeAllModals(); g.transition = null;
+    g.companions().forEach((c, i) => { c.level = 6; c.gauge = 100; if (i === 2) c.affection = 10; });
+    g.updateStatsUI();
+});
+await settle();
+const desk5 = await run(() => {
+    const rows = [...document.querySelectorAll('.party__row')];
+    const hasAll = rows.every(el => el.querySelector('.party__name') && el.querySelector('.meter') && el.querySelector('.party__gauge'));
+    const ults = [...document.querySelectorAll('.party__ult')].map(el => el.innerText.trim());
+    const cCount = ults.filter(t => /\(C\)/.test(t)).length;
+    const cRow = rows.find(el => /\(C\)/.test(el.innerText));
+    const first = window.game.companions().find(c => c.gauge >= 100);
+    const sulkRow = document.querySelector('.party__row--sulking');
+    return { count: rows.length, hasAll, cCount, cMatch: !!(cRow && first && cRow.innerText.includes(first.name)), sulk: !!(sulkRow && /Sulking/.test(sulkRow.innerText)) };
+});
+check('T7 desktop 1280x800: 5 rows with HP, gauge, name; (C) only on C target; sulking shown',
+    desk5.count === 5 && desk5.hasAll && desk5.cCount === 1 && desk5.cMatch && desk5.sulk, JSON.stringify(desk5));
+
+// Phone 360x740 with 5 companions, all full gauge + manual ultimates on
+await page.setViewportSize({ width: 360, height: 740 });
+await run(() => { const g = window.game; g.settings.touchControls = 'on'; g.updateStatsUI(); });
+await settle();
+const phone5 = await run(() => {
+    const partyEl = document.querySelector('.party');
+    const vitEl = document.querySelector('.vitals');
+    const chips = [...document.querySelectorAll('.party__chip')];
+    const pr = partyEl ? partyEl.getBoundingClientRect() : null;
+    const vr = vitEl ? vitEl.getBoundingClientRect() : null;
+    const rect = s => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom }; };
+    const vBox = rect('.vitals'), mBox = rect('.stage__minimap'), pBox = rect('.pad'), bBox = rect('.belt');
+    const overlap = (a, b) => !!(a && b && a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t);
+    const sulkMarker = document.querySelector('.party__chip--sulking .party__sulk');
+    const cBadges = [...document.querySelectorAll('.party__chip-key')].map(el => el.textContent.trim());
+    const minTap = chips.every(c => { const b = c.getBoundingClientRect(); return b.width >= 44 && b.height >= 44; });
+    const barsOk = chips.every(c => c.querySelector('.party__chip-hp') && c.querySelector('.party__chip-gauge'));
+    return {
+        isChips: !!(partyEl && partyEl.classList.contains('party--chips')),
+        count: chips.length,
+        partyPct: pr ? pr.height / window.innerHeight : 1,
+        vitalsPct: vr ? vr.height / window.innerHeight : 1,
+        clearOfChrome: !overlap(vBox, mBox) && !overlap(vBox, pBox) && !overlap(vBox, bBox),
+        sulkShown: !!(sulkMarker && getComputedStyle(sulkMarker).display !== 'none' && sulkMarker.getBoundingClientRect().width > 0),
+        cBadges,
+        minTap,
+        barsOk
+    };
+});
+check('T7 phone 360x740: 5 companion chips with HP + gauge bars, >=44px tap targets, party panel <= 34% viewport, clear of minimap/pad/belt',
+    phone5.isChips && phone5.count === 5 && phone5.barsOk && phone5.minTap && phone5.partyPct <= 0.34 && phone5.vitalsPct <= 0.34 && phone5.clearOfChrome, JSON.stringify(phone5));
+check('T7 phone 360x740: sulking chip shows marker and only 1 chip carries (C)',
+    phone5.sulkShown && phone5.cBadges.length === 1 && /\(C\)|C/.test(phone5.cBadges[0]), JSON.stringify(phone5));
+
+// Tapping a ready chip in manual mode fires its ultimate
+await run(() => {
+    window.__chipFired = null;
+    const g = window.game;
+    const orig = g.fireCompanionUltimate.bind(g);
+    g.fireCompanionUltimate = (c) => { const ok = orig(c); if (ok) window.__chipFired = c && c.cid; return ok; };
+});
+await page.locator('.party__chip[data-cid="golem"]').click();
+await settle();
+const chipClick = await run(() => ({ fired: window.__chipFired, gauge: (window.game.companions().find(c => c.cid === 'golem') || {}).gauge }));
+check('T7 tapping a ready companion chip in manual mode fires its ultimate', chipClick.fired === 'golem' && chipClick.gauge === 0, JSON.stringify(chipClick));
+
+// Canvas render handles risen allies and Sporeling Minis cleanly
+const renderRisen = await run(() => {
+    const g = window.game;
+    const { x, y } = g.player;
+    g.allies.push(
+        { x: x + 1, y, visualX: x + 1, visualY: y, type: 'summon', risen: true, owner: 'sporeling', name: 'Sporeling Mini', icon: '🍄', color: '#b5655a', atk: 3, turnsLeft: 10, hitFlash: 0, knockX: 0, knockY: 0 },
+        { x: x - 1, y, visualX: x - 1, visualY: y, type: 'summon', risen: true, owner: 'sporeling', name: 'Mushroom', icon: '🍄', color: '#a3b18a', atk: 4, floorLong: true, hitFlash: 0, knockX: 0, knockY: 0 }
+    );
+    try { g.render(); return 'ok'; } catch (e) { return String(e); }
+});
+check('T7 render handles risen allies and Sporeling Minis', renderRisen === 'ok', renderRisen);
+
 check('no page errors', errors.length === 0, errors.join('; '));
 await browser.close();
 console.log(failed ? `${failed} FAILED` : 'ALL PASSED');

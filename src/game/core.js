@@ -16,7 +16,7 @@ import { generationMethods } from './generation.js';
 import { combatMethods } from './combat.js';
 import { companionMethods } from './companions.js';
 import { companionKitMethods } from './companionKits.js';
-import { loyaltyState, GAUGE_MAX, ULT_UNLOCK_LEVEL } from './companionData.js';
+import { COMPANION_DB, isEvolved, loyaltyState, GAUGE_MAX, ULT_UNLOCK_LEVEL } from './companionData.js';
 import { skillMethods } from './skills.js';
 import { passiveMethods } from './passives.js';
 import { motionMethods } from './motion.js';
@@ -424,7 +424,11 @@ export class DungeonEngine {
             talents: this.talents.map(id => TALENT_DEFS[id] || { id, name: id, icon: '⚡', desc: '' }),
             relics: this.relics.map(id => RELIC_POOL.find(r => r.id === id)).filter(Boolean),
             allies: this.allies.map(a => a.type === 'companion'
-                ? { type: 'companion', cid: a.cid, name: a.name, icon: a.icon, color: a.color, level: a.level, hp: a.hp, maxHp: a.maxHp, gauge: a.gauge, down: !!a.down, loyalty: loyaltyState(a.affection), ultReady: !a.down && a.level >= ULT_UNLOCK_LEVEL && a.gauge >= GAUGE_MAX, ultLocked: a.level < ULT_UNLOCK_LEVEL }
+                ? (() => {
+                    const evo = a.wyrmTurns > 0 || isEvolved(this.companionState(a.cid).tier || 1);
+                    const icon = evo && COMPANION_DB[a.cid] && COMPANION_DB[a.cid].evolvedIcon ? COMPANION_DB[a.cid].evolvedIcon : a.icon;
+                    return { type: 'companion', cid: a.cid, name: a.name, icon, color: a.color, level: a.level, hp: a.hp, maxHp: a.maxHp, gauge: a.gauge, down: !!a.down, loyalty: loyaltyState(a.affection), ultReady: !a.down && a.level >= ULT_UNLOCK_LEVEL && a.gauge >= GAUGE_MAX, ultLocked: a.level < ULT_UNLOCK_LEVEL };
+                })()
                 : { name: a.name, icon: a.icon, turnsLeft: a.turnsLeft }),
             inventory: this.inventory.map(it => it ? { ...it } : null),
             equipped: { ...this.equipped },

@@ -324,14 +324,23 @@ export const renderMethods = {
 
                 const isComp = a.type === 'companion';
                 const compDown = isComp && a.down;
+                const isRisen = !isComp && !!a.risen;
+                const isMini = isRisen && /Mini$/i.test(a.name || '');
+                const scale = isMini ? 0.7 : 1;
                 const evolved = isComp && (a.wyrmTurns > 0 || isEvolved(this.companionState(a.cid).tier || 1));
                 const glyph = isComp && evolved ? (COMPANION_DB[a.cid].evolvedIcon || a.icon) : a.icon;
+                const discColor = compDown ? '#6b7280' : isRisen ? '#4ade80' : a.color;
                 this.ctx.save();
                 this.ctx.translate(ax+16, ay+16+bob);
-                this.ctx.scale(1, breathe);
-                this.ctx.shadowBlur = compDown ? 0 : 8; this.ctx.shadowColor = a.color;
-                this.ctx.fillStyle = compDown ? '#6b7280' : a.color; this.ctx.globalAlpha = compDown ? 0.4 : 0.85;
+                this.ctx.scale(scale, scale * breathe);
+                this.ctx.shadowBlur = compDown ? 0 : 8; this.ctx.shadowColor = discColor;
+                this.ctx.fillStyle = discColor; this.ctx.globalAlpha = compDown ? 0.4 : 0.85;
                 this.ctx.beginPath(); this.ctx.arc(0, 0, 9, 0, Math.PI*2); this.ctx.fill();
+                if (evolved && !compDown) {
+                    this.ctx.globalAlpha = 0.9; this.ctx.shadowBlur = 0;
+                    this.ctx.strokeStyle = '#facc15'; this.ctx.lineWidth = 1.5;
+                    this.ctx.beginPath(); this.ctx.arc(0, 0, 10.5, 0, Math.PI*2); this.ctx.stroke();
+                }
                 this.ctx.globalAlpha = 1; this.ctx.shadowBlur = 0;
                 if (a.hitFlash > 0) {
                     this.ctx.fillStyle = `rgba(255,255,255,${a.hitFlash})`;
@@ -339,6 +348,10 @@ export const renderMethods = {
                 }
                 if (compDown) this.ctx.globalAlpha = 0.4;
                 this.ctx.font = '13px "Outfit"'; this.ctx.textAlign = 'center'; this.ctx.fillText(glyph, 0, 4);
+                if (isRisen) {
+                    this.ctx.fillStyle = 'rgba(74, 222, 128, 0.28)';
+                    this.ctx.beginPath(); this.ctx.arc(0, 0, 9, 0, Math.PI*2); this.ctx.fill();
+                }
                 this.ctx.textAlign = 'left';
                 this.ctx.restore();
                 if (isComp) {
