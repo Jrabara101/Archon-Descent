@@ -281,7 +281,8 @@ export const renderMethods = {
                                     this.ctx.fillText('⭐', ex+16+Math.cos(ang)*14, ey-6+Math.sin(ang)*6);
                                 }
                             } else {
-                                const icon = st.type === 'burn' ? '🔥' : st.type === 'poison' ? '☠️' : st.type === 'bleed' ? '🩸' : st.type === 'chill' ? '❄️' : st.type === 'cursed' ? '🕸️' : '';
+                                const icon = st.type === 'burn' ? '🔥' : st.type === 'poison' ? '☠️' : st.type === 'bleed' ? '🩸' : st.type === 'chill' ? '❄️' : st.type === 'cursed' ? '🕸️'
+                                    : st.type === 'blind' ? '🌫️' : st.type === 'marked' ? '🎯' : st.type === 'taunted' ? '😤' : '';
                                 if (icon) {
                                     this.ctx.font = '10px serif';
                                     this.ctx.fillText(icon, ex+10+iconOffset, ey-8);
@@ -626,6 +627,13 @@ export const renderMethods = {
         ctx.save();
         const t = Date.now() * 0.002;
         zones.forEach(z => {
+            if (z.sanctuary) {
+                // Sanctuary: a soft gold circle over its radius
+                const cx = (z.x + 0.5) * T + ox, cy = (z.y + 0.5) * T + oy, rad = (z.r + 0.5) * T;
+                ctx.fillStyle = `rgba(253, 224, 71, ${0.1 + 0.04 * Math.sin(t * 2)})`; ctx.strokeStyle = 'rgba(253, 230, 138, 0.55)';
+                ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                return;
+            }
             ctx.fillStyle = z.burnFloor ? `rgba(249, 115, 22, ${0.3 + 0.1 * Math.sin(t * 3)})` : `rgba(250, 204, 21, ${0.12 + 0.05 * Math.sin(t * 2)})`; ctx.strokeStyle = z.burnFloor ? 'rgba(251, 146, 60, 0.7)' : 'rgba(253, 230, 138, 0.45)';
             for (let y = z.y - z.r; y <= z.y + z.r; y++) for (let x = z.x - z.r; x <= z.x + z.r; x++) {
                 if (!this.fog[y] || this.fog[y][x] !== 2) continue;

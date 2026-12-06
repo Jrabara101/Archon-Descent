@@ -123,6 +123,7 @@ export const runMethods = {
         if (this.settings && this.settings.showHowToPlay !== false && this.player) {
             this.ui.openModal('howToPlay', { preRun: true, classType: this.player.classType });
         }
+        if (this.player) this.player.titanWall = 0; // Titan Wall never carries into a new run
         this.generateLevel();
         this.spawnParty();
         sfx.playVictory();

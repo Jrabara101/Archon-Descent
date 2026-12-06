@@ -25,6 +25,9 @@ export const combatMethods = {
     damagePlayer(rawDmg) {
         // Divine Shield / Lay on Hands Tier V: no damage of any kind
         if (this.player.immuneTurns > 0) { this.spawnDamageNumber(this.player.x, this.player.y, 'IMMUNE', '#fde68a'); this.fxShieldRipple(this.player.x, this.player.y); return 0; }
+        // Titan Wall (Bulwark Golem): immune first, so nothing below is consumed by a blocked hit
+        if (this.isPlayerImmune()) { this.spawnDamageNumber(this.player.x, this.player.y, 'IMMUNE', '#a8b59a'); return 0; }
+        // (Task 3: the Stoneskin block goes here, after immunity and before the Sanctuary clamp)
         let dmg = rawDmg * this.getIncomingDamageMultiplier() * this.companionGuardMult();
         if (this.relics.includes('glass_cannon')) dmg *= 1.15;
         if (this.activeMutators && this.activeMutators.includes('glass')) dmg *= 1.3;
@@ -32,6 +35,8 @@ export const combatMethods = {
         dmg = Math.max(1, Math.ceil(dmg));
         dmg = this.absorbBoneShield(dmg);
         dmg = this.manaShieldSplit(dmg);
+        // Sanctuary floorOne: while the player stands inside, nothing takes them below 1 HP
+        if (this.player.hp - dmg < 1 && this.inSanctuary(this.player, true)) dmg = Math.max(0, this.player.hp - 1);
         this.player.hp -= dmg;
         if (this.player.hp <= 0 && this.relics.includes('phoenix_feather') && !this.phoenixUsed) {
             this.phoenixUsed = true;
@@ -63,6 +68,8 @@ export const combatMethods = {
         }
         if (this.player && this.player.forgeDamageBonus) mult *= 1 + this.player.forgeDamageBonus;
         if (this.hasStatus(enemy, 'cursed')) mult *= 1.25; // Curse of Weakness
+        const mark = this.markPct(enemy); // Corvus's mark
+        if (mark > 0) mult *= 1 + mark / 100;
         // Opportunist (Rogue passive): more damage to poisoned or stunned enemies
         if (this.hasPassive('opportunist') && (this.hasStatus(enemy, 'poison') || this.hasStatus(enemy, 'stun'))) {
             mult *= 1 + (this.passiveT5('opportunist') ? 0.35 : this.passiveValue('opportunist', 0.2));
@@ -563,9 +570,11 @@ export const combatMethods = {
     tickFieldEffects() {
         const p = this.player;
         if (p && p.immuneTurns > 0) p.immuneTurns--;
+        this.tickTitanWall();
         // Holy zones (Consecration) burn every enemy standing inside
         if (this.zones && this.zones.length) {
             this.zones.forEach(z => {
+                if (z.sanctuary) { this.tickSanctuary(z); z.turns--; return; }
                 this.enemies.forEach(e => {
                     if (e.dying || e.hp <= 0 || Math.abs(e.x - z.x) > z.r || Math.abs(e.y - z.y) > z.r) return;
                     if (z.burnFloor) { this.applyStatus(e, 'burn', 3, { source: z.source }); return; }
@@ -690,7 +699,7 @@ export const combatMethods = {
             if (dist === Math.floor(dist) || dist < 4) { // Roughly line of sight
                 // Shoot player. Immunity is judged when the arrow is loosed, not when it lands,
                 // so a shield that expires mid-flight still blocks it.
-                const shieldedAtFire = this.player.immuneTurns > 0;
+                const shieldedAtFire = this.player.immuneTurns > 0 || this.isPlayerImmune();
                 this.particles.push({ x: enemy.visualX * this.tileSize, y: enemy.visualY * this.tileSize, tx: this.player.visualX * this.tileSize, ty: this.player.visualY * this.tileSize, life: 1, decay: 0.1, type: 'projectile', color: '#d1d5db', trailTimer: 0, cb: () => {
                     if (this.gameOverHandled || !this.player) return;
                     if (shieldedAtFire) { this.spawnDamageNumber(this.player.x, this.player.y, 'IMMUNE', '#fde68a'); return; }
@@ -737,10 +746,14 @@ export const combatMethods = {
             }
         }
 
+        // Taunted: the taunting companion takes the blow while it stands in reach
+        const taunter = this.tauntTarget(enemy);
+        if (taunter) { this.enemyHitsCompanion(enemy, taunter); return; }
         // A standing companion next to this enemy draws the blow (always when the player is out of reach)
         const nearCompanion = this.companionInReach(enemy);
         if (nearCompanion && (dist > 1.5 || Math.random() < 0.3)) { this.enemyHitsCompanion(enemy, nearCompanion); return; }
         if (dist <= 1.5 && this.hasClearLine(enemy.x, enemy.y, this.player.x, this.player.y)) {
+            if (this.enemyBlindMiss(enemy)) return;
             if (this.tryAvoidAttack(enemy, true)) return;
             // A devoted companion at your side sometimes takes the hit for you
             const bodyguard = this.companionBodyguard();
@@ -851,7 +864,7 @@ export const combatMethods = {
         for (let i = this.allies.length - 1; i >= 0; i--) {
             const a = this.allies[i];
             if (a.type === 'companion') { this.companionTurn(a); continue; }
-            if (a.turnsLeft !== undefined) {
+            if (a.turnsLeft !== undefined && !a.floorLong) {
                 a.turnsLeft--;
                 if (a.turnsLeft <= 0) {
                     this.logMessage(`${a.name} fades away.`, 'log-system');

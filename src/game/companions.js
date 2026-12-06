@@ -1,5 +1,5 @@
 // Companions (Phase 1): party members that join a run, follow across floors and survive saves.
-import { COMPANION_DB, GAUGE_MAX, ULT_UNLOCK_LEVEL, companionStats, loyaltyState, companionActions, companionXpToNext, AFFECTION_START, AFFECTION_DECAY, COMPANION_LEVEL_CAP, SKILL_UNLOCK_LEVEL, FOOD_DB, FOOD_AFFECTION, FAVOURITE_AFFECTION, reviveCost, COMPANION_DAMAGE_TAKEN, COMPANION_HUNT_RANGE, companionStartLevel } from './companionData.js';
+import { COMPANION_DB, GAUGE_MAX, ULT_UNLOCK_LEVEL, companionStats, loyaltyState, companionActions, companionXpToNext, AFFECTION_START, AFFECTION_DECAY, COMPANION_LEVEL_CAP, SKILL_UNLOCK_LEVEL, FOOD_DB, FOOD_AFFECTION, FAVOURITE_AFFECTION, reviveCost, COMPANION_DAMAGE_TAKEN, companionStartLevel } from './companionData.js';
 import { COMPANION_GEAR, gearTier } from './companionGearData.js';
 import { AStar } from './astar.js';
 import { computeHit } from './progression.js';
@@ -154,14 +154,14 @@ export const companionMethods = {
         // Only aware foes: a companion never wakes a sleeper (that would spoil the player's sneak attack).
         const adj = this.foesAdjacentTo(c).filter(e => e.aware);
         // Badly hurt: back off toward the player (fights on if there is nowhere to go)
-        if (c.hp < c.maxHp * 0.3 && adj.length > 0 && this.companionRetreat(c, adj.length)) return;
+        if (c.hp < c.maxHp * this.retreatAt(c) && adj.length > 0 && this.companionRetreat(c, adj.length)) return;
         if (c.level >= SKILL_UNLOCK_LEVEL && c.skillCd === 0 && loyalty !== 'sulking' && this.useCompanionSkill(c)) return;
         if (adj.length > 0) {
             this.companionAttack(c, adj.includes(this.lastPlayerTarget) ? this.lastPlayerTarget : adj[0]);
             return;
         }
         const hunt = this.enemies
-            .filter(e => !e.dying && e.hp > 0 && e.aware && cheb(c, e) <= 6 && cheb(e, this.player) <= COMPANION_HUNT_RANGE && this.fog[e.y] && this.fog[e.y][e.x] === 2)
+            .filter(e => !e.dying && e.hp > 0 && e.aware && cheb(c, e) <= 6 && cheb(e, this.player) <= this.huntRange(c) && this.fog[e.y] && this.fog[e.y][e.x] === 2)
             .sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
         if (hunt && this.companionStep(c, hunt)) return;
         this.companionFollow(c);
@@ -274,6 +274,7 @@ export const companionMethods = {
 
     // An enemy's melee blow lands on a companion instead of the player.
     enemyHitsCompanion(enemy, c) {
+        if (this.enemyBlindMiss(enemy)) return;
         const dmg = this.damageCompanion(c, this.enemyAttackPower(enemy), enemy.name, enemy);
         this.spawnAttackSwipe(enemy.x, enemy.y, c.x, c.y);
         this.logMessage(dmg > 0 ? `${enemy.name} hits ${c.name} for ${dmg}!` : `${c.name} slips past ${enemy.name}'s blow.`, 'log-combat-enemy');
