@@ -139,3 +139,15 @@ test('Arcane Anvil guide covers +1..+5 upgrades, 8 enchants/collars, element rea
     assert.match(text, /Hemorrhage/);
     assert.match(text, /Skill Swap/i);
 });
+
+test('Guide documents Merchant Camp v2 consumable keys and the Black Market', () => {
+    const pc = GUIDE_CONTROLS.pc.find(c => /supplies/i.test(c.action));
+    assert.ok(pc, 'PC controls list a carried-supplies row');
+    assert.deepEqual(pc.keys, ['B', 'T', 'R']);
+    assert.ok(GUIDE_CONTROLS.android.some(c => /supplies/i.test(c.action)), 'touch controls list the supplies strip');
+    const card = GUIDE_INVENTORY.find(c => /Merchant/.test(c.title));
+    const text = card.points.join(' ');
+    for (const word of ['Reroll', 'Bomb', 'Teleport Scroll', 'Revive Token', 'Elixir of Luck', 'Collar', 'Black Market']) {
+        assert.ok(text.includes(word), `merchant card mentions ${word}`);
+    }
+});
