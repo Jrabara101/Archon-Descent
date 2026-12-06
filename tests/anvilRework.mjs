@@ -344,6 +344,93 @@ for (const [w, h] of [[360, 740], [800, 360]]) {
 await page.setViewportSize({ width: 1280, height: 800 });
 await run(() => window.game.ui.closeAllModals());
 
+// ---------- Final review Important #1-#4 TDD regressions ----------
+r = await run(() => {
+    const g = window.game; window.__arena('warrior', []);
+    g.meta.skills = { ...g.meta.skills, whirlwind: 4 }; // Tier IV -> -1 cd (7 -> 6)
+    g.player.gold = 500;
+    g.anvilSwapSkill(0, 'whirlwind');
+    return { tier: g.skillTier('whirlwind'), maxCd: g.player.maxSkillCooldown };
+});
+check('FIX Important #1: Skill Swap preserves Hub Tiers II-V and Tier III cooldown cut',
+    r.tier === 4 && r.maxCd === 6, JSON.stringify(r));
+
+r = await run(async () => {
+    const g = window.game; window.__arena('warrior', []);
+    g.meta.skills = { ...g.meta.skills, whirlwind: 2 };
+    g.player.gold = 500;
+    g.openAnvil();
+    await new Promise(res => setTimeout(res, 150));
+    document.querySelector('[data-anvil-tab="skill_swap"]').click();
+    await new Promise(res => setTimeout(res, 150));
+    const btn = document.querySelector('[data-anvil-swap="0:whirlwind"]');
+    const icon = btn && btn.querySelector('.stock__icon');
+    const nameEl = btn && btn.querySelector('.stock__name');
+    const nameW = nameEl ? Math.round(nameEl.getBoundingClientRect().width) : 0;
+    g.ui.closeAllModals();
+    return { hasIcon: !!icon, nameW };
+});
+check('FIX Important #2: Skill Swap button includes .stock__icon and wide .stock__name column',
+    r.hasIcon && r.nameW >= 140, JSON.stringify(r));
+
+r = await run(async () => {
+    const g = window.game;
+    const { SKILL_ACTIONS } = await import('/src/game/skillActions.js');
+    const { cx, cy } = window.__arena('necromancer', []);
+    const eCurse = window.__foe(cx + 2, cy, { hp: 5, maxHp: 200, statuses: [{ type: 'bleed', turns: 4 }] });
+    SKILL_ACTIONS.curse_of_weakness.call(g, { power: 1, t5: false });
+    const curseReaped = eCurse.dying;
+
+    const { cx: rx, cy: ry } = window.__arena('ranger', []);
+    const eDis = window.__foe(rx + 1, ry, { hp: 5, maxHp: 200, statuses: [{ type: 'burn', turns: 3 }] });
+    SKILL_ACTIONS.disengage.call(g, { power: 1, t5: false });
+    const disengageReaped = eDis.dying;
+
+    const { cx: wx, cy: wy } = window.__arena('warrior', ['wolf']);
+    const wolf = g.companions()[0];
+    wolf.x = wx + 1; wolf.y = wy;
+    g.enchantCompanionCollar('wolf', 'frost', 75);
+    const eCol = window.__foe(wx + 2, wy, { hp: 5, maxHp: 200, statuses: [{ type: 'burn', turns: 3 }] });
+    const rnd = Math.random; Math.random = () => 0.1;
+    try { g.companionAttack(wolf, eCol); } finally { Math.random = rnd; }
+    const collarReaped = eCol.dying;
+
+    // Non-companion spectral wolf must not attack an enemy already at hp <= 0 (dying: false)
+    g.enemies = [];
+    const corpse = window.__foe(wx + 2, wy, { hp: 0, maxHp: 100, dying: false });
+    const spec = { x: wx + 1, y: wy, visualX: wx + 1, visualY: wy, type: 'summon', spectral: true, name: 'Spectral Wolf', icon: '🐺', color: '#94a3b8', atk: 10, turnsLeft: 5, hitFlash: 0, knockX: 0, knockY: 0 };
+    g.allies = [spec];
+    g.updateAllies();
+    const specNoFarm = spec.turnsLeft === 4; // decremented 5->4, NOT extended back to 5!
+    return { curseReaped, disengageReaped, collarReaped, specNoFarm, specTurns: spec.turnsLeft };
+});
+check('FIX Important #3: reaction/collar kills reaped immediately; summons ignore hp<=0 enemies',
+    r.curseReaped && r.disengageReaped && r.collarReaped && r.specNoFarm, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const { cx, cy } = window.__arena('warrior', []);
+    const rnd = Math.random; Math.random = () => 0.1;
+    try {
+        g.enchantWeapon('gale', 90);
+        // Snare trap on open shove tile cx + 2
+        g.playerTraps = [{ x: cx + 2, y: cy, dmg: 35 }];
+        const eTrap = window.__foe(cx + 1, cy, { hp: 200, maxHp: 200 });
+        g.combatRound(0, false, {});
+        const trapTriggered = eTrap.x === cx + 2 && g.playerTraps.length === 0 && g.hasStatus(eTrap, 'stun');
+
+        // Secret wall (tile 9) at cx + 2 triggers Gale wall-slam stun
+        g.enemies = []; g.playerTraps = [];
+        g.map[cy][cx + 2] = 9;
+        const eSecret = window.__foe(cx + 1, cy, { hp: 200, maxHp: 200 });
+        g.combatRound(0, false, {});
+        const secretSlam = eSecret.x === cx + 1 && g.hasStatus(eSecret, 'stun');
+        g.map[cy][cx + 2] = 1;
+        return { trapTriggered, secretSlam };
+    } finally { Math.random = rnd; }
+});
+check('FIX Important #4: Gale triggers Snare Traps on shove and wall-slams blocksLine walls (secret/locked)',
+    r.trapTriggered && r.secretSlam, JSON.stringify(r));
+
 check('no page errors', errors.length === 0, errors.join(' | '));
 await browser.close();
 console.log(failed === 0 ? 'ALL PASS' : `${failed} FAILED`);

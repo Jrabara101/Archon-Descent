@@ -664,6 +664,7 @@ export const SKILL_ACTIONS = {
         sfx.playMagic();
         this.skillFx('curse_of_weakness', ctx, { at: { x: this.player.x, y: this.player.y }, victims: victims.map(e => ({ x: e.x, y: e.y })) });
         this.logMessage(`Curse of Weakness grips ${victims.length === 1 ? target.name : `${victims.length} enemies`}!`, 'log-combat-magic');
+        this.checkEnemyDeaths();
         return true;
     },
 
@@ -699,6 +700,7 @@ export const SKILL_ACTIONS = {
         this.skillFx('disengage', ctx, { from: { x: fromX, y: fromY }, to: { ...spot }, foe: { x: foe.x, y: foe.y } });
         this.logMessage(`You leap clear and chill ${foe.name}.`, 'log-combat-player');
         this.pickupAllAt(spot.x, spot.y);
+        this.checkEnemyDeaths();
         return true;
     },
 

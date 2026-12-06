@@ -261,6 +261,7 @@ export const companionMethods = {
         // Omen (Corvus): every hit marks the foe (statuses tick before it acts: 3 turns = pass 4)
         if (dmg > 0 && enemy.hp > 0 && COMPANION_DB[c.cid].passive.id === 'omen') this.applyStatus(enemy, 'marked', 4, { pct: this.passiveAmount(c) });
         if (this.addGauge) this.addGauge(c, 10);
+        if (this.checkEnemyDeaths) this.checkEnemyDeaths();
         return dmg;
     },
 

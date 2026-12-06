@@ -373,12 +373,16 @@ export const itemMethods = {
         if (this.player.gold < cost) return refuse(`You need ${cost - this.player.gold} more gold.`);
         this.player.gold -= cost;
         this.skillSwapCount = (this.skillSwapCount || 0) + 1;
+        const tiers = {
+            ...(this.loadout.tiers || {}),
+            [newSkillId]: this.trialMode ? 1 : Math.max(1, ownedTier(this.meta, newSkillId) || 1)
+        };
         if (slot === 'passive') {
-            this.loadout = { ...this.loadout, passive: newSkillId };
+            this.loadout = { ...this.loadout, passive: newSkillId, tiers };
         } else {
             const actives = (this.loadout.actives || [null, null, null]).slice();
             actives[slot] = newSkillId;
-            this.loadout = { ...this.loadout, actives };
+            this.loadout = { ...this.loadout, actives, tiers };
         }
         if (this.refreshSkillCooldowns) this.refreshSkillCooldowns();
         if (this.refreshPlayerStats) this.refreshPlayerStats();

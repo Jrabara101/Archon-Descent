@@ -3,6 +3,7 @@ import { Camera, Home, RotateCcw, Flame, Play as PlayIcon, Settings as SettingsI
 import { useStore, ui } from '../bridge/store.js';
 import { getEngine } from '../bridge/engine.js';
 import { Modal, ItemGlyph, GameIcon, itemStatLine, formatTime, depthCode } from './ui.jsx';
+import SkillGlyph from './SkillGlyph.jsx';
 import HowToPlayModal from './HowToPlayModal.jsx';
 import { SettingsBody } from '../pages/Settings.jsx';
 import { CLASS_INFO, LORE_DB } from '../game/data.js';
@@ -203,6 +204,7 @@ function Anvil() {
                                             <button key={cand.id} className="stock__item" data-anvil-swap={`${sl.slot}:${cand.id}`}
                                                 disabled={gold < opts.skillSwap.cost}
                                                 onClick={() => setMsg(engine.anvilSwapSkill(sl.slot, cand.id))}>
+                                                <span className="stock__icon" aria-hidden="true"><SkillGlyph id={cand.id} cls={engine.player.classType} className="" /></span>
                                                 <span className="stock__name">{cand.name}<span className="stock__desc">{cand.desc}</span></span>
                                                 <span className="stock__price num">{opts.skillSwap.cost}</span>
                                             </button>

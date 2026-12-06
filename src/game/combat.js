@@ -205,7 +205,8 @@ export const combatMethods = {
             if (this.isFreeSpawnTile(nx, ny)) {
                 enemy.x = nx; enemy.y = ny;
                 this.spawnFootstepDust(nx, ny);
-            } else if (!this.map[ny] || this.map[ny][nx] === 0 || this.map[ny][nx] === 4) {
+                this.checkPlayerTrapTrigger(enemy);
+            } else if (this.blocksLine(nx, ny)) {
                 this.applyStatus(enemy, 'stun', 1, { source: src });
                 this.spawnDamageNumber(enemy.x, enemy.y, 'SLAM!', '#7dd3fc');
             }
@@ -1040,7 +1041,7 @@ export const combatMethods = {
                     continue;
                 }
             }
-            const target = this.enemies.find(e => !e.dying && Math.abs(e.x - a.x) + Math.abs(e.y - a.y) <= 1);
+            const target = this.enemies.find(e => !e.dying && e.hp > 0 && Math.abs(e.x - a.x) + Math.abs(e.y - a.y) <= 1);
             if (target) {
                 const dmg = this.applyDamageToEnemy(target, a.atk);
                 target.hp -= dmg;
