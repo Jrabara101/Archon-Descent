@@ -123,7 +123,12 @@ export const itemMethods = {
             { id: 'pot_mp', name: 'Mana Potion', desc: 'Restores 50 MP.', price: 20, icon: '🧪', kind: 'supply' },
             { id: 'gear', name: 'Mystery Gear', desc: 'A random piece of equipment.', price: 100, icon: '💎', kind: 'supply' }
         ];
-        const foods = Object.values(FOOD_DB).map(f => ({ id: f.id, name: f.name, desc: 'Feeds your whole party. Favourites count double.', price: f.price, icon: f.icon, kind: 'food' }));
+        const foodIds = ['trail_ration'];
+        for (const c of this.companions()) {
+            const fav = COMPANION_DB[c.cid] && COMPANION_DB[c.cid].favouriteFood;
+            if (fav && FOOD_DB[fav] && !foodIds.includes(fav)) foodIds.push(fav);
+        }
+        const foods = foodIds.map(id => FOOD_DB[id]).map(f => ({ id: f.id, name: f.name, desc: 'Feeds your whole party. Favourites count double.', price: f.price, icon: f.icon, kind: 'food' }));
         const offer = this.getShopOffer();
         const gear = offer.gear.map(id => {
             const g = COMPANION_GEAR[id];

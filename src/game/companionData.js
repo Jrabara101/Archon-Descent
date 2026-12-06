@@ -21,13 +21,20 @@ export const COMPANION_HUNT_RANGE = 2;
 export const FOOD_DB = {
     venison: { id: 'venison', name: 'Venison', icon: '🥩', price: 15 },
     charred_boar: { id: 'charred_boar', name: 'Charred Boar', icon: '🍖', price: 15 },
-    trail_ration: { id: 'trail_ration', name: 'Trail Ration', icon: '🍞', price: 10 }
+    trail_ration: { id: 'trail_ration', name: 'Trail Ration', icon: '🍞', price: 10 },
+    iron_ore: { id: 'iron_ore', name: 'Iron Ore', icon: '🪨', price: 15 },
+    candle_wax: { id: 'candle_wax', name: 'Candle Wax', icon: '🕯️', price: 15 },
+    moonfish: { id: 'moonfish', name: 'Moonfish', icon: '🐟', price: 15 },
+    nectar: { id: 'nectar', name: 'Nectar', icon: '🍯', price: 15 },
+    grave_beetles: { id: 'grave_beetles', name: 'Grave Beetles', icon: '🪲', price: 15 },
+    gold_coins: { id: 'gold_coins', name: 'Gold Coins', icon: '🪙', price: 15 },
+    rotten_log: { id: 'rotten_log', name: 'Rotten Log', icon: '🪵', price: 15 }
 };
 
 export const COMPANION_DB = {
     wolf: {
         id: 'wolf', name: 'Spirit Wolf', evolvedName: 'Dire Wolf', icon: '🐺', evolvedIcon: '🐺', color: '#9aa5b1',
-        role: 'Fast striker',
+        role: 'Fast striker', personality: 'aggressive',
         base: { hp: 60, atk: 8, def: 3, spd: 120, crit: 10 },
         favouriteFood: 'venison', unlockCost: 0,
         passive: { id: 'pack_instinct', name: 'Pack Instinct', desc: '+15% damage to your target (+25% at Tier IV).', value: 15, t4Value: 25 },
@@ -44,7 +51,7 @@ export const COMPANION_DB = {
     },
     drake: {
         id: 'drake', name: 'Ember Hatchling', evolvedName: 'Drake', icon: '🦎', evolvedIcon: '🐉', color: '#e8743b',
-        role: 'Hoarding brawler',
+        role: 'Hoarding brawler', personality: 'steady',
         base: { hp: 55, atk: 9, def: 2, spd: 100, crit: 8 },
         favouriteFood: 'charred_boar', unlockCost: 120,
         passive: { id: 'hoard', name: 'Hoard', desc: '+10% gold from everything you find (+20% at Tier IV).', value: 10, t4Value: 20 },
@@ -57,6 +64,125 @@ export const COMPANION_DB = {
             down: 'The hatchling curls up, embers fading.',
             revived: 'The hatchling coughs a spark and rises.',
             fed: 'The hatchling snaps up the meat, belching smoke.'
+        }
+    },
+    golem: {
+        id: 'golem', name: 'Bulwark Golem', evolvedName: 'Moss-Iron Golem', icon: '🗿', evolvedIcon: '🗿', color: '#8d9a7a',
+        role: 'Tank', personality: 'guardian',
+        base: { hp: 110, atk: 5, def: 10, spd: 70, crit: 3 },
+        favouriteFood: 'iron_ore', unlockCost: 150,
+        passive: { id: 'stoneskin', name: 'Stoneskin', desc: 'Blocks the first 1 hit on you each floor (2 hits at Tier IV).', value: 1, t4Value: 2 },
+        skill: { id: 'intercept', name: 'Intercept', desc: 'Taunts foes in view for 2 turns, drawing their attacks.', cooldown: 6 },
+        ultimate: { id: 'titan_wall', name: 'Titan Wall', desc: 'You are immune for 3 turns while the Golem reflects 50% of damage.', t5Desc: 'The wall ends with a stunning shockwave.' },
+        barks: {
+            boss: 'The golem plants its feet and grinds its jaw.',
+            lowHp: 'Cracks spider across the golem.',
+            legendary: 'The golem rumbles, faintly interested.',
+            down: 'The golem crumbles into a heap of stone.',
+            revived: 'Moss knits the golem back together.',
+            fed: 'The golem crunches the ore with a deep rumble.'
+        }
+    },
+    wisp: {
+        id: 'wisp', name: 'Lantern Wisp', evolvedName: 'Bluefire Wisp', icon: '🏮', evolvedIcon: '🔵', color: '#f6c453',
+        role: 'Scout', personality: 'skittish',
+        base: { hp: 35, atk: 4, def: 1, spd: 130, crit: 5 },
+        favouriteFood: 'candle_wax', unlockCost: 120,
+        passive: { id: 'glimmer', name: 'Glimmer', desc: '+1 MP every 3 turns (every 2 turns at Tier IV).', value: 3, t4Value: 2 },
+        skill: { id: 'flare', name: 'Flare', desc: 'Reveals traps and secrets in a wide radius.', cooldown: 8 },
+        ultimate: { id: 'soulbloom', name: 'Soulbloom', desc: 'Reveals the whole floor and restores 50% of your MP.', t5Desc: 'Also reveals treasure and stuns foes in view for 1 turn.' },
+        barks: {
+            boss: 'The wisp flickers and shrinks behind you.',
+            lowHp: 'The wisp gutters, its light thin.',
+            legendary: 'The wisp flares bright around the find.',
+            down: 'The wisp winks out.',
+            revived: 'The wisp sparks back to life.',
+            fed: 'The wisp drinks the wax and glows warm.'
+        }
+    },
+    nyx: {
+        id: 'nyx', name: 'Nyx', evolvedName: 'Twin-Tail Nyx', icon: '🐈‍⬛', evolvedIcon: '🐈‍⬛', color: '#7c5cc4',
+        role: 'Trickster', personality: 'aggressive',
+        base: { hp: 45, atk: 8, def: 2, spd: 150, crit: 18 },
+        favouriteFood: 'moonfish', unlockCost: 200,
+        passive: { id: 'pilfer', name: 'Pilfer', desc: '15% chance of an extra loot drop on a kill (25% at Tier IV).', value: 15, t4Value: 25 },
+        skill: { id: 'shadow_swap', name: 'Shadow Swap', desc: 'Trades places with you.', cooldown: 7 },
+        ultimate: { id: 'nine_shadows', name: 'Nine Shadows', desc: 'Nine chaining critical strikes across foes in view.', t5Desc: 'Kills refund bond gauge.' },
+        barks: {
+            boss: 'Nyx yawns, unimpressed, and flexes her claws.',
+            lowHp: 'Nyx hisses, fur on end.',
+            legendary: 'Nyx bats at the shiny thing, then sits on it.',
+            down: 'Nyx melts into a puddle of shadow.',
+            revived: 'Nyx stretches and lands on her feet. Of course.',
+            fed: 'Nyx devours the fish and licks her whiskers.'
+        }
+    },
+    moth: {
+        id: 'moth', name: 'Seraph Moth', evolvedName: 'Haloed Moth', icon: '🦋', evolvedIcon: '🦋', color: '#e8d9a8',
+        role: 'Healer', personality: 'skittish',
+        base: { hp: 40, atk: 3, def: 2, spd: 110, crit: 5 },
+        favouriteFood: 'nectar', unlockCost: 180,
+        passive: { id: 'purify', name: 'Purify', desc: 'Removes 1 debuff from you every 5 turns (every 3 at Tier IV).', value: 5, t4Value: 3 },
+        skill: { id: 'mending_dust', name: 'Mending Dust', desc: 'Heals you for 20% of your max HP.', cooldown: 6 },
+        ultimate: { id: 'sanctuary', name: 'Sanctuary', desc: 'A 3-tile zone for 5 turns: you heal 10% per turn and shrug off debuffs.', t5Desc: 'Inside the zone you cannot fall below 1 HP.' },
+        barks: {
+            boss: 'The moth trembles and tucks behind your shoulder.',
+            lowHp: 'The moth flutters weakly, wings torn.',
+            legendary: 'The moth circles the find, dusting it gold.',
+            down: 'The moth drifts down like a fallen petal.',
+            revived: 'The moth unfurls, wings glowing.',
+            fed: 'The moth sips the nectar and shimmers.'
+        }
+    },
+    corvus: {
+        id: 'corvus', name: 'Corvus', evolvedName: 'Bone-Feather Corvus', icon: '🐦‍⬛', evolvedIcon: '🐦‍⬛', color: '#5b6478',
+        role: 'Debuffer', personality: 'steady',
+        base: { hp: 40, atk: 6, def: 1, spd: 140, crit: 12 },
+        favouriteFood: 'grave_beetles', unlockCost: 160,
+        passive: { id: 'omen', name: 'Omen', desc: 'Its hits mark foes, who take +10% damage (+20% at Tier IV). Warns of elites when a floor begins.', value: 10, t4Value: 20 },
+        skill: { id: 'peck', name: 'Peck', desc: 'Blinds a foe so its next 2 attacks miss.', cooldown: 4 },
+        ultimate: { id: 'murder_of_crows', name: 'Murder of Crows', desc: 'Blinds every foe in view and pecks them for 4 turns.', t5Desc: 'Blinded foes strike each other.' },
+        barks: {
+            boss: 'Corvus croaks a single, grim word.',
+            lowHp: 'Corvus rasps, feathers scattered.',
+            legendary: 'Corvus tilts his head at the glitter.',
+            down: 'Corvus drops like a stone.',
+            revived: 'Corvus shakes out his feathers and caws.',
+            fed: 'Corvus gulps the beetles with a pleased croak.'
+        }
+    },
+    chompers: {
+        id: 'chompers', name: 'Chompers', evolvedName: 'Gilded Chompers', icon: '🧰', evolvedIcon: '💰', color: '#c8923a',
+        role: 'Wildcard', personality: 'greedy',
+        base: { hp: 80, atk: 7, def: 6, spd: 80, crit: 8 },
+        favouriteFood: 'gold_coins', eatsAnything: true, unlockCost: 250,
+        passive: { id: 'deep_pockets', name: 'Deep Pockets', desc: '+2 bag slots for the run; 10% chance to spit 5+depth gold on a nearby kill (+3 slots and 20% at Tier IV).', value: 2, t4Value: 3 },
+        skill: { id: 'devour', name: 'Devour', desc: 'Eats a common item from your bag, once per floor, out of combat.', cooldown: 20 },
+        ultimate: { id: 'jackpot', name: 'Jackpot', desc: 'Bursts open and showers the room in coins and strikes.', t5Desc: 'The jackpot pays out twice.' },
+        barks: {
+            boss: 'Chompers snaps his lid shut and rattles.',
+            lowHp: 'Chompers clacks weakly, a coin falling out.',
+            legendary: 'Chompers drools. It is the best thing he has ever seen.',
+            down: 'Chompers slams shut and goes still.',
+            revived: 'Chompers pops open and spits a coin.',
+            fed: 'Chompers swallows it whole and burps.'
+        }
+    },
+    sporeling: {
+        id: 'sporeling', name: 'Sporeling', evolvedName: 'Myconid', icon: '🍄', evolvedIcon: '🍄', color: '#b5655a',
+        role: 'Swarm', personality: 'steady',
+        base: { hp: 50, atk: 5, def: 3, spd: 90, crit: 5 },
+        favouriteFood: 'rotten_log', unlockCost: 140,
+        passive: { id: 'rot_cloud', name: 'Rot Cloud', desc: 'When knocked down, poisons foes within 1 tile for 3 turns (2 tiles at Tier IV).', value: 1, t4Value: 2 },
+        skill: { id: 'bloom', name: 'Bloom', desc: 'Sprouts small mushroom allies that fight for a few turns.', cooldown: 12 },
+        ultimate: { id: 'fungal_bloom', name: 'Fungal Bloom', desc: 'Mushrooms erupt across the room and poison foes in view.', t5Desc: 'The mushrooms linger beyond the floor.' },
+        barks: {
+            boss: 'The sporeling puffs a nervous cloud of spores.',
+            lowHp: 'The sporeling wilts, cap drooping.',
+            legendary: 'The sporeling pats the find with a soft cap.',
+            down: 'The sporeling collapses in a puff of spores.',
+            revived: 'The sporeling sprouts anew.',
+            fed: 'The sporeling nibbles the log happily.'
         }
     }
 };

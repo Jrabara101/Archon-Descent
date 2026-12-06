@@ -195,6 +195,41 @@ r = await run(() => {
 check('FIX 2 epics + 1 arsenal item: no fuse offered, nothing consumed', r.twoPlus === null && r.untouched.length === 3, JSON.stringify(r));
 check('FIX 3 epics + 1 arsenal item: fuse removes only the plain epics', r.threePlus && r.threePlus.from === 'epic' && r.after.some(i => i.id === 'ars') && !r.after.some(i => /^e\d$/.test(i.id)) && r.after.some(i => i.rarity === 'legendary'), JSON.stringify(r));
 
+// ---------- phase 2 task 1: food shelf, eats-anything, data-only companions ----------
+r = await run(() => {
+    const g = window.game;
+    g.meta.companions = { ...g.meta.companions, golem: { unlocked: true, tier: 1, bondXp: 0 }, nyx: { unlocked: true, tier: 1, bondXp: 0 }, chompers: { unlocked: true, tier: 1, bondXp: 0 } };
+    window.__setup(['golem', 'nyx']);
+    const foods = g.getShopStock().foods.map(f => f.id);
+    window.__setup(['wolf']);
+    const solo = g.getShopStock().foods.map(f => f.id);
+    window.__setup(['chompers']);
+    const c = g.companions()[0];
+    c.affection = 10; g.player.gold = 100;
+    g.feedParty('venison'); const afterVenison = c.affection;
+    c.affection = 10; g.buyShopItem('gold_coins'); const afterCoins = c.affection;
+    return { foods, solo, afterVenison, afterCoins };
+});
+check('party [golem, nyx]: shop foods are trail_ration, iron_ore, moonfish', JSON.stringify(r.foods) === JSON.stringify(['trail_ration', 'iron_ore', 'moonfish']), JSON.stringify(r));
+check('party [wolf]: trail_ration + venison only', JSON.stringify(r.solo) === JSON.stringify(['trail_ration', 'venison']), JSON.stringify(r));
+check('Chompers: Venison gives FAVOURITE_AFFECTION (30), Gold Coins 45', r.afterVenison === 40 && r.afterCoins === 55, JSON.stringify(r));
+
+r = await run(async () => {
+    const g = window.game;
+    g.meta.companions = { ...g.meta.companions, golem: { unlocked: true, tier: 1, bondXp: 0 } };
+    window.__setup(['golem']);
+    const c = g.companions()[0];
+    c.level = 6; c.gauge = 100; c.skillCd = 0; g.refreshCompanionStats(c);
+    const e = window.__foe(g.player.x + 2, g.player.y); e.aware = true;
+    let err = null;
+    try {
+        for (let i = 0; i < 5; i++) { g.waitTurn(); }
+        const fired = g.fireCompanionUltimate(c);
+        return { err, fired, gauge: c.gauge, cd: c.skillCd };
+    } catch (x) { return { err: String(x) }; }
+});
+check('golem party plays 5 turns beside an aware foe, no errors; ultimate/skill do nothing', !r.err && r.fired === false && r.gauge === 100 && r.cd === 0, JSON.stringify(r));
+
 check('no page errors', errors.length === 0, errors.join(' | '));
 await browser.close();
 console.log(failed === 0 ? 'ALL PASS' : `${failed} FAILED`);

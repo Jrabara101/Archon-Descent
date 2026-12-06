@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COMPANION_DB, FOOD_DB, companionStats, loyaltyState, companionActions, companionXpToNext, reviveCost, bondHearts, isEvolved } from '../src/game/companionData.js';
+import { COMPANION_DB, FOOD_DB, MAX_PARTY_SLOTS, companionStats, loyaltyState, companionActions, companionXpToNext, reviveCost, bondHearts, isEvolved } from '../src/game/companionData.js';
 
 test('wolf and drake carry the spec stats', () => {
     assert.deepEqual(COMPANION_DB.wolf.base, { hp: 60, atk: 8, def: 3, spd: 120, crit: 10 });
@@ -45,4 +45,39 @@ test('xp, revive and bond curves', () => {
     assert.equal(bondHearts(999), 5);
     assert.equal(isEvolved(2), false);
     assert.equal(isEvolved(3), true);
+});
+
+test('roster has all nine', () => {
+    assert.equal(Object.keys(COMPANION_DB).length, 9);
+    assert.equal(MAX_PARTY_SLOTS, 5);
+});
+
+test('spec base stats for the seven new companions', () => {
+    const want = {
+        golem: { hp: 110, atk: 5, def: 10, spd: 70, crit: 3 },
+        wisp: { hp: 35, atk: 4, def: 1, spd: 130, crit: 5 },
+        nyx: { hp: 45, atk: 8, def: 2, spd: 150, crit: 18 },
+        moth: { hp: 40, atk: 3, def: 2, spd: 110, crit: 5 },
+        corvus: { hp: 40, atk: 6, def: 1, spd: 140, crit: 12 },
+        chompers: { hp: 80, atk: 7, def: 6, spd: 80, crit: 8 },
+        sporeling: { hp: 50, atk: 5, def: 3, spd: 90, crit: 5 }
+    };
+    for (const [id, base] of Object.entries(want)) assert.deepEqual(COMPANION_DB[id].base, base, id);
+});
+
+test('every companion is complete', () => {
+    const personalities = ['aggressive', 'guardian', 'skittish', 'greedy', 'steady'];
+    for (const c of Object.values(COMPANION_DB)) {
+        assert.ok(FOOD_DB[c.favouriteFood], c.id);
+        assert.ok(c.skill.cooldown > 0, c.id);
+        assert.ok(c.passive.t4Value !== undefined, c.id);
+        for (const k of ['boss', 'lowHp', 'legendary', 'down', 'revived', 'fed']) assert.ok(c.barks[k], `${c.id}.${k}`);
+        assert.ok(personalities.includes(c.personality), c.id);
+    }
+    for (const id of ['iron_ore', 'candle_wax', 'moonfish', 'nectar', 'grave_beetles', 'gold_coins', 'rotten_log']) assert.equal(FOOD_DB[id].price, 15, id);
+});
+
+test('chompers eats anything', () => {
+    assert.equal(COMPANION_DB.chompers.eatsAnything, true);
+    assert.equal(COMPANION_DB.chompers.favouriteFood, 'gold_coins');
 });

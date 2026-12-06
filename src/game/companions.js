@@ -8,6 +8,10 @@ const ADJ = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1
 const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
 const sum = (list, key) => list.reduce((s, e) => s + (e[key] || 0), 0);
 
+// Skill / ultimate id -> engine method. An id with no entry fires nothing (data-only companions are safe).
+const SKILL_HANDLERS = { pounce: 'companionPounce', cinder_breath: 'companionCinderBreath' };
+const ULT_HANDLERS = { alpha_howl: 'ultAlphaHowl', wyrmfire: 'ultWyrmfire' };
+
 export const companionMethods = {
     companionsAllowed() { return !this.trialMode; },
 
@@ -322,7 +326,8 @@ export const companionMethods = {
 
     useCompanionSkill(c) {
         const sk = COMPANION_DB[c.cid].skill;
-        const used = sk.id === 'pounce' ? this.companionPounce(c) : sk.id === 'cinder_breath' ? this.companionCinderBreath(c) : false;
+        const handler = SKILL_HANDLERS[sk.id];
+        const used = handler && this[handler] ? this[handler](c) : false;
         if (used) c.skillCd = sk.cooldown;
         return used;
     },
@@ -415,16 +420,17 @@ export const companionMethods = {
     // Fires c, or the first standing companion with a full gauge. Returns whether an ultimate fired.
     fireCompanionUltimate(c = null) {
         const ready = (x) => !x.down && x.level >= ULT_UNLOCK_LEVEL && x.gauge >= GAUGE_MAX;
-        const who = c ? (ready(c) ? c : null) : this.companions().find(ready);
+        const who = c ? (ready(c) ? c : null) : this.companions().find(x => ready(x) && this[ULT_HANDLERS[COMPANION_DB[x.cid].ultimate.id]]);
         if (!who) return false;
         const ult = COMPANION_DB[who.cid].ultimate;
+        const handler = ULT_HANDLERS[ult.id];
+        if (!handler || !this[handler]) return false;
         const mods = this.ultimateMods(who);
         who.gauge = 0;
         this.showLoreToast(`${who.icon} ${who.name.toUpperCase()} - ${ult.name.toUpperCase()}!`);
         if (!this.calmMotion()) this.triggerCameraShake(10, 250);
         this.spawnLevelUpParticles();
-        if (ult.id === 'alpha_howl') this.ultAlphaHowl(who, mods);
-        else if (ult.id === 'wyrmfire') this.ultWyrmfire(who, mods);
+        this[handler](who, mods);
         if (mods.heal > 0 && this.player.hp > 0) {
             const heal = Math.min(this.player.maxHp - this.player.hp, Math.ceil(this.player.maxHp * mods.heal / 100));
             if (heal > 0) { this.player.hp += heal; this.spawnDamageNumber(this.player.x, this.player.y, `+${heal}`, '#34d399'); }
@@ -506,8 +512,10 @@ export const companionMethods = {
         const fed = this.companions().filter(c => !c.down);
         if (!food || fed.length === 0) return { ok: false, message: 'No companion is able to eat.' };
         for (const c of fed) {
-            const fav = COMPANION_DB[c.cid].favouriteFood === foodId;
-            c.affection = Math.min(100, (c.affection || 0) + (fav ? FAVOURITE_AFFECTION : FOOD_AFFECTION));
+            const def = COMPANION_DB[c.cid];
+            const fav = def.favouriteFood === foodId || !!def.eatsAnything;
+            const gain = fav ? (def.eatsAnything && foodId === 'gold_coins' ? Math.round(FAVOURITE_AFFECTION * 1.5) : FAVOURITE_AFFECTION) : FOOD_AFFECTION;
+            c.affection = Math.min(100, (c.affection || 0) + gain);
             this.refreshCompanionStats(c);
             if (fav) this.companionBark(c, 'fed');
         }
