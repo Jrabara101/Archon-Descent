@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { COMPANION_DB } from '../src/game/companionData.js';
 import { COMPANION_GEAR, gearFor, gearTier, beastmasterPrice } from '../src/game/companionGearData.js';
 import { ARSENAL_DB, arsenalFor, armoryPrice } from '../src/game/arsenalData.js';
+import { SKILL_DB } from '../src/game/skillData.js';
 
 const KINDS = [
     'onHitStatus', 'bonusVsStatus', 'execute', 'thorns', 'dodge', 'regen',
@@ -130,15 +131,51 @@ test('Frostfang Bite matches the spec ladder', () => {
     assert.equal(gearTier(COMPANION_GEAR.pack_leader_harness, 4).effects.find(e => e.kind === 'skillMod').dmgPct, 15);
 });
 
-test('warrior arsenal has 3 weapons and 2 shields', () => {
-    const items = arsenalFor('warrior');
-    assert.equal(items.filter(i => i.slot === 'weapon').length, 3);
-    assert.equal(items.filter(i => i.slot === 'shield').length, 2);
+test('all six classes have 5 arsenal items (30 total) matching spec section 8 with valid ladders and class skills', () => {
+    const specNames = {
+        warrior: ['Cinderjaw Greataxe', 'Oathbreaker Sword', 'Quake Maul', 'Bastion Tower Shield', 'Spiked Buckler'],
+        paladin: ['Dawnhammer', 'Vow Blade', 'Censer Flail', 'Sunward Aegis', 'Reliquary Shield'],
+        mage: ['Ashwood Staff', 'Frostspire Rod', 'Stormglass Wand', 'Tome of Embers', 'Orb of Stillness'],
+        rogue: ['Twinfang Daggers', 'Nightneedle', 'Gutter Kris', 'Parrying Dirk', 'Smoke Charm'],
+        necromancer: ['Gravecaller Scythe', 'Bone Sceptre', 'Wailing Staff', 'Black Phylactery', 'Lantern of Souls'],
+        ranger: ['Thornbow', 'Galecaller Longbow', "Hunter's Crossbow", 'Endless Quiver', "Falconer's Glove"]
+    };
+    const validEnchants = new Set(['fire', 'frost', 'poison']);
+    const validUniques = new Set(['thorns', 'lifesteal', 'soul_heal', 'mana_on_kill', 'crit_bonus']);
+    const validOnKill = new Set(['explode', 'healHp', 'healMp', 'cdRefund']);
+
+    assert.equal(Object.keys(ARSENAL_DB).length, 30);
+    for (const [cls, wantNames] of Object.entries(specNames)) {
+        const items = arsenalFor(cls);
+        assert.equal(items.length, 5, `${cls} count`);
+        assert.equal(items.filter(i => i.slot === 'weapon').length, 3, `${cls} weapons`);
+        assert.equal(items.filter(i => i.slot === 'shield').length, 2, `${cls} shields`);
+        assert.deepEqual(items.map(i => i.name), wantNames, `${cls} names`);
+        for (const it of items) {
+            assert.equal(it.tiers.length, 5, it.id);
+            assert.ok(it.unlockCost >= 100 && it.unlockCost <= 150, `${it.id} cost`);
+            for (let i = 1; i < 5; i++) assert.ok(it.tiers[i].statBonus >= it.tiers[i - 1].statBonus, `${it.id} monotonic`);
+            assert.ok(it.tiers[1].statBonus > it.tiers[0].statBonus, `${it.id} T2 > T1`);
+            const t3 = it.tiers[2];
+            assert.ok(
+                (t3.enchant && validEnchants.has(t3.enchant)) || (t3.uniqueEffect && validUniques.has(t3.uniqueEffect)),
+                `${it.id} T3 enchant/unique`
+            );
+            const t4 = it.tiers[3];
+            assert.ok(t4.skillMod && SKILL_DB[t4.skillMod.skill], `${it.id} T4 skill exists`);
+            assert.equal(SKILL_DB[t4.skillMod.skill].cls, cls, `${it.id} T4 skill matches class`);
+            assert.ok(
+                t4.skillMod.addStatus || t4.skillMod.bonusPowerPct || t4.skillMod.bonusHealPct || t4.skillMod.bonusMp,
+                `${it.id} T4 skillMod has effect`
+            );
+            const t5 = it.tiers[4];
+            assert.ok(t5.onKill && validOnKill.has(t5.onKill.kind), `${it.id} T5 onKill`);
+        }
+    }
     const c = ARSENAL_DB.cinderjaw_greataxe;
     assert.equal(c.tiers[2].enchant, 'fire');
     assert.equal(c.tiers[4].onKill.kind, 'explode');
     assert.equal(c.tiers[3].skillMod.skill, 'shield_slam');
-    for (const it of items) { assert.equal(it.tiers.length, 5); assert.ok(it.unlockCost >= 100 && it.unlockCost <= 150); }
 });
 
 test('prices', () => {
