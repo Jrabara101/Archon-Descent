@@ -77,6 +77,7 @@ export const companionKitMethods = {
     // Once per player turn (end-of-turn tick).
     tickTitanWall() {
         const p = this.player;
+        if (p && p._titanWallFresh) { delete p._titanWallFresh; return; }
         if (p && p.titanWall > 0 && --p.titanWall === 0) this.endTitanWall();
     },
 
@@ -231,6 +232,7 @@ export const companionKitMethods = {
     ultTitanWall(c, mods) {
         const turns = 3 + (mods.extra || 0);
         this.player.titanWall = Math.max(this.player.titanWall || 0, turns);
+        if (this.worldPhase) this.player._titanWallFresh = true;
         c.reflect = Math.round(50 * mods.mult);
         this.logMessage(`${c.name} raises a Titan Wall around you!`, 'log-combat-player');
         if (mods.statuses.length) {

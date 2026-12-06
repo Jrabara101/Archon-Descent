@@ -77,6 +77,7 @@ export const companionMethods = {
         const made = ids.slice(0, this.meta.partySlots || 1).map(id => this.makeCompanion(id, companionStartLevel(this.player && this.player.lvl)));
         this.allies = (this.allies || []).filter(a => a.type !== 'companion').concat(made);
         this.placeCompanionsNearPlayer(made);
+        for (const c of made) this.companionKitFloorStart(c);
     },
 
     companionFloorStart() {

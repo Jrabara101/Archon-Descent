@@ -235,6 +235,35 @@ await settle();
 const chipClick = await run(() => ({ fired: window.__chipFired, gauge: (window.game.companions().find(c => c.cid === 'golem') || {}).gauge }));
 check('T7 tapping a ready companion chip in manual mode fires its ultimate', chipClick.fired === 'golem' && chipClick.gauge === 0, JSON.stringify(chipClick));
 
+// Final review Important #2: mobile landscape (800x360 and 667x375) with 5 companions uses chips clear of D-pad/belt/minimap
+for (const [w, h] of [[800, 360], [667, 375]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await run(() => {
+        const g = window.game;
+        g.companions().forEach(c => { c.level = 6; c.gauge = 100; });
+        g.settings.touchControls = 'on'; g.settings.manualCompanionUlt = true;
+        g.updateStatsUI();
+    });
+    await settle();
+    const land = await run(() => {
+        const partyEl = document.querySelector('.party');
+        const chips = [...document.querySelectorAll('.party__chip')];
+        const rect = s => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom }; };
+        const vBox = rect('.vitals'), mBox = rect('.stage__minimap'), pBox = rect('.pad'), bBox = rect('.belt');
+        const overlap = (a, b) => !!(a && b && a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t);
+        const tops = [...new Set(chips.map(c => Math.round(c.getBoundingClientRect().top)))];
+        return {
+            isChips: !!(partyEl && partyEl.classList.contains('party--chips')),
+            count: chips.length,
+            singleRow: tops.length === 1,
+            clearOfChrome: !overlap(vBox, mBox) && !overlap(vBox, pBox) && !overlap(vBox, bBox),
+            vBox, pBox
+        };
+    });
+    check(`FIX landscape ${w}x${h}: 5 companions render as single-row chips clear of pad/belt/minimap`,
+        land.isChips && land.count === 5 && land.singleRow && land.clearOfChrome, JSON.stringify(land));
+}
+
 // Canvas render handles risen allies and Sporeling Minis cleanly
 const renderRisen = await run(() => {
     const g = window.game;

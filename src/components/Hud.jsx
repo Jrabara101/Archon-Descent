@@ -116,11 +116,13 @@ function Belt({ hud }) {
 
 const LOYALTY_WORD = { devoted: 'Devoted', content: 'Content', sulking: 'Sulking' };
 
+const COMPACT_PARTY_QUERY = '(max-width: 720px), (max-height: 520px) and (orientation: landscape)';
+
 function useNarrowViewport() {
-    const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 720px)').matches);
+    const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.matchMedia && window.matchMedia(COMPACT_PARTY_QUERY).matches);
     useEffect(() => {
         if (typeof window === 'undefined' || !window.matchMedia) return;
-        const mq = window.matchMedia('(max-width: 720px)');
+        const mq = window.matchMedia(COMPACT_PARTY_QUERY);
         const onChange = (e) => setNarrow(e.matches);
         setNarrow(mq.matches);
         mq.addEventListener('change', onChange);

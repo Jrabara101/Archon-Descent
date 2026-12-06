@@ -130,7 +130,7 @@ r = await run(() => {
     const g = window.game; const { cx, cy } = window.__arena(['golem']);
     const undo = window.__noAvoid();
     try {
-        const golem = g.companions()[0]; window.__put(golem, cx - 3, cy);
+        const golem = g.companions()[0]; golem.stoneskin = 0; window.__put(golem, cx - 3, cy);
         const e = window.__foe(cx + 1, cy, { atk: 10 });
         g.applyStatus(e, 'taunted', 99, { by: 'golem' });
         const php = g.player.hp, gx = e.x, gy = e.y;
@@ -336,6 +336,20 @@ check('golem stoneskin: burn/poison/bleed ticks do not consume a charge; direct 
 check('damagePlayer order: Titan Wall -> Stoneskin -> Sanctuary floorOne',
     r.dWall === 0 && r.sAfterWall === 1 && r.dStone === 0 && r.sAfterStone === 0 && r.hpAfterSanc === 1, JSON.stringify(r));
 
+// Final review Critical #1: Stoneskin initializes on Floor 1 right after startGame (no manual companionFloorStart)
+r = await run(() => {
+    const g = window.game;
+    g.meta.companions = { ...g.meta.companions, golem: { unlocked: true, tier: 1, bondXp: 0 } };
+    g.meta.partySlots = 1; g.meta.party = ['golem'];
+    g.startGame('warrior'); g.ui.closeAllModals(); g.transition = null;
+    const golem = g.companions()[0];
+    const chargesOnFloor1 = golem && golem.stoneskin;
+    const blocked = g.damagePlayer(40);
+    return { chargesOnFloor1, blocked, after: golem && golem.stoneskin };
+});
+check('FIX golem stoneskin initializes on Floor 1 right after startGame',
+    r.chargesOnFloor1 === 1 && r.blocked === 0 && r.after === 0, JSON.stringify(r));
+
 r = await run(() => {
     const g = window.game; const { cx, cy, c } = window.__one('golem');
     window.__put(c, cx - 1, cy);
@@ -400,6 +414,31 @@ r = await run(() => {
 });
 check('golem titan wall below T5: no shockwave', r.noStun, JSON.stringify(r));
 check('golem auto-ult: only when player < 50% HP and a foe within 2 of the player', r.healthy === false && r.hurt === true && r.hurtFar === false, JSON.stringify(r));
+
+// Final review Important #1: auto-cast Titan Wall during updateAllies blocks 3 full enemy phases (not 2)
+r = await run(() => {
+    const g = window.game; const { cx, cy, c } = window.__one('golem', { level: 6, tier: 1 });
+    const undo = window.__noAvoid();
+    try {
+        g.settings.manualCompanionUlt = false;
+        c.stoneskin = 0; c.gauge = 100;
+        window.__put(c, cx - 2, cy);
+        window.__foe(cx + 1, cy, { atk: 20 });
+        g.player.maxHp = 1000; g.player.hp = 400; // < 50% triggers auto-ult in updateAllies
+        g.waitTurn(); // enemy hits once (before wall), then updateAllies auto-casts Titan Wall
+        const wallAfterCast = g.player.titanWall;
+        const hp0 = g.player.hp;
+        const dmg = [];
+        for (let i = 0; i < 4; i++) {
+            const before = g.player.hp;
+            g.waitTurn();
+            dmg.push(before - g.player.hp);
+        }
+        return { wallAfterCast, dmg };
+    } finally { undo(); }
+});
+check('FIX auto-cast Titan Wall via updateAllies blocks 3 full enemy phases before taking damage on the 4th',
+    r.wallAfterCast === 3 && r.dmg[0] === 0 && r.dmg[1] === 0 && r.dmg[2] === 0 && r.dmg[3] > 0, JSON.stringify(r));
 
 r = await run(() => {
     const g = window.game; const { cx, cy, c } = window.__one('golem', { level: 6 });
@@ -535,6 +574,7 @@ r = await run(() => {
 
         // Titan Wall T5 shockwave: stuns for exactly 1 enemy turn, then enemy acts on 2nd
         o = window.__one('golem', { level: 6, tier: 5 });
+        o.c.stoneskin = 0;
         window.__put(o.c, o.cx - 1, o.cy);
         e = window.__foe(o.cx + 1, o.cy, { atk: 20 });
         g.player.titanWall = 1; o.c.reflect = 50;
@@ -718,6 +758,7 @@ r = await run(() => {
     const toasts = []; const ot = g.showLoreToast; g.showLoreToast = (m) => { toasts.push(m); };
     try {
         const { cx, cy } = window.__one('corvus', {});
+        toasts.length = 0; // discard any Floor 1 spawn toast from startGame before __arena cleared enemies
         g.companionFloorStart(); out.none = toasts.length;
         window.__foe(cx + 4, cy, { elite: true });
         g.companionFloorStart(); out.one = toasts.filter(t => /something strong waits on this floor/.test(t)).length;
