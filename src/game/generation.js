@@ -1,10 +1,35 @@
 import { TRIALS_DB, BOUNTY_POOL, AFFIX_POOL, AFFIX_NAMES, BOSS_ACT_LORE, LORE_DB, mulberry32, BIOME_INFO, BIOME_ORDER, GUARDIAN_INTERVAL, biomeForDepth } from './data.js';
 import { sfx, music } from './audio.js';
 import { AStar } from './astar.js';
+import { scaleEnemy, ELITE_MULT, BOSS_MULT, FLOOR_MODEL } from './progression.js';
+
+// Base stats per enemy type, before depth growth (spec 5.4). Values moved verbatim from spawnEnemy.
+export const ENEMY_TYPE_BASES = {
+    goblin_scout:    { name: 'Goblin Scout', icon: '👹', color: '#fb7185', ai: 'melee', hp: 20, atk: 6, def: 0, xp: 20 },
+    skeleton_archer: { name: 'Skeleton Archer', icon: '🏹', color: '#d1d5db', ai: 'ranged', hp: 15, atk: 8, def: 0, xp: 20 },
+    savage_orc:      { name: 'Savage Orc', icon: '👺', color: '#a7f3d0', ai: 'melee', hp: 35, atk: 10, def: 2, xp: 45 },
+    fire_elemental:  { name: 'Fire Elemental', icon: '🔥', color: '#f97316', ai: 'exploder', hp: 40, atk: 12, def: 0, xp: 20 },
+    lava_orc:        { name: 'Lava Orc', icon: '👺', color: '#dc2626', ai: 'melee', hp: 50, atk: 15, def: 4, xp: 60 },
+    abyssal_angler:  { name: 'Abyssal Angler', icon: '🐡', color: '#14b8a6', ai: 'telegraph', hp: 65, atk: 17, def: 4, xp: 120 },
+    siren:           { name: 'Siren', icon: '🧜', color: '#5eead4', ai: 'ranged', hp: 38, atk: 13, def: 0, xp: 85 },
+    tide_leech:      { name: 'Tide Leech', icon: '🪱', color: '#0d9488', ai: 'melee', hp: 48, atk: 12, def: 2, xp: 70 },
+    drowned_husk:    { name: 'Drowned Husk', icon: '🧟', color: '#99f6e4', ai: 'melee', hp: 58, atk: 15, def: 3, xp: 75 },
+    void_summoner:   { name: 'Void Summoner', icon: '👁️', color: '#9333ea', ai: 'summoner', hp: 60, atk: 10, def: 0, xp: 100 },
+    void_archon:     { name: 'Void Archon', icon: '🐉', color: '#c084fc', ai: 'telegraph', hp: 80, atk: 20, def: 6, xp: 150 },
+};
+
+// Guardians are built from their biome's average enemy (the balance sim's model), then BOSS_MULT
+export const BOSS_BIOME_BASES = {
+    catacombs: FLOOR_MODEL.avgBase(5),
+    forges: FLOOR_MODEL.avgBase(10),
+    drowned: FLOOR_MODEL.avgBase(15),
+    void: FLOOR_MODEL.avgBase(20),
+};
 
 export const generationMethods = {
     // [old] 
     generateLevel() {
+        this.cancelVisuals(); // nothing from the last floor or run plays on this one
         const origRandom = Math.random;
         if (this.dailyMode) {
             Math.random = mulberry32((this.dailySeed ^ Math.imul(this.level, 2654435761)) >>> 0);
@@ -26,9 +51,10 @@ export const generationMethods = {
         this.captives = []; this.trapStates = {}; this.playerTraps = [];
         this.ambushTriggers = []; this.secretWalls = []; this.classLockedWalls = []; this.switchLinks = {};
         this.shaftLinks = {}; this.shaftChamber = null; this.currents = {};
+        this.smokeClouds = []; this.zones = [];
         this.hordeTriggers = []; this.hordeState = null; this.hordeBreatherTimer = 0;
         this.activeBounty = null;
-        this.allies = (this.allies || []).filter(a => a.type === 'pet');
+        this.allies = (this.allies || []).filter(a => a.type === 'pet' || a.type === 'companion');
         this.player.path = [];
         this.camX = null; this.camY = null;
 
@@ -101,6 +127,7 @@ export const generationMethods = {
         this.allies.forEach(a => {
             if (a.type === 'pet') { a.x = this.player.x; a.y = this.player.y; a.visualX = a.x; a.visualY = a.y; }
         });
+        this.companionFloorStart();
 
         this.updateFOV();
         this.updateStatsUI();
@@ -690,18 +717,17 @@ export const generationMethods = {
     // [new] 
     spawnBoss(x, y) {
         const b = this.textures.currentBiome;
-        let name = 'Bone Colossus', hp = 220, atk = 18, def = 6, xp = 400, icon = '💀', color = '#e2e8f0', codexKey = 'bone_colossus';
-        if (b === 'forges') { name = 'Molten Behemoth'; hp = 280; atk = 22; def = 8; xp = 500; icon = '🌋'; color = '#f97316'; codexKey = 'molten_behemoth'; }
-        else if (b === 'drowned') { name = 'Tidemother'; hp = 320; atk = 25; def = 9; xp = 600; icon = '🐙'; color = '#2dd4bf'; codexKey = 'tidemother'; }
-        else if (b === 'void') { name = 'Void Archon Prime'; hp = 360; atk = 28; def = 10; xp = 700; icon = '🐲'; color = '#a855f7'; codexKey = 'void_archon_prime'; }
+        let name = 'Bone Colossus', icon = '💀', color = '#e2e8f0', codexKey = 'bone_colossus';
+        if (b === 'forges') { name = 'Molten Behemoth'; icon = '🌋'; color = '#f97316'; codexKey = 'molten_behemoth'; }
+        else if (b === 'drowned') { name = 'Tidemother'; icon = '🐙'; color = '#2dd4bf'; codexKey = 'tidemother'; }
+        else if (b === 'void') { name = 'Void Archon Prime'; icon = '🐲'; color = '#a855f7'; codexKey = 'void_archon_prime'; }
 
-        // The first guardian now waits at B05, before most characters have their footing
-        if (this.level < 10 && !this.bossRushMode) {
-            hp = Math.floor(hp * 0.7); atk = Math.floor(atk * 0.75); xp = Math.floor(xp * 0.6);
-        }
-        // Guardians met far below their own biome hit harder
-        const depthBonus = Math.max(0, Math.floor((this.level - 20) / 5));
-        hp += depthBonus * 60; atk += depthBonus * 6; xp += depthBonus * 100;
+        // Biome-average enemy grown to this depth, then the guardian multipliers (spec 5.4).
+        // This replaces the old early-guardian discount and the deep "depthBonus": the pace curve covers both.
+        const s = scaleEnemy(BOSS_BIOME_BASES[b] || BOSS_BIOME_BASES.catacombs, this.level);
+        let hp = Math.round(s.hp * BOSS_MULT.hp), atk = Math.round(s.atk * BOSS_MULT.atk);
+        const def = Math.round(s.def * BOSS_MULT.def);
+        let xp = Math.round(s.xp * BOSS_MULT.xp);
 
         const ascension = this.ascensionTier || 0;
         if (ascension > 0) {
@@ -827,32 +853,39 @@ export const generationMethods = {
     },
 
     // [new] 
+    // Per-type stats before depth growth (moved verbatim from the old inline rolls)
+    ENEMY_TYPE_BASES,
+    BOSS_BIOME_BASES,
+
     spawnEnemy(x, y) {
         const b = this.textures.currentBiome;
-        let name = 'Goblin Scout', hp = 20, atk = 6, def = 0, xp = 20, icon = '👹', color = '#fb7185';
-        let ai = 'melee', codexKey = 'goblin_scout';
+        let key = 'goblin_scout';
         let roll = Math.random();
 
         if (b === 'catacombs') {
-            if (roll > 0.8) { name = 'Skeleton Archer'; icon = '🏹'; color = '#d1d5db'; hp=15; atk=8; ai='ranged'; codexKey='skeleton_archer'; }
-            else if (roll > 0.6) { name = 'Savage Orc'; icon = '👺'; color = '#a7f3d0'; hp=35; atk=10; def=2; xp=45; codexKey='savage_orc'; }
+            if (roll > 0.8) key = 'skeleton_archer';
+            else if (roll > 0.6) key = 'savage_orc';
         } else if (b === 'forges') {
-            if (roll > 0.7) { name = 'Fire Elemental'; icon = '🔥'; color = '#f97316'; hp=40; atk=12; ai='exploder'; codexKey='fire_elemental'; }
-            else { name = 'Lava Orc'; icon = '👺'; color = '#dc2626'; hp=50; atk=15; def=4; xp=60; codexKey='lava_orc'; }
+            key = roll > 0.7 ? 'fire_elemental' : 'lava_orc';
         } else if (b === 'drowned') {
-            if (roll > 0.78) { name = 'Abyssal Angler'; icon = '🐡'; color = '#14b8a6'; hp=65; atk=17; def=4; xp=120; ai='telegraph'; codexKey='abyssal_angler'; }
-            else if (roll > 0.56) { name = 'Siren'; icon = '🧜'; color = '#5eead4'; hp=38; atk=13; xp=85; ai='ranged'; codexKey='siren'; }
-            else if (roll > 0.3) { name = 'Tide Leech'; icon = '🪱'; color = '#0d9488'; hp=48; atk=12; def=2; xp=70; codexKey='tide_leech'; }
-            else { name = 'Drowned Husk'; icon = '🧟'; color = '#99f6e4'; hp=58; atk=15; def=3; xp=75; codexKey='drowned_husk'; }
+            if (roll > 0.78) key = 'abyssal_angler';
+            else if (roll > 0.56) key = 'siren';
+            else if (roll > 0.3) key = 'tide_leech';
+            else key = 'drowned_husk';
         } else if (b === 'void') {
-            if (roll > 0.6) { name = 'Void Summoner'; icon = '👁️'; color = '#9333ea'; hp=60; atk=10; ai='summoner'; xp=100; codexKey='void_summoner'; }
-            else { name = 'Void Archon'; icon = '🐉'; color = '#c084fc'; hp=80; atk=20; def=6; xp=150; ai='telegraph'; codexKey='void_archon'; }
+            key = roll > 0.6 ? 'void_summoner' : 'void_archon';
         }
 
+        const t = ENEMY_TYPE_BASES[key];
+        let { name, icon, color, ai } = t;
+        let codexKey = key;
+        let { hp, atk, def, xp } = scaleEnemy(t, this.level);
+
+        // Variants keep their identity at every depth, so they apply after depth growth
         const specialRoll = Math.random();
         if (ai === 'melee' && specialRoll < 0.12) {
             name = 'Iron Guardian'; icon = '🛡️'; color = '#94a3b8';
-            hp = Math.floor(hp * 2.2); atk = Math.floor(atk * 0.8); def += 6; ai = 'tank';
+            hp = Math.floor(hp * 2.2); atk = Math.floor(atk * 0.8); def = Math.round(def * 1.5) + 6; ai = 'tank';
             codexKey = 'iron_guardian';
         } else if (ai === 'melee' && specialRoll < 0.20) {
             name = 'Hex Weaver'; icon = '🕸️'; color = '#7c3aed';
@@ -860,15 +893,13 @@ export const generationMethods = {
             codexKey = 'hex_weaver';
         }
 
-        hp += this.level * 5; atk += this.level * 2; def += this.level; xp += this.level * 5;
-
         let elite = false, affixes = [];
         const eliteChance = Math.min(0.30, 0.06 + this.level * 0.01);
         if (Math.random() < eliteChance) {
             elite = true;
             const affixCount = Math.random() < 0.25 ? 2 : 1;
             affixes = AFFIX_POOL.slice().sort(() => Math.random() - 0.5).slice(0, affixCount);
-            hp = Math.floor(hp * 1.7); atk = Math.floor(atk * 1.35); def += 2; xp = Math.floor(xp * 2.2);
+            hp = Math.floor(hp * ELITE_MULT.hp); atk = Math.floor(atk * ELITE_MULT.atk); def += 2; xp = Math.floor(xp * ELITE_MULT.xp);
             name = `${AFFIX_NAMES[affixes[0]]} ${name}`;
         }
 

@@ -265,6 +265,51 @@
 .upgrade--max { border-color: rgba(234, 179, 8, 0.35); }
 @media (max-width: 560px) { .upgrade { grid-template-columns: auto 1fr; } .upgrade .btn { grid-column: 1 / -1; } }
 
+/* --- Archon Hub (spec 5.9): stat grid, skill shop with tier track and preview --- */
+.hub-stats, .hub-skills, .hub-skills__lists { min-width: 0; max-width: 100%; }
+.hub-section__title { font-family: var(--font-display); font-size: var(--fs-lg); color: var(--text-strong); margin: var(--space-5) 0 var(--space-3); }
+.hub-stats .upgrade-list { max-width: none; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.hub-stats .upgrade { grid-template-columns: auto minmax(0, 1fr); align-content: start; padding: var(--space-4); gap: var(--space-3); }
+.hub-stats .upgrade__text { min-width: 0; }
+.hub-stats .upgrade .btn { grid-column: 1 / -1; width: 100%; min-width: 0; white-space: normal; }
+.hub-stats .pips { flex-wrap: wrap; max-width: 100%; }
+.skill-card .btn { min-width: 0; white-space: normal; }
+.hub-stats .upgrade__desc { min-height: 2.6em; }
+.hub-tabs { display: flex; gap: var(--space-2); overflow-x: auto; padding-bottom: var(--space-2); scrollbar-width: thin; }
+.hub-tab { flex: 0 0 auto; min-height: 44px; padding: 0 var(--space-4); border-radius: var(--r-control); border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-weight: 700; cursor: pointer; }
+.hub-tab:hover, .hub-tab:focus-visible { border-color: var(--gold); color: var(--text-strong); }
+.hub-tab--on { background: var(--surface-2); border-color: var(--gold); color: var(--gold); }
+.hub-skills__body { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: var(--space-4); align-items: start; margin-top: var(--space-3); }
+.hub-skill-group__title { font-size: var(--fs-sm); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: var(--space-3) 0 var(--space-2); }
+.hub-skill-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: var(--space-3); }
+.skill-card { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr); gap: var(--space-3); align-content: start; padding: var(--space-4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-panel); }
+.skill-card .btn { grid-column: 1 / -1; width: 100%; }
+.skill-card--focus, .skill-card:focus-within { border-color: var(--gold); }
+.skill-card--locked .skill-card__icon { opacity: 0.5; filter: grayscale(0.6); }
+.skill-card--max { border-color: rgba(234, 179, 8, 0.55); }
+.skill-card--max .skill-card__icon { border-radius: 0.5rem; box-shadow: 0 0 0 2px rgb(234, 179, 8), 0 0 10px rgba(234, 179, 8, 0.4); } /* Tier V gold border (spec 5.11) */
+.skill-card .skill-card__icon { width: 2.4rem; height: 2.4rem; }
+.skill-card__text { display: grid; gap: 0.3rem; min-width: 0; }
+.skill-card__name { font-size: var(--fs-md); color: var(--text-strong); }
+.skill-card__desc { color: var(--muted); font-size: var(--fs-sm); }
+.skill-card__tier { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-sm); }
+.hub-preview { position: sticky; top: var(--space-4); display: grid; gap: var(--space-2); justify-items: start; padding: var(--space-4); background: var(--surface-2); border: 1px solid var(--gold); border-radius: var(--r-panel); }
+.hub-preview .hub-preview__icon { width: 3rem; height: 3rem; }
+.hub-preview__name { font-family: var(--font-display); font-size: var(--fs-lg); color: var(--text-strong); }
+.hub-preview__tier { color: var(--gold); font-weight: 700; }
+.hub-preview__next { color: var(--text-strong); }
+.hub-preview__cost .num { color: var(--gold); font-weight: 700; }
+@media (max-width: 900px) {
+    .hub-stats .upgrade-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .hub-skills__body { grid-template-columns: minmax(0, 1fr); }
+    .hub-preview { position: static; order: -1; }
+}
+@media (max-width: 420px) {
+    .hub-stats .upgrade { padding: var(--space-3); grid-template-columns: minmax(0, 1fr); }
+    .hub-stats .upgrade__icon { font-size: 1.4rem; }
+    .hub-stats .pip { width: 8px; }
+}
+
 /* ================= Codex ================= */
 .codex__progress { color: var(--muted); margin-bottom: var(--space-4); }
 .bestiary { display: grid; grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr)); gap: var(--space-3); }
@@ -313,3 +358,42 @@
 /* ================= Sprite Forge ================= */
 .forge-page { max-width: none; display: flex; flex-direction: column; }
 .forge-frame { flex: 1; width: 100%; min-height: 70dvh; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--bg-deep); }
+
+/* --- Menagerie and Arsenal (companions phase 1): follow the .upgrade / .skill-card patterns --- */
+.hub-menagerie, .hub-arsenal { min-width: 0; max-width: 100%; }
+.party-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-panel); margin-bottom: var(--space-3); }
+.party-strip__count { font-weight: 700; color: var(--text-strong); }
+.party-strip .btn { white-space: normal; min-width: 0; }
+.menagerie-grid { align-items: start; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+@media (max-width: 1000px) { .menagerie-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .menagerie-grid { grid-template-columns: minmax(0, 1fr); } }
+.companion-card { display: grid; gap: var(--space-3); align-content: start; min-width: 0; padding: var(--space-4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-panel); }
+.companion-card--locked .companion-card__icon { opacity: 0.5; filter: grayscale(0.6); }
+.companion-card--max { border-color: rgba(234, 179, 8, 0.55); }
+.companion-card__head { display: flex; align-items: center; gap: var(--space-3); }
+.companion-card__icon { font-size: 2.2rem; line-height: 1; }
+.companion-card__icon .gicon { width: 2.4rem; height: 2.4rem; }
+.companion-card__name { font-size: var(--fs-md); color: var(--text-strong); }
+.bond { margin-left: auto; color: var(--gold); letter-spacing: 0.1em; }
+.companion-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-2); margin: 0; }
+.companion-stats div { text-align: center; padding: var(--space-1) 0; background: var(--surface-2); border-radius: var(--r-control); }
+.companion-stats dt { font-size: var(--fs-xs, 0.7rem); color: var(--muted); }
+.companion-stats dd { margin: 0; color: var(--text-strong); font-weight: 700; }
+.companion-abilities { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); font-size: var(--fs-sm); color: var(--muted); }
+.companion-abilities strong { color: var(--text-strong); }
+.companion-card__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.companion-card__actions .btn { flex: 1 1 8rem; min-width: 0; white-space: normal; }
+.companion-gear > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--gold); font-weight: 700; }
+.gear-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.gear-row { display: grid; grid-template-columns: 1.8rem minmax(0, 1fr); gap: var(--space-2) var(--space-3); padding: var(--space-3); background: var(--surface-2); border-radius: var(--r-control); }
+.gear-row .btn { grid-column: 1 / -1; width: 100%; white-space: normal; min-width: 0; }
+.gear-row__text { display: grid; gap: 0.2rem; min-width: 0; }
+.gear-row__name { font-size: var(--fs-sm); color: var(--text-strong); }
+.gear-row__now, .gear-row__next { font-size: var(--fs-sm); }
+.arsenal-list { max-width: none; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); }
+.arsenal-row { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+.arsenal-row .btn { grid-column: 1 / -1; width: 100%; white-space: normal; min-width: 0; }
+.tier-ladder { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.15rem; font-size: var(--fs-sm); color: var(--muted); }
+.tier-ladder__now { color: var(--gold); font-weight: 700; }
+.tier-ladder__done { color: var(--text-strong); }
+.arsenal-soon { padding: var(--space-4); }

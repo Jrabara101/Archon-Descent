@@ -91,6 +91,8 @@ export function Meter({ label, value, max, tone, showText = true, compact = fals
     );
 }
 
+export const ROMAN = ['—', 'I', 'II', 'III', 'IV', 'V'];
+
 export function Pips({ value, max, label }) {
     return (
         <span className="pips" role="img" aria-label={`${label}: ${value} of ${max}`}>

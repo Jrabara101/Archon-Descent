@@ -58,3 +58,68 @@ test('Android controls do not claim Android Back pauses or closes panels', () =>
         .join(' ');
     assert.doesNotMatch(androidText, /Android Back/i);
 });
+
+test('skill guide text matches the v2.3 multiplier and %-heal numbers', () => {
+    const all = Object.values(CLASS_SKILL_GUIDES).flat();
+    const lay = all.find(s => s.name === 'Lay on Hands');
+    assert.match(lay.desc, /30% of max HP/);
+    for (const s of all) assert.doesNotMatch(s.desc, /ATK\s*\+\s*\d/, `${s.name} still uses a flat ATK bonus`);
+    assert.doesNotMatch(all.find(s => s.name === 'Battle Cry').desc, /\+4/);
+    assert.doesNotMatch(all.find(s => s.name === 'Fireball').desc, /base ATK/);
+});
+
+test('Ranger shooting is documented (spec 5.13)', async () => {
+    const guide = await import('../src/game/guideData.js');
+    const { CLASS_INFO } = await import('../src/game/data.js');
+    const row = (list, action) => list.find(r => r.action === action);
+    assert.deepEqual(row(guide.GUIDE_CONTROLS.pc, 'Shoot (Ranger)').keys, ['Click Enemy', 'F']);
+    assert.deepEqual(row(guide.GUIDE_CONTROLS.android, 'Shoot (Ranger)').keys, ['Tap Enemy']);
+    assert.deepEqual(row(guide.GUIDE_CONTROLS.gamepad, 'Shoot nearest (Ranger)').keys, ['LB']);
+    assert.match(row(guide.GUIDE_CONTROLS.pc, 'Click to walk or act').note, /Ranger/);
+    assert.ok(guide.GUIDE_ENEMIES[0].points[0].endsWith('Rangers shoot from up to 4 tiles away instead.'));
+    assert.equal(guide.CLASS_BASIC_ATTACKS.ranger, 'Longbow — range 4, full ATK; 70% when adjacent');
+    assert.ok(guide.CLASS_BASIC_ATTACKS.default);
+    assert.equal(CLASS_INFO.ranger.blurb, 'Shoots from 4 tiles away. Sees furthest in the dark and pins whole corridors with a single arrow.');
+});
+
+test('skill key rows list the third active slot (Phase 3)', () => {
+    const pc = GUIDE_CONTROLS.pc.find(r => r.action === 'Class skills');
+    assert.deepEqual(pc.keys, ['1', '4', '6', '5']);
+    assert.match(pc.note, /Key 6 unlocks at Lv 7/);
+    assert.match(pc.note, /key 5 is your Lv 10 Ultimate/);
+    const android = GUIDE_CONTROLS.android.find(r => r.action === 'Class skills');
+    assert.match(android.note, /slots 1, 4, 6 and Ultimate 5/);
+    const pad = GUIDE_CONTROLS.gamepad.find(r => r.action.startsWith('Skills'));
+    assert.equal(pad.action, 'Skills (1 / 4 / 6 / Ult)');
+    assert.deepEqual(pad.keys, ['A', 'Y', 'LT', 'RB']);
+});
+
+// ---------- Phase 5 Task 5: guide text (spec 5.13) ----------
+import * as guide from '../src/game/guideData.js';
+import { SKILL_DB, starterKit } from '../src/game/skillData.js';
+
+test('basic attack lines: Ranger longbow, everyone else melee', () => {
+    assert.equal(guide.CLASS_BASIC_ATTACKS.ranger, 'Longbow — range 4, full ATK; 70% when adjacent');
+    assert.equal(guide.CLASS_BASIC_ATTACKS.default, 'Melee — bump an adjacent enemy for full ATK');
+});
+
+test('each class guide names its starter passive from the starting kit', () => {
+    for (const cls of ALL_CLASSES) {
+        const id = starterKit(cls).passive;
+        assert.deepEqual(guide.CLASS_STARTER_PASSIVE && guide.CLASS_STARTER_PASSIVE[cls], { id, name: SKILL_DB[id].name, desc: SKILL_DB[id].desc }, cls);
+    }
+});
+
+test('the skills page notes that more skills are bought in the Archon Hub', () => {
+    assert.equal(guide.GUIDE_HUB_NOTE, 'More skills and passives — and their tiers — are bought with souls in the Archon Hub.');
+});
+
+test('Companions guide covers nine companions, five party slots, and personalities', () => {
+    const card = GUIDE_INVENTORY.find(c => c.title === 'Companions');
+    assert.ok(card, 'Companions guide card exists');
+    const text = card.points.join(' ');
+    assert.match(text, /nine companions/i);
+    assert.match(text, /five party slots/i);
+    assert.match(text, /guardians/i);
+    assert.match(text, /skittish/i);
+});

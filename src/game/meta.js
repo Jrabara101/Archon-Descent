@@ -6,16 +6,34 @@ import {
     BOUNTY_POOL, BESTIARY_DB, ACHIEVEMENTS_DB, LORE_DB, TRIALS_DB, STORY_BEATS, RELIC_POOL,
     HUB_UPGRADES, ALL_CLASSES, MASTERY_KILL_THRESHOLD, BOSS_ACT_LORE, todayKey, hashStr
 } from './data.js';
+import { starterKit, SKILL_DB, TIER_COSTS, MAX_TIER, ownedTier } from './skillData.js';
+import { COMPANION_DB, PARTY_SLOT_COSTS, MAX_PARTY_SLOTS } from './companionData.js';
+import { COMPANION_GEAR } from './companionGearData.js';
+import { ARSENAL_DB } from './arsenalData.js';
 
 const META_KEY = 'archonDescent_meta';
 const SETTINGS_KEY = 'archonDescent_settings';
 
+// Every class's free kit, owned at Tier I (spec 5.6/5.10)
+function starterSkills() {
+    const out = {};
+    for (const cls of ALL_CLASSES) {
+        const k = starterKit(cls);
+        [k.passive, ...k.actives, k.ultimate].forEach(id => { if (id) out[id] = 1; });
+    }
+    return out;
+}
+
 function metaDefaults() {
     return {
+        metaVersion: 2, skills: starterSkills(), lastLoadout: {},
         souls: 0, vitality: 0, power: 0, fortune: 0,
+        ironSkin: 0, arcaneWell: 0, scholar: 0, awakening: 0, provisioner: 0,
         bestiary: {}, lore: [], runHistory: [], dailyBest: null,
         achievements: {}, stats: {}, titles: [],
-        classKills: {}, bestDepthByClass: {}, deathsBy: {}, loadoutPresets: {}, tutorialsSeen: []
+        classKills: {}, bestDepthByClass: {}, deathsBy: {}, loadoutPresets: {}, tutorialsSeen: [],
+        companions: { wolf: { unlocked: true, tier: 1, bondXp: 0 } }, partySlots: 1, party: ['wolf'],
+        companionGear: {}, arsenal: {}
     };
 }
 
@@ -38,6 +56,12 @@ function migrateMeta(raw) {
         }));
         meta.runHistory = [...(meta.runHistory || []), ...converted].slice(0, 30);
         delete meta.history;
+    }
+    // Meta v2 (Phase 3): owned skills with tiers and the last loadout per class
+    if (raw.metaVersion !== 2) {
+        meta.skills = { ...starterSkills(), ...(raw.skills || {}) };
+        meta.lastLoadout = raw.lastLoadout || {};
+        meta.metaVersion = 2;
     }
     if (raw.greed && !raw.fortune) { meta.fortune = raw.greed; delete meta.greed; }
     if (raw.stats && raw.stats.maxAscensionTier && !(raw.stats.maxAscension >= raw.stats.maxAscensionTier)) {
@@ -102,7 +126,7 @@ export const metaMethods = {
     },
 
     loadSettings() {
-        const defaults = { sfx: 1, music: 0.4, shake: 1, colorblind: false, uiScale: 1, storyMode: true, showTutorialTips: true, showHowToPlay: true, touchControls: 'auto', reduceMotion: false };
+        const defaults = { sfx: 1, music: 0.4, shake: 1, colorblind: false, uiScale: 1, storyMode: true, showTutorialTips: true, showHowToPlay: true, touchControls: 'auto', reduceMotion: false, manualCompanionUlt: false };
         try {
             const raw = localStorage.getItem(SETTINGS_KEY);
             if (raw) return Object.assign(defaults, JSON.parse(raw));
@@ -151,7 +175,7 @@ export const metaMethods = {
             const gold = 40 + this.level * 6;
             const xp = 15 + this.level * 3;
             this.dropGoldAt(this.player.x, this.player.y, gold);
-            this.player.xp += xp;
+            this.grantXp(xp);
             this.bumpStat('bountiesCompleted', 1);
             this.logMessage(`Bounty complete: ${def.name}! +${gold} gold, +${xp} XP.`, 'log-loot');
             this.checkLevelUp();
@@ -162,6 +186,20 @@ export const metaMethods = {
     },
 
     // --- Archon Hub ---
+    // Every hub rank is read through here: Archon Trials ignore the hub (spec 5.6), old profiles read 0
+    hubRank(id) {
+        if (this.trialMode || !this.meta) return 0;
+        const v = Number(this.meta[id]);
+        return Number.isFinite(v) && v > 0 ? v : 0;
+    },
+
+    // XP from every source, with Scholar's Insight applied. Returns the amount granted.
+    grantXp(amount) {
+        const xp = Math.round(amount * (1 + 0.05 * this.hubRank('scholar')));
+        this.player.xp += xp;
+        return xp;
+    },
+
     getHubUpgradeCost(u) { return u.baseCost * ((this.meta[u.id] || 0) + 1); },
 
     buyHubUpgrade(id) {
@@ -176,6 +214,104 @@ export const metaMethods = {
         sfx.playLevelUp();
         return true;
     },
+
+    // --- Skill shop (spec 5.8, 5.9). Tiers bought here apply from the next run on. ---
+    skillShopCost(id) {
+        const s = SKILL_DB[id];
+        if (!s) return null;
+        const tier = ownedTier(this.meta, id);
+        if (tier <= 0) return s.price;
+        return tier < MAX_TIER ? TIER_COSTS[tier + 1] : null;
+    },
+
+    buySkill(id) {
+        const s = SKILL_DB[id];
+        if (!s || ownedTier(this.meta, id) > 0 || this.meta.souls < s.price) { sfx.playHurt(); return false; }
+        this.meta.souls -= s.price;
+        this.meta.skills = { ...(this.meta.skills || {}), [id]: 1 };
+        this.saveMeta();
+        sfx.playLevelUp();
+        return true;
+    },
+
+    upgradeSkill(id) {
+        const tier = ownedTier(this.meta, id);
+        const cost = SKILL_DB[id] && tier > 0 ? this.skillShopCost(id) : null;
+        if (cost === null || this.meta.souls < cost) { sfx.playHurt(); return false; }
+        this.meta.souls -= cost;
+        this.meta.skills = { ...this.meta.skills, [id]: tier + 1 };
+        this.saveMeta();
+        sfx.playLevelUp();
+        return true;
+    },
+
+    // --- Menagerie: companions, party slots, companion gear and class arsenal ---
+    companionState(id) {
+        const c = this.meta.companions && this.meta.companions[id];
+        if (c) return { unlocked: !!c.unlocked, tier: c.tier || 0, bondXp: c.bondXp || 0 };
+        return { unlocked: id === 'wolf', tier: id === 'wolf' ? 1 : 0, bondXp: 0 };
+    },
+
+    _spendSouls(cost) {
+        if (cost === null || cost === undefined || this.meta.souls < cost) { sfx.playHurt(); return false; }
+        this.meta.souls -= cost;
+        return true;
+    },
+
+    _finishPurchase() { this.saveMeta(); sfx.playLevelUp(); return true; },
+
+    unlockCompanion(id) {
+        const def = COMPANION_DB[id];
+        if (!def || this.companionState(id).unlocked || !this._spendSouls(def.unlockCost)) { if (!def || this.companionState(id).unlocked) sfx.playHurt(); return false; }
+        this.meta.companions = { ...this.meta.companions, [id]: { unlocked: true, tier: 1, bondXp: 0 } };
+        return this._finishPurchase();
+    },
+
+    upgradeCompanion(id) {
+        const st = this.companionState(id);
+        if (!COMPANION_DB[id] || !st.unlocked || st.tier >= MAX_TIER || !this._spendSouls(TIER_COSTS[st.tier + 1])) { if (!COMPANION_DB[id] || !st.unlocked || st.tier >= MAX_TIER) sfx.playHurt(); return false; }
+        this.meta.companions = { ...this.meta.companions, [id]: { ...st, tier: st.tier + 1 } };
+        return this._finishPurchase();
+    },
+
+    buyPartySlot() {
+        const next = (this.meta.partySlots || 1) + 1;
+        if (next > MAX_PARTY_SLOTS || !this._spendSouls(PARTY_SLOT_COSTS[next])) { if (next > MAX_PARTY_SLOTS) sfx.playHurt(); return false; }
+        this.meta.partySlots = next;
+        return this._finishPurchase();
+    },
+
+    setParty(ids) {
+        const seen = new Set();
+        const party = [];
+        for (const id of Array.isArray(ids) ? ids : []) {
+            if (seen.has(id) || !COMPANION_DB[id] || !this.companionState(id).unlocked) continue;
+            seen.add(id);
+            party.push(id);
+        }
+        this.meta.party = party.slice(0, this.meta.partySlots || 1);
+        this.saveMeta();
+        return true;
+    },
+
+    _unlockOwned(table, db, id) {
+        const def = db[id];
+        if (!def || (this.meta[table] || {})[id] > 0 || !this._spendSouls(def.unlockCost)) { if (!def || (this.meta[table] || {})[id] > 0) sfx.playHurt(); return false; }
+        this.meta[table] = { ...(this.meta[table] || {}), [id]: 1 };
+        return this._finishPurchase();
+    },
+
+    _upgradeOwned(table, db, id) {
+        const tier = (this.meta[table] || {})[id] || 0;
+        if (!db[id] || tier <= 0 || tier >= MAX_TIER || !this._spendSouls(TIER_COSTS[tier + 1])) { if (!db[id] || tier <= 0 || tier >= MAX_TIER) sfx.playHurt(); return false; }
+        this.meta[table] = { ...this.meta[table], [id]: tier + 1 };
+        return this._finishPurchase();
+    },
+
+    unlockGear(id) { return this._unlockOwned('companionGear', COMPANION_GEAR, id); },
+    upgradeGear(id) { return this._upgradeOwned('companionGear', COMPANION_GEAR, id); },
+    unlockArsenal(id) { return this._unlockOwned('arsenal', ARSENAL_DB, id); },
+    upgradeArsenal(id) { return this._upgradeOwned('arsenal', ARSENAL_DB, id); },
 
     getHubTier() {
         const totalRank = HUB_UPGRADES.reduce((s, u) => s + (this.meta[u.id] || 0), 0);
@@ -341,6 +477,14 @@ export const metaMethods = {
     formatTime(ms) {
         const s = Math.floor((ms || 0) / 1000);
         return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+    },
+
+    getOwnedSkills() { return (this.meta && this.meta.skills) || {}; },
+
+    setLastLoadout(cls, loadout) {
+        if (!this.meta.lastLoadout) this.meta.lastLoadout = {};
+        this.meta.lastLoadout[cls] = { passive: loadout.passive, actives: (loadout.actives || []).slice(0, 3) };
+        this.saveMeta();
     },
 
     // Loadout preset: softly biases future talent drafts for this class toward this run's picks.

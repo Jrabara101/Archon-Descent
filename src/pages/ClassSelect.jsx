@@ -3,7 +3,16 @@ import { HelpCircle, Swords, X } from 'lucide-react';
 import { ui } from '../bridge/store.js';
 import { useMeta } from '../bridge/engine.js';
 import { PageShell, Modal, CLASS_ART, depthCode } from '../components/ui.jsx';
+import LoadoutStep from '../components/LoadoutStep.jsx';
 import { ALL_CLASSES, CLASS_INFO, CLASS_QUIZ, MUTATOR_POOL, MASTERY_KILL_THRESHOLD, PLAYER_COLORS } from '../game/data.js';
+import { derivePlayerStats, HUB_PER_RANK } from '../game/progression.js';
+import { SKILL_DB, starterKit } from '../game/skillData.js';
+
+// Level-1 stats as the run will start them, including every hub stat rank (spec 5.9)
+const startStats = (cls, meta) => derivePlayerStats({
+    classType: cls, level: 1,
+    hub: Object.fromEntries(Object.keys(HUB_PER_RANK).map(k => [k, Number(meta[k]) || 0])),
+});
 
 const MODE_COPY = {
     normal: { title: 'Choose your class', start: 'Begin descent' },
@@ -61,9 +70,13 @@ export default function ClassSelect({ params }) {
     const lastCls = meta && meta.runHistory && meta.runHistory[0] ? meta.runHistory[0].cls : 'warrior';
     const [selected, setSelected] = useState(ALL_CLASSES.includes(lastCls) ? lastCls : 'warrior');
     const [quiz, setQuiz] = useState(false);
+    const [loadoutFor, setLoadoutFor] = useState(null);
 
-    const start = cls => {
+    // Choosing a class opens the loadout step; Begin there starts the run
+    const start = cls => { if (engine) setLoadoutFor(cls); };
+    const launch = cls => {
         if (!engine) return;
+        setLoadoutFor(null);
         if (mode === 'bossrush') engine.startBossRush(cls);
         else if (mode === 'endless') engine.startEndless(cls);
         else engine.startGame(cls);
@@ -71,14 +84,14 @@ export default function ClassSelect({ params }) {
 
     useEffect(() => {
         const onKey = e => {
-            if (quiz || e.target.tagName === 'INPUT') return;
+            if (quiz || loadoutFor || e.target.tagName === 'INPUT') return;
             const i = ALL_CLASSES.indexOf(selected);
             if (e.key === 'ArrowRight') { e.preventDefault(); setSelected(ALL_CLASSES[(i + 1) % ALL_CLASSES.length]); }
             else if (e.key === 'ArrowLeft') { e.preventDefault(); setSelected(ALL_CLASSES[(i + ALL_CLASSES.length - 1) % ALL_CLASSES.length]); }
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
-    }, [selected, quiz]);
+    }, [selected, quiz, loadoutFor]);
 
     if (!engine) return null;
     const info = CLASS_INFO[selected];
@@ -112,16 +125,24 @@ export default function ClassSelect({ params }) {
                     <p className="class-detail__role">{info.role}</p>
                     <p className="class-detail__blurb">{info.blurb}</p>
                     <ul className="ability-list">
+                        <li><span className="ability-list__key">P</span>{SKILL_DB[starterKit(selected).passive].name}<span className="muted"> · passive</span></li>
                         {info.abilities.map((a, i) => (
                             <li key={a}><span className="ability-list__key">{['1', '4', '5'][i]}</span>{a}{i === 2 && <span className="muted"> · unlocks at level 10</span>}</li>
                         ))}
                     </ul>
                 </div>
                 <div className="class-detail__stats">
-                    <StatBar label="HP" value={info.hp + (meta.vitality || 0) * 5} max={175} />
-                    <StatBar label="MP" value={info.mp} max={110} />
-                    <StatBar label="ATK" value={info.atk + (meta.power || 0)} max={25} />
-                    <StatBar label="DEF" value={info.def} max={10} />
+                    {(() => {
+                        const s = startStats(selected, meta);
+                        const all = ALL_CLASSES.map(c => startStats(c, meta));
+                        const top = k => Math.max(...all.map(x => x[k]), 1);
+                        return (<>
+                            <StatBar label="HP" value={s.maxHp} max={top('maxHp')} />
+                            <StatBar label="MP" value={s.maxMp} max={top('maxMp')} />
+                            <StatBar label="ATK" value={s.atk} max={top('atk')} />
+                            <StatBar label="DEF" value={s.def} max={top('def')} />
+                        </>);
+                    })()}
                     <p className="class-detail__record">
                         {best ? `Deepest: ${depthCode(best)}` : 'Not yet descended with this class'}
                         {' · '}Mastery {Math.min(kills, MASTERY_KILL_THRESHOLD)}/{MASTERY_KILL_THRESHOLD} kills
@@ -141,6 +162,7 @@ export default function ClassSelect({ params }) {
                 </div>
             </section>
 
+            {loadoutFor && <LoadoutStep cls={loadoutFor} engine={engine} onBegin={() => launch(loadoutFor)} onBack={() => setLoadoutFor(null)} />}
             {quiz && <Quiz onClose={() => setQuiz(false)} onPick={cls => { setQuiz(false); setSelected(cls); }} />}
         </PageShell>
     );

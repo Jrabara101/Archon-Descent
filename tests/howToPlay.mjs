@@ -171,6 +171,7 @@ async function runDesktopUIChecks() {
         await page.getByRole('button', { name: /Begin the descent/i }).click();
         await page.getByRole('radio', { name: /Mage/i }).click();
         await page.getByRole('button', { name: /Begin descent/i }).click();
+        await page.locator('.loadout-step [data-begin]').click(); // Phase 3 loadout step
 
         const dialog = page.locator('.guide-modal');
         await dialog.waitFor({ state: 'visible', timeout: 5000 });
@@ -220,6 +221,11 @@ async function runDesktopUIChecks() {
         await dialog.getByRole('button', { name: 'Ranger' }).click();
         const hasPiercing = await dialog.getByText('Piercing Shot').isVisible();
         const hasRain = await dialog.getByText('Rain of Arrows').isVisible();
+        const kitText = await dialog.evaluate(el => el.textContent);
+        const rangerPassive = await page.evaluate(async () => { const m = await import('/src/game/skillData.js'); return m.SKILL_DB[m.starterKit('ranger').passive].name; });
+        record('ui-desktop: skills page shows the basic attack, the starter passive and the Archon Hub note (spec 5.13)',
+            kitText.includes('Longbow — range 4, full ATK; 70% when adjacent') && kitText.includes(rangerPassive) && kitText.includes('bought with souls in the Archon Hub'),
+            { rangerPassive });
 
         await dialog.getByRole('tab', { name: 'Enemies' }).click();
         const hasSneak = await dialog.getByText(/Sneak Attacks/i).isVisible();
@@ -246,6 +252,7 @@ async function runDesktopUIChecks() {
         await dismissWhatsNew(page);
         await page.getByRole('button', { name: /New descent|Begin the descent/i }).click();
         await page.getByRole('button', { name: /Begin descent/i }).click();
+        await page.locator('.loadout-step [data-begin]').click(); // Phase 3 loadout step
         await page.waitForTimeout(300);
         const skippedOnNewRun = !(await dialog.isVisible().catch(() => false));
         record(
@@ -289,6 +296,7 @@ async function runDesktopUIChecks() {
         await page.getByRole('button', { name: /Back/i }).click();
         await page.getByRole('button', { name: /New descent|Begin the descent/i }).click();
         await page.getByRole('button', { name: /Begin descent/i }).click();
+        await page.locator('.loadout-step [data-begin]').click(); // Phase 3 loadout step
         await dialog.waitFor({ state: 'visible', timeout: 4000 });
         const reEnabledOpens = await dialog.isVisible();
         record(
@@ -316,6 +324,7 @@ async function runMobileViewportChecks(label, viewport) {
     try {
         await page.getByRole('button', { name: /Begin the descent/i }).click();
         await page.getByRole('button', { name: /Begin descent/i }).click();
+        await page.locator('.loadout-step [data-begin]').click(); // Phase 3 loadout step
         const dialog = page.locator('.guide-modal');
         await dialog.waitFor({ state: 'visible', timeout: 5000 });
         await page.waitForTimeout(280); // let 220ms modal-in transform animation settle

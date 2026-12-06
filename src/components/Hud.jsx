@@ -3,17 +3,48 @@ import { Pause, Backpack, X, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, 
 import { useStore } from '../bridge/store.js';
 import { getEngine, useMeta } from '../bridge/engine.js';
 import { Meter, ItemGlyph, GameIcon, itemStatLine, formatTime } from './ui.jsx';
-import { SKILL_ICON_ART } from '../game/skillArt.js';
+import { SKILL_ICON_ART, skillArtFor } from '../game/skillArt.js';
 import { CLASS_INFO } from '../game/data.js';
 
 const CD_RING = 2 * Math.PI * 19.5;
-const STATUS_LABEL = { burn: '🔥 Burning', poison: '☠️ Poisoned', chill: '❄️ Chilled', stun: '💫 Stunned' };
+const STATUS_LABEL = { burn: '🔥 Burning', poison: '☠️ Poisoned', chill: '❄️ Chilled', stun: '💫 Stunned', immune: '✨ Immune', titan_wall: '🗿 Titan Wall', bone_armor: '🦴 Bone Armor', cursed: '🕸️ Cursed', bleed: '🩸 Bleeding' };
+
+function LockGlyph() {
+    return (
+        <svg className="lock-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor" />
+            <path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" strokeWidth="2" />
+        </svg>
+    );
+}
 
 function SkillIcon({ art, accent }) {
     return (
         <svg className="skill-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false" style={{ '--skill-accent': accent }}>
             <g className={`skill-art skill-motion-${art.motion}`} dangerouslySetInnerHTML={{ __html: art.svg }} />
         </svg>
+    );
+}
+
+function PassiveSlot({ passive, cls, accent }) {
+    const pulse = useStore(s => s.pulse.passive || 0);
+    const [fired, setFired] = useState(false);
+    useEffect(() => {
+        if (!pulse) return;
+        setFired(false);
+        const raf = requestAnimationFrame(() => setFired(true));
+        const t = setTimeout(() => setFired(false), 520);
+        return () => { cancelAnimationFrame(raf); clearTimeout(t); };
+    }, [pulse]);
+    if (!passive) return null;
+    const art = skillArtFor(passive.id, cls, passive.name);
+    const label = `Passive: ${passive.name}. ${passive.desc}`;
+    return (
+        <div className={`belt-slot belt-slot--passive svg-skill-slot skill-ready${passive.tier >= 5 ? ' skill-slot--t5' : ''}${fired ? ' skill-fired' : ''}`} data-slot="passive" style={{ '--skill-accent': accent }}
+            role="img" aria-label={label} title={label}>
+            <span className="hotkey" aria-hidden="true">P</span>
+            <span className="icon svg-icon-host"><SkillIcon art={art} accent={accent} /></span>
+        </div>
     );
 }
 
@@ -30,9 +61,18 @@ function SkillSlot({ id, hotkey, art, accent, cd, onUse }) {
     const frac = cd.locked ? 1 : Math.max(0, Math.min(1, cd.cd / (cd.max || 1)));
     const cooling = !cd.locked && cd.cd > 0;
     const state = cd.locked ? 'skill-locked' : cooling ? 'skill-cooling' : 'skill-ready';
-    const label = `${art.name}, key ${hotkey}${cd.locked ? ', unlocks at level 10' : cooling ? `, ready in ${cd.cd} turns` : ', ready'}`;
+    if (!art) {
+        const emptyLabel = cd.locked ? `Empty slot, key ${hotkey}, unlocks at level ${cd.unlock}` : `Empty slot, key ${hotkey}. Choose a third skill before your next run.`;
+        return (
+            <button className={`belt-slot belt-slot--empty${cd.locked ? ' skill-locked' : ''}`} data-slot={id} disabled aria-label={emptyLabel} title={emptyLabel}>
+                <span className="hotkey" aria-hidden="true">{hotkey}</span>
+                <span className="cooldown-overlay" aria-hidden="true">{cd.locked ? <><LockGlyph />Lv {cd.unlock}</> : 'Empty'}</span>
+            </button>
+        );
+    }
+    const label = `${art.name}, key ${hotkey}${cd.locked ? `, unlocks at level ${cd.unlock}` : cooling ? `, ready in ${cd.cd} turns` : ', ready'}`;
     return (
-        <button className={`belt-slot svg-skill-slot ${state}${fired ? ' skill-fired' : ''}`} style={{ '--skill-accent': accent }}
+        <button className={`belt-slot svg-skill-slot ${state}${cd.tier >= 5 ? ' skill-slot--t5' : ''}${fired ? ' skill-fired' : ''}`} data-slot={id} style={{ '--skill-accent': accent }}
             onClick={onUse} aria-label={label} title={label} disabled={cd.locked}>
             <span className="hotkey" aria-hidden="true">{hotkey}</span>
             <span className="icon svg-icon-host"><SkillIcon art={art} accent={accent} /></span>
@@ -42,7 +82,7 @@ function SkillSlot({ id, hotkey, art, accent, cd, onUse }) {
                     <circle className="cd-ring-fill" cx="22" cy="22" r="19.5" style={{ strokeDasharray: CD_RING, strokeDashoffset: CD_RING * (1 - frac) }} />
                 </svg>
             </div>
-            <span className="cooldown-overlay" aria-hidden="true">{cd.locked ? 'LV10' : cooling ? cd.cd : ''}</span>
+            <span className="cooldown-overlay" aria-hidden="true">{cd.locked ? <><LockGlyph />Lv {cd.unlock}</> : cooling ? cd.cd : ''}</span>
         </button>
     );
 }
@@ -51,14 +91,18 @@ function Belt({ hud }) {
     const engine = getEngine();
     const set = SKILL_ICON_ART[hud.classType];
     if (!set || !engine) return null;
+    // Belt order (spec 5.6): passive, then keys 1, 4, 6 and the Ultimate on 5
+    const artOf = id => { const cd = hud.cooldowns[id]; return cd && cd.skill ? skillArtFor(cd.skill, hud.classType, cd.name) : null; };
     const slots = [
-        { id: 'ability-1', hotkey: '1', art: set.icons[0], use: () => engine.canAct() && engine.useSkill() },
-        { id: 'ability-2', hotkey: '4', art: set.icons[1], use: () => engine.canAct() && engine.useSkill2() },
-        { id: 'ability-ult', hotkey: '5', art: set.icons[2], use: () => engine.canAct() && engine.useUltimate() },
+        { id: 'ability-1', hotkey: '1', use: () => engine.canAct() && engine.useSkill() },
+        { id: 'ability-2', hotkey: '4', use: () => engine.canAct() && engine.useSkill2() },
+        { id: 'ability-3', hotkey: '6', use: () => engine.canAct() && engine.useSkill3() },
+        { id: 'ability-ult', hotkey: '5', use: () => engine.canAct() && engine.useUltimate() },
     ];
     return (
         <div className="belt" role="toolbar" aria-label="Abilities and potions">
-            {slots.map(s => <SkillSlot key={s.id} id={s.id} hotkey={s.hotkey} art={s.art} accent={set.accent} cd={hud.cooldowns[s.id]} onUse={s.use} />)}
+            <PassiveSlot passive={hud.passive} cls={hud.classType} accent={set.accent} />
+            {slots.map(s => <SkillSlot key={s.id} id={s.id} hotkey={s.hotkey} art={artOf(s.id)} accent={set.accent} cd={hud.cooldowns[s.id]} onUse={s.use} />)}
             <span className="belt__gap" aria-hidden="true" />
             <button className="belt-slot belt-slot--potion belt-slot--hp" onClick={() => engine.canAct() && engine.usePotion('hp')} aria-label={`Health potion, key 2, ${hud.potions.hp} left`} disabled={hud.potions.hp <= 0}>
                 <span className="hotkey" aria-hidden="true">2</span><span className="potion" aria-hidden="true"><GameIcon iconKey="potion_hp" /></span><span className="count-badge num">{hud.potions.hp}</span>
@@ -70,7 +114,102 @@ function Belt({ hud }) {
     );
 }
 
+const LOYALTY_WORD = { devoted: 'Devoted', content: 'Content', sulking: 'Sulking' };
+
+const COMPACT_PARTY_QUERY = '(max-width: 720px), (max-height: 520px) and (orientation: landscape)';
+
+function useNarrowViewport() {
+    const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.matchMedia && window.matchMedia(COMPACT_PARTY_QUERY).matches);
+    useEffect(() => {
+        if (typeof window === 'undefined' || !window.matchMedia) return;
+        const mq = window.matchMedia(COMPACT_PARTY_QUERY);
+        const onChange = (e) => setNarrow(e.matches);
+        setNarrow(mq.matches);
+        mq.addEventListener('change', onChange);
+        return () => mq.removeEventListener('change', onChange);
+    }, []);
+    return narrow;
+}
+
+function PartyChip({ c, cKey }) {
+    const engine = getEngine();
+    const live = engine && engine.companions().find(x => x.cid === c.cid);
+    const manual = !!(engine && engine.settings.manualCompanionUlt);
+    const hpPct = Math.max(0, Math.min(100, Math.round((c.hp / (c.maxHp || 1)) * 100)));
+    const gaugePct = Math.max(0, Math.min(100, c.gauge));
+    const full = c.ultReady;
+    const canFire = !!(full && manual && live);
+    const label = `${c.name} Lv ${c.level}, ${c.down ? 'knocked down' : `${c.hp}/${c.maxHp} HP`}, ${LOYALTY_WORD[c.loyalty]}${canFire ? `, tap to fire ultimate${cKey ? ' (C)' : ''}` : ''}`;
+    return (
+        <li className="party__chip-item">
+            <button
+                type="button"
+                data-cid={c.cid}
+                className={`party__chip${c.down ? ' party__chip--down' : ''}${c.loyalty === 'sulking' ? ' party__chip--sulking' : ''}${canFire ? ' party__chip--ready' : ''}`}
+                style={{ '--cls': c.color }}
+                aria-label={label}
+                aria-disabled={!canFire}
+                title={label}
+                onClick={() => { if (canFire && engine.canAct()) engine.fireCompanionUltimate(live); }}
+            >
+                {c.loyalty === 'sulking' && <span className="party__sulk" role="img" aria-label="Sulking" title="Sulking">😾</span>}
+                {cKey && canFire && <span className="party__chip-key" aria-hidden="true">(C)</span>}
+                <span className="party__chip-icon" aria-hidden="true">{c.down ? '💤' : c.icon}</span>
+                <span className="party__chip-hp" aria-hidden="true"><span style={{ width: `${c.down ? 0 : hpPct}%` }} /></span>
+                {!c.ultLocked && (
+                    <span className={`party__chip-gauge${full ? ' party__chip-gauge--full' : ''}`} aria-hidden="true">
+                        <span style={{ width: `${c.down ? 0 : gaugePct}%` }} />
+                    </span>
+                )}
+            </button>
+        </li>
+    );
+}
+
+function PartyRow({ c, cKey }) {
+    const engine = getEngine();
+    const live = engine && engine.companions().find(x => x.cid === c.cid);
+    const manual = !!(engine && engine.settings.manualCompanionUlt);
+    const gaugePct = Math.max(0, Math.min(100, c.gauge));
+    const full = c.ultReady;
+    return (
+        <li className={`party__row${c.down ? ' party__row--down' : ''}${c.loyalty === 'sulking' ? ' party__row--sulking' : ''}`} style={{ '--cls': c.color }}>
+            <div className="party__head">
+                <span className="party__name"><span aria-hidden="true">{c.icon}</span> {c.name}</span>
+                {c.loyalty === 'sulking' && <span className="party__sulk" role="img" aria-label="Sulking" title="Sulking">😾</span>}
+                <span className="party__lvl num">Lv {c.level}</span>
+                <span className={`party__loyalty party__loyalty--${c.loyalty}`} aria-label={`Loyalty: ${LOYALTY_WORD[c.loyalty]}`}>
+                    <span className="party__loyalty-full">{LOYALTY_WORD[c.loyalty]}</span>
+                    <span className="party__loyalty-short" aria-hidden="true">{LOYALTY_WORD[c.loyalty][0]}</span>
+                </span>
+            </div>
+            {c.down
+                ? <div className="party__down">💤 Knocked down</div>
+                : <>
+                    <Meter label="HP" value={c.hp} max={c.maxHp} tone="hp" compact />
+                    {!c.ultLocked && (
+                        <div className={`party__gauge${full ? ' party__gauge--full' : ''}`}>
+                            <div className="meter__track" role="meter" aria-label={`${c.name} ultimate gauge`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={gaugePct}>
+                                <div className="party__gauge-fill" style={{ width: `${gaugePct}%` }} />
+                            </div>
+                        </div>
+                    )}
+                    {full && manual && live && (
+                        <button className="party__ult" onClick={() => engine.canAct() && engine.fireCompanionUltimate(live)}>
+                            {cKey ? 'Ultimate ready (C)' : 'Ultimate ready'}
+                        </button>
+                    )}
+                </>}
+        </li>
+    );
+}
+
 function Vitals({ hud }) {
+    const party = hud.allies.filter(a => a.type === 'companion');
+    const narrow = useNarrowViewport();
+    const useChips = narrow && party.length >= 3;
+    // The C key fires the first ready companion (fireCompanionUltimate with no argument), so only that row/chip says (C)
+    const cTarget = party.find(a => a.ultReady);
     return (
         <section className="vitals" aria-label="Character status" style={{ '--cls': hud.color }}>
             <div className="vitals__head">
@@ -82,11 +221,18 @@ function Vitals({ hud }) {
             <Meter label="XP" value={hud.xp} max={hud.xpNeeded} tone="xp" compact showText={false} />
             {(hud.statuses.length > 0 || hud.haste > 0 || hud.battleCry > 0 || hud.keys > 0) && (
                 <div className="vitals__chips">
-                    {hud.statuses.map(s => <span key={s.type} className={`chip chip--${s.type}`}>{STATUS_LABEL[s.type] || s.type} {s.turns}</span>)}
+                    {hud.statuses.map(s => <span key={s.type} className={`chip chip--${s.type}`}>{STATUS_LABEL[s.type] || s.type} {s.text ?? s.turns}</span>)}
                     {hud.haste > 0 && <span className="chip chip--haste">⚡ Haste {hud.haste}</span>}
                     {hud.battleCry > 0 && <span className="chip chip--buff">📯 Battle Cry {hud.battleCry}</span>}
                     {hud.keys > 0 && <span className="chip chip--gold">🗝️ ×{hud.keys}</span>}
                 </div>
+            )}
+            {party.length > 0 && (
+                <ul className={`party${useChips ? ' party--chips' : ''}`} aria-label="Party">
+                    {party.map(c => useChips
+                        ? <PartyChip key={c.cid} c={c} cKey={c === cTarget} />
+                        : <PartyRow key={c.cid} c={c} cKey={c === cTarget} />)}
+                </ul>
             )}
         </section>
     );
@@ -257,9 +403,9 @@ function CharacterDrawer({ hud, onClose }) {
             <h3 className="drawer__label">Talents</h3>
             {hud.talents.length ? <ul className="taglist">{hud.talents.map(t => <li key={t.id}><span aria-hidden="true">{t.icon}</span> {t.name}<span className="taglist__desc">{t.desc}</span></li>)}</ul> : <p className="muted">You choose one each time you level up.</p>}
 
-            {hud.allies.length > 0 && <>
+            {hud.allies.some(a => a.type !== 'companion') && <>
                 <h3 className="drawer__label">Companions</h3>
-                <ul className="taglist">{hud.allies.map((a, i) => <li key={i}><span aria-hidden="true">{a.icon}</span> {a.name}{a.turnsLeft !== undefined && <span className="taglist__desc">{a.turnsLeft} turns left</span>}</li>)}</ul>
+                <ul className="taglist">{hud.allies.filter(a => a.type !== 'companion').map((a, i) => <li key={i}><span aria-hidden="true">{a.icon}</span> {a.name}{a.turnsLeft !== undefined && <span className="taglist__desc">{a.turnsLeft} turns left</span>}</li>)}</ul>
             </>}
 
             {hud.mutators.length > 0 && <>

@@ -1,6 +1,7 @@
-import { CAPTIVE_BARKS, CAPTIVE_CLASS_BARKS, CAPTIVE_ACT_LINES, CLASS_WALL_VERBS, AFFIX_NAMES, GUARDIAN_INTERVAL } from './data.js';
+import { CAPTIVE_BARKS, CAPTIVE_CLASS_BARKS, CAPTIVE_ACT_LINES, CLASS_WALL_VERBS, AFFIX_NAMES, GUARDIAN_INTERVAL, RANGER_SHOT } from './data.js';
 import { sfx, music } from './audio.js';
 import { AStar } from './astar.js';
+import { computeHit, hazardScale, scaleMinion } from './progression.js';
 
 export const combatMethods = {
     // [old] 
@@ -15,13 +16,28 @@ export const combatMethods = {
         return Math.max(3, r);
     },
 
-    // [old] 
-    damagePlayer(rawDmg) {
-        let dmg = rawDmg * this.getIncomingDamageMultiplier();
+    // Hazards (traps, lava, barrels, exploders) ignore DEF and grow with depth (spec 5.2)
+    hazardDamage(base) {
+        return Math.max(1, Math.round(base * hazardScale(this.level)));
+    },
+
+    // [old]
+    damagePlayer(rawDmg, { dot = false } = {}) {
+        // Divine Shield / Lay on Hands Tier V: no damage of any kind
+        if (this.player.immuneTurns > 0) { this.spawnDamageNumber(this.player.x, this.player.y, 'IMMUNE', '#fde68a'); this.fxShieldRipple(this.player.x, this.player.y); return 0; }
+        // Titan Wall (Bulwark Golem): immune first, so nothing below is consumed by a blocked hit
+        if (this.isPlayerImmune()) { this.spawnDamageNumber(this.player.x, this.player.y, 'IMMUNE', '#a8b59a'); return 0; }
+        // Stoneskin (Bulwark Golem): the first direct hit of the floor is blocked outright (never DoT ticks)
+        if (!dot && this.stoneskinBlock()) { this.spawnDamageNumber(this.player.x, this.player.y, 'Stoneskin!', '#a8b59a'); return 0; }
+        let dmg = rawDmg * this.getIncomingDamageMultiplier() * this.companionGuardMult();
         if (this.relics.includes('glass_cannon')) dmg *= 1.15;
         if (this.activeMutators && this.activeMutators.includes('glass')) dmg *= 1.3;
-        if (this.relics.includes('stoneheart')) dmg -= 2;
+        if (this.relics.includes('stoneheart')) dmg *= 0.9;
         dmg = Math.max(1, Math.ceil(dmg));
+        dmg = this.absorbBoneShield(dmg);
+        dmg = this.manaShieldSplit(dmg);
+        // Sanctuary floorOne: while the player stands inside, nothing takes them below 1 HP
+        if (this.player.hp - dmg < 1 && this.inSanctuary(this.player, true)) dmg = Math.max(0, this.player.hp - 1);
         this.player.hp -= dmg;
         if (this.player.hp <= 0 && this.relics.includes('phoenix_feather') && !this.phoenixUsed) {
             this.phoenixUsed = true;
@@ -32,6 +48,7 @@ export const combatMethods = {
             this.bumpStat('phoenixSaves', 1);
         }
         if (this.player.hp < 0) this.player.hp = 0;
+        if (this.player.hp > 0 && this.player.hp < this.player.maxHp * 0.3) this.companionBarkAll('lowHp');
         return dmg;
     },
 
@@ -44,20 +61,34 @@ export const combatMethods = {
             this.fxNova(enemy.x, enemy.y, '#7dd3fc', 0.9, 360);
             return 0;
         }
-        let dmg = rawDmg;
-        if (enemy.affixes && enemy.affixes.includes('armored')) dmg = dmg * 0.6;
+        let mult = 1;
+        if (enemy.affixes && enemy.affixes.includes('armored')) mult *= 0.6;
         // Tank enemies guard nearby allies, soaking some of the damage meant for them
         if (enemy.ai !== 'tank' && this.enemies.some(e => e !== enemy && e.ai === 'tank' && !e.dying && e.hp > 0 && Math.abs(e.x - enemy.x) <= 2 && Math.abs(e.y - enemy.y) <= 2)) {
-            dmg *= 0.7;
+            mult *= 0.7;
         }
-        if (this.player && this.player.forgeDamageBonus) dmg *= 1 + this.player.forgeDamageBonus;
-        return Math.max(1, Math.round(dmg));
+        if (this.player && this.player.forgeDamageBonus) mult *= 1 + this.player.forgeDamageBonus;
+        if (this.hasStatus(enemy, 'cursed')) mult *= 1.25; // Curse of Weakness
+        const mark = this.markPct(enemy); // Corvus's mark
+        if (mark > 0) mult *= 1 + mark / 100;
+        // Opportunist (Rogue passive): more damage to poisoned or stunned enemies
+        if (this.hasPassive('opportunist') && (this.hasStatus(enemy, 'poison') || this.hasStatus(enemy, 'stun'))) {
+            mult *= 1 + (this.passiveT5('opportunist') ? 0.35 : this.passiveValue('opportunist', 0.2));
+            this.passiveSignal('opportunist');
+        }
+        // Ratio mitigation by the enemy's DEF, ±10% spread, rounded once (spec 5.2)
+        return computeHit(rawDmg, enemy.def, { mult });
     },
 
     // [old] 
     applyStatus(entity, type, turns, opts = {}) {
         if (entity === this.player && type === 'chill' && this.relics && this.relics.includes('frost_walker')) return;
         if (!entity.statuses) entity.statuses = [];
+        // Elemental Attunement (Mage passive): burn and chill on enemies last longer
+        if (entity !== this.player && (type === 'burn' || type === 'chill') && this.hasPassive('elemental_attunement')) {
+            turns += Math.ceil(this.passiveValue('elemental_attunement', 2));
+            this.passiveSignal('elemental_attunement');
+        }
         const cleanOpts = { ...opts };
         if (cleanOpts.source === undefined) delete cleanOpts.source;
         const existing = entity.statuses.find(s => s.type === type);
@@ -78,14 +109,14 @@ export const combatMethods = {
             const s = entity.statuses[i];
             if (s.type === 'stun') {
                 skipTurn = true;
-            } else if (s.type === 'burn' || s.type === 'poison') {
+            } else if (s.type === 'burn' || s.type === 'poison' || s.type === 'bleed') {
                 const dmg = s.type === 'burn' ? (3 + Math.ceil((entity.maxHp || 100) * 0.015)) : Math.ceil((entity.maxHp || 20) * 0.05);
                 if (entity === this.player) {
                     this.lastAttacker = s.source
                         ? `${s.source} (${s.type})`
                         : (s.type === 'burn' ? 'burning flames' : 'poison');
-                    const actual = this.damagePlayer(dmg);
-                    this.spawnDamageNumber(entity.x, entity.y, `-${actual}`, s.type === 'burn' ? '#f97316' : '#84cc16');
+                    const actual = this.damagePlayer(dmg, { dot: true });
+                    this.spawnDamageNumber(entity.x, entity.y, `-${actual}`, s.type === 'burn' ? '#f97316' : s.type === 'bleed' ? '#dc2626' : '#84cc16');
                     this.resetGhostDelay(entity);
                     if (this.player.hp <= 0) {
                         s.turns--;
@@ -94,11 +125,12 @@ export const combatMethods = {
                     }
                 } else {
                     entity.hp -= dmg;
-                    this.spawnDamageNumber(entity.x, entity.y, `-${dmg}`, s.type === 'burn' ? '#f97316' : '#84cc16');
+                    this.spawnDamageNumber(entity.x, entity.y, `-${dmg}`, s.type === 'burn' ? '#f97316' : s.type === 'bleed' ? '#dc2626' : '#84cc16');
                     this.resetGhostDelay(entity);
                     if (entity.hp <= 0) entity.killedBy = s.source || s.type;
                 }
-                if (s.type === 'burn' && entity.hp > 0 && Math.random() < 0.25) this.spreadBurn(entity);
+                const alwaysSpread = entity !== this.player && this.passiveT5('elemental_attunement');
+                if (s.type === 'burn' && entity.hp > 0 && (alwaysSpread || Math.random() < 0.25)) this.spreadBurn(entity);
             }
             s.turns--;
             if (s.turns <= 0) entity.statuses.splice(i, 1);
@@ -120,10 +152,25 @@ export const combatMethods = {
         }
     },
 
-    combatRound(enemyIdx, isBonus = false) {
+    // opts.shot: 'ranged' (Ranger shot from range) or 'pointblank' (Ranger hitting an adjacent foe at 70%)
+    combatRound(enemyIdx, isBonus = false, opts = {}) {
         const enemy = this.enemies[enemyIdx];
-        const isSneak = !isBonus && enemy.aware === false; // unaware target: guaranteed critical strike
-        let rawDmg = Math.max(1, this.getPlayerAttack() - enemy.def);
+        const shot = opts.shot;
+        this.lastPlayerTarget = enemy; // Pack Instinct and companion focus
+        this.addGaugeFromPlayerHit(enemy);
+        // Unaware target (or Shadowstep Tier V's next hit): guaranteed critical strike
+        const isSneak = !isBonus && (enemy.aware === false || !!this.player.sneakReady);
+        // Shadowstep V's charge is only spent when it was what made the hit a sneak attack
+        if (isSneak && enemy.aware !== false) this.player.sneakReady = false;
+        // Enemy DEF is applied once, inside applyDamageToEnemy
+        let rawDmg = this.getPlayerAttack();
+        if (shot === 'pointblank') rawDmg = Math.round(rawDmg * RANGER_SHOT.pointBlankMult);
+        // Kiting (Ranger passive): a shot right after stepping away hits harder
+        if (shot === 'ranged' && this.player.kiteReady && this.hasPassive('kiting')) {
+            rawDmg *= 1 + (this.passiveT5('kiting') ? 0.5 : this.passiveValue('kiting', 0.3));
+            this.player.kiteReady = false;
+            this.passiveSignal('kiting', 'KITE');
+        }
         let forcedCrit = false;
         if (this.momentumReady) {
             rawDmg = Math.ceil(rawDmg * 1.5);
@@ -142,7 +189,10 @@ export const combatMethods = {
             }
             if (forcedCrit || Math.random() < this.getCritChance() / 100) {
                 isCrit = true; rawDmg = Math.ceil(rawDmg * 2);
+                if (shot === 'ranged' && this.hasPassive('steady_aim') && this.stoodStill()) this.passiveSignal('steady_aim');
             }
+            // Eagle Eye: a shot from beyond the longbow's base range
+            if (shot === 'ranged' && this.hasPassive('eagle_eye') && Math.max(Math.abs(enemy.x - this.player.x), Math.abs(enemy.y - this.player.y)) > RANGER_SHOT.range) this.passiveSignal('eagle_eye');
         }
         let dmg = this.applyDamageToEnemy(enemy, rawDmg);
         const heal = (amount, color) => {
@@ -164,10 +214,23 @@ export const combatMethods = {
 
         enemy.hp -= dmg;
         enemy.aware = true;
-        this.triggerHitFlash(enemy); this.triggerKnockback(enemy, this.player.x, this.player.y); this.resetGhostDelay(enemy);
-        this.spawnAttackSwipe(this.player.x, this.player.y, enemy.x, enemy.y);
+        const calm = !!(shot && this.settings && this.settings.reduceMotion); // Reduce Motion: no lean, shake or hit-stop from shots
+        this.triggerHitFlash(enemy); this.resetGhostDelay(enemy);
+        if (shot) {
+            // Light hit (spec 5.11): knockback 3; ranged = lean back 2px + arrow streak, point-blank = puff
+            this.triggerKnockback(enemy, this.player.x, this.player.y, 3);
+            if (shot === 'ranged') {
+                if (!calm) this.triggerKnockback(this.player, enemy.x, enemy.y, 2);
+                this.spawnArrowShot(this.player.x, this.player.y, enemy.x, enemy.y);
+            } else {
+                this.spawnPointBlankPuff(enemy.x, enemy.y);
+            }
+        } else {
+            this.triggerKnockback(enemy, this.player.x, this.player.y);
+            this.spawnAttackSwipe(this.player.x, this.player.y, enemy.x, enemy.y);
+        }
         sfx.playHit();
-        this.triggerCameraShake(isSneak ? 8 : (isCrit ? 6 : 4), isSneak ? 180 : (isCrit ? 140 : 100));
+        if (!calm) this.triggerCameraShake(isSneak ? 8 : (isCrit ? 6 : 4), isSneak ? 180 : (isCrit ? 140 : 100));
         this.spawnBloodParticles(enemy.x, enemy.y, '#fb7185');
 
         // Enchanted weapons have a chance to inflict their elemental status
@@ -186,7 +249,7 @@ export const combatMethods = {
             } else {
                 this.logMessage(`You strike ${enemy.name} for ${dmg}.`, 'log-combat-player');
             }
-            this.spawnDamageNumber(enemy.x, enemy.y, `-${dmg}`, '#fb7185');
+            this.spawnDamageNumber(enemy.x, enemy.y, `-${dmg}`, shot === 'pointblank' ? '#fda4af' : '#fb7185');
         } else {
             this.logMessage(`${enemy.name}'s ward absorbs your strike.`, 'log-system');
         }
@@ -196,7 +259,8 @@ export const combatMethods = {
         if (!isBonus && trait === 'cleave') {
             this.enemies.forEach(o => {
                 if (o === enemy || o.dying || Math.abs(o.x - enemy.x) > 1 || Math.abs(o.y - enemy.y) > 1) return;
-                if (Math.abs(o.x - this.player.x) > 1 || Math.abs(o.y - this.player.y) > 1) return;
+                // Melee cleave also needs the splash target next to you; a shot splashes around its target
+                if (!shot && (Math.abs(o.x - this.player.x) > 1 || Math.abs(o.y - this.player.y) > 1)) return;
                 const cd = this.applyDamageToEnemy(o, Math.ceil(rawDmg * 0.5));
                 o.hp -= cd; o.aware = true;
                 this.triggerHitFlash(o); this.resetGhostDelay(o);
@@ -214,25 +278,47 @@ export const combatMethods = {
             }
         }
 
-        if (enemy.hp <= 0) { this.hitStopTimer = 70; this.triggerCameraShake(10, 150); }
+        // Steady Aim Tier V: a critical shot pierces into the next enemy behind the target
+        if (shot === 'ranged' && isCrit && this.passiveT5('steady_aim')) this.pierceBehind(enemy, rawDmg);
+
+        if (enemy.hp <= 0 && !calm) { this.hitStop(70); this.triggerCameraShake(10, 150); }
+        // Arsenal kill effect: a melee kill splashes pct% of the killing blow onto every enemy beside the victim
+        if (!shot && enemy.hp <= 0 && dmg > 0) {
+            for (const it of [this.equipped.weapon, this.equipped.shield]) {
+                const k = it && it.arsenalOnKill;
+                if (!k || k.kind !== 'explode') continue;
+                this.enemies.forEach(o => {
+                    if (o === enemy || o.dying || o.hp <= 0 || Math.max(Math.abs(o.x - enemy.x), Math.abs(o.y - enemy.y)) !== 1) return;
+                    const bd = this.applyDamageToEnemy(o, Math.ceil(dmg * k.pct / 100));
+                    o.hp -= bd; o.aware = true;
+                    this.triggerHitFlash(o); this.resetGhostDelay(o);
+                    if (bd > 0) this.spawnDamageNumber(o.x, o.y, `-${bd}`, '#fb923c');
+                });
+                this.spawnSparks(enemy.x, enemy.y);
+            }
+        }
         this.checkEnemyDeaths();
 
         // Berserker's Fury talent: below 30% HP, chance to immediately strike again
         if (!isBonus && this.talents.includes('berserker') && this.player.hp > 0 && this.player.hp < this.player.maxHp * 0.3 && enemy.hp > 0 && !enemy.dying && Math.random() < 0.3) {
             this.logMessage(`Berserker's Fury! You strike again!`, 'log-combat-player');
-            this.combatRound(enemyIdx, true);
+            this.combatRound(enemyIdx, true, opts);
         }
     },
 
     checkEnemyDeaths() {
+        let blasted = false;
         for (let i = this.enemies.length - 1; i >= 0; i--) {
             const enemy = this.enemies[i];
             if (enemy.hp <= 0 && !enemy.dying) {
                 enemy.dying = true;
                 enemy.deathTimer = 1.0;
-                this.logMessage(`Vanquished ${enemy.name}! (+${enemy.xpReward} XP)`, 'log-level');
-                this.player.xp += enemy.xpReward;
+                const xp = this.grantXp(enemy.xpReward);
+                this.logMessage(`Vanquished ${enemy.name}! (+${xp} XP)`, 'log-level');
+                this.grantCompanionXp(xp);
                 this.recordKill(enemy);
+                if (this.onKillPassives(enemy)) blasted = true;
+                this.spreadPoisonOnDeath(enemy);
 
                 // On-kill relic and talent effects
                 const siphon = this.relics.includes('soul_siphon');
@@ -263,7 +349,7 @@ export const combatMethods = {
                     this.logMessage(`${enemy.name} explodes!`, 'log-combat-enemy');
                     if (Math.abs(this.player.x - enemy.x) <= 1 && Math.abs(this.player.y - enemy.y) <= 1) {
                         this.lastAttacker = enemy.name;
-                        const bdmg = this.damagePlayer(15);
+                        const bdmg = this.damagePlayer(this.hazardDamage(15));
                         this.spawnDamageNumber(this.player.x, this.player.y, `-${bdmg}`, '#fb7185');
                         this.triggerHitFlash(this.player); this.resetGhostDelay(this.player); this.triggerCameraShake(10, 200);
                     }
@@ -303,10 +389,13 @@ export const combatMethods = {
                         this.logMessage('The champion was hoarding a relic!', 'log-loot');
                     }
                 }
+                if (!enemy.isBoss) { this.companionPilfer(enemy); this.companionKillKit(enemy); } // Nyx; Chompers, Sporeling
                 // Burst, sound, and shake fire on the pop frame (see popEnemy in the game loop)
                 this.checkLevelUp();
             }
         }
+        // Corpse Blast may have killed more enemies: process them too
+        if (blasted) this.checkEnemyDeaths();
     },
 
     // [old] 
@@ -318,16 +407,16 @@ export const combatMethods = {
 
         if (Math.abs(this.player.x - x) <= 1 && Math.abs(this.player.y - y) <= 1) {
             this.lastAttacker = 'an exploding barrel';
-            const dmg = this.damagePlayer(18 + this.level * 1.5);
+            const dmg = this.damagePlayer(this.hazardDamage(18));
             this.triggerHitFlash(this.player); this.resetGhostDelay(this.player);
             this.spawnDamageNumber(this.player.x, this.player.y, `-${dmg}`, '#fb7185');
-            this.logMessage(`Caught in the blast for ${dmg}!`, 'log-combat-enemy');
+            if (dmg > 0) this.logMessage(`Caught in the blast for ${dmg}!`, 'log-combat-enemy');
         }
 
         this.enemies.forEach(e => {
             if (e.dying) return;
             if (Math.abs(e.x - x) <= 1 && Math.abs(e.y - y) <= 1) {
-                const dmg = this.applyDamageToEnemy(e, 22 + this.level * 1.5);
+                const dmg = this.applyDamageToEnemy(e, this.hazardDamage(22));
                 e.hp -= dmg;
                 this.triggerHitFlash(e); this.resetGhostDelay(e);
                 this.spawnDamageNumber(e.x, e.y, `-${dmg}`, '#fb7185');
@@ -373,7 +462,8 @@ export const combatMethods = {
             }
 
             this.updateEnemyAwareness(enemy);
-            if (!enemy.aware) return;
+            if (!enemy.aware) { if (enemy.search) this.stepSearch(enemy); return; }
+            delete enemy.search;
 
             if (tickStatuses) enemy.combatTurns = (enemy.combatTurns || 0) + 1;
             this.runEnemyAction(enemy);
@@ -391,11 +481,119 @@ export const combatMethods = {
     // [old] 
     updateEnemyAwareness(enemy) {
         if (enemy.aware) return;
+        // Searching enemies can't spot a hero standing in smoke (spec 5.12)
+        if (enemy.search && this.playerInSmoke()) return;
         const dist = Math.hypot(this.player.x - enemy.x, this.player.y - enemy.y);
         const detectRadius = enemy.elite ? 5 : 3.5;
         if (dist <= detectRadius && this.fog[enemy.y] && this.fog[enemy.y][enemy.x] === 2) {
             enemy.aware = true;
+            delete enemy.search;
             this.logMessage(`${enemy.name} notices you!`, 'log-combat-enemy');
+        }
+    },
+
+    // Searching (spec 5.12): walk to the remembered tile, wait there, then give up.
+    // A tile it cannot reach counts as reached, so a searcher never gets stuck.
+    stepSearch(enemy) {
+        const s = enemy.search;
+        // Same movement rules as a normal step: diagonal debt, chill stumbles, snare traps
+        if (enemy.diagDebt >= 10) { enemy.diagDebt -= 10; return; }
+        if (this.hasStatus(enemy, 'chill') && Math.random() < 0.4) return;
+        let walked = false;
+        if (enemy.x !== s.x || enemy.y !== s.y) {
+            const blockers = this.enemies.filter(e => !e.dying && e !== enemy).concat(this.allies);
+            const path = AStar.findPath(
+                this.map, this.mapWidth, this.mapHeight, enemy, { x: s.x, y: s.y }, blockers,
+                (x, y) => this.map[y][x] === 6, undefined,
+                { allowDiagonal: true, isCornerSolid: (x, y) => this.isDiagonalCornerSolid(x, y) }
+            );
+            const next = path[0];
+            if (next && !(next.x === this.player.x && next.y === this.player.y) && !this.allies.some(a => a.x === next.x && a.y === next.y)) {
+                const isDiag = next.x !== enemy.x && next.y !== enemy.y;
+                enemy.x = next.x; enemy.y = next.y;
+                if (isDiag) enemy.diagDebt = (enemy.diagDebt || 0) + 4;
+                walked = true;
+                this.checkPlayerTrapTrigger(enemy);
+            }
+        }
+        if (!walked && --s.wait <= 0) {
+            delete enemy.search;
+            if (this.fog[enemy.y] && this.fog[enemy.y][enemy.x] === 2) this.logMessage(`${enemy.name} gives up the search.`, 'log-system');
+        }
+    },
+
+    // Poison Blade Tier V: a poisoned enemy's death passes the poison to its neighbours
+    spreadPoisonOnDeath(enemy) {
+        const s = enemy.statuses && enemy.statuses.find(st => st.type === 'poison' && st.spreads);
+        if (!s) return;
+        this.enemies.forEach(o => {
+            if (o === enemy || o.dying || o.hp <= 0 || Math.max(Math.abs(o.x - enemy.x), Math.abs(o.y - enemy.y)) !== 1) return;
+            this.applyStatus(o, 'poison', 5, { source: s.source, spreads: true });
+            this.fxUplift(o.x, o.y, '#84cc16', 4, 600);
+        });
+    },
+
+    // A cursed enemy deals 40% less (Curse of Weakness)
+    enemyAttackPower(enemy) {
+        return enemy.atk * (this.hasStatus(enemy, 'cursed') ? 0.6 : 1);
+    },
+
+    // Bone Armor soaks damage first; Tier V shatters outward for the full shield when it breaks
+    absorbBoneShield(dmg) {
+        const p = this.player;
+        if (!(p.boneShield > 0)) return dmg;
+        const soak = Math.min(p.boneShield, dmg);
+        p.boneShield -= soak;
+        if (soak > 0) this.spawnBone(p.x, p.y); // a chip of bone falls with every absorbed hit
+        if (p.boneShield <= 0) {
+            p.boneShield = 0;
+            this.logMessage('Your Bone Armor shatters!', 'log-combat-enemy');
+            this.fxNova(p.x, p.y, '#e7e5e4', 1.6, 480);
+            if (p.boneShieldT5) {
+                const blast = p.boneShieldMax || 0;
+                this.enemies.forEach(e => {
+                    if (e.dying || Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y)) !== 1) return;
+                    const d = this.applyDamageToEnemy(e, blast);
+                    e.hp -= d; this.triggerHitFlash(e); this.resetGhostDelay(e);
+                    this.spawnDamageNumber(e.x, e.y, `-${d}`, '#e7e5e4');
+                });
+                this.checkEnemyDeaths();
+            }
+        }
+        return dmg - soak;
+    },
+
+    playerInSmoke() {
+        const p = this.player;
+        return !!(this.smokeClouds && this.smokeClouds.some(c => c.turns > 0 && Math.max(Math.abs(c.x - p.x), Math.abs(c.y - p.y)) <= 1));
+    },
+
+    // Smoke clouds (and later zones) count down after the enemies have acted
+    tickFieldEffects() {
+        const p = this.player;
+        if (p && p.immuneTurns > 0) p.immuneTurns--;
+        this.tickTitanWall();
+        // Holy zones (Consecration) burn every enemy standing inside
+        if (this.zones && this.zones.length) {
+            this.zones.forEach(z => {
+                if (z.sanctuary) { this.tickSanctuary(z); z.turns--; return; }
+                this.enemies.forEach(e => {
+                    if (e.dying || e.hp <= 0 || Math.abs(e.x - z.x) > z.r || Math.abs(e.y - z.y) > z.r) return;
+                    if (z.burnFloor) { this.applyStatus(e, 'burn', 3, { source: z.source }); return; }
+                    const d = this.applyDamageToEnemy(e, z.dmg);
+                    e.hp -= d; e.aware = true;
+                    this.triggerHitFlash(e); this.resetGhostDelay(e);
+                    this.spawnDamageNumber(e.x, e.y, `-${d}`, '#fde68a');
+                    if (e.hp <= 0) e.killedBy = z.source;
+                });
+                z.turns--;
+            });
+            this.zones = this.zones.filter(z => z.turns > 0);
+            this.checkEnemyDeaths();
+        }
+        if (this.smokeClouds && this.smokeClouds.length) {
+            this.smokeClouds.forEach(c => c.turns--);
+            this.smokeClouds = this.smokeClouds.filter(c => c.turns > 0);
         }
     },
 
@@ -416,13 +614,13 @@ export const combatMethods = {
             this.triggerCameraShake(14, 300);
             const tide = enemy.codexKey === 'tidemother';
             const minion = tide
-                ? { name: 'Brine Spawn', icon: '🦐', color: '#5eead4', codexKey: 'brine_spawn', hp: 20 + this.level * 3, atk: 7 + this.level }
-                : { name: 'Bound Wraith', icon: '👻', color: '#a855f7', codexKey: 'bound_wraith', hp: 30 + this.level * 4, atk: 8 + this.level };
+                ? { name: 'Brine Spawn', icon: '🦐', color: '#5eead4', codexKey: 'brine_spawn', ...scaleMinion({ hp: 20, atk: 7, def: 1, xp: 25 }, this.level) }
+                : { name: 'Bound Wraith', icon: '👻', color: '#a855f7', codexKey: 'bound_wraith', ...scaleMinion({ hp: 30, atk: 8, def: 1, xp: 25 }, this.level) };
             for (let i = 0; i < (tide ? 3 : 2); i++) {
                 const sx = enemy.x + (Math.random() < 0.5 ? 2 : -2) + (i === 2 ? 1 : 0);
                 const sy = enemy.y + (Math.random() < 0.5 ? 2 : -2);
                 if (this.isFreeSpawnTile(sx, sy)) {
-                    this.enemies.push({ x: sx, y: sy, visualX: sx, visualY: sy, name: minion.name, hp: minion.hp, maxHp: minion.hp, atk: minion.atk, def: 1, xpReward: 25, icon: minion.icon, color: minion.color, codexKey: minion.codexKey, ai: 'melee', statuses: [], aware: true, elite: false, affixes: [], hitFlash: 0, knockX: 0, knockY: 0, ghostHp: minion.hp, ghostDelay: 0, dying: false, deathTimer: 0, boundToBoss: true });
+                    this.enemies.push({ x: sx, y: sy, visualX: sx, visualY: sy, name: minion.name, hp: minion.hp, maxHp: minion.hp, atk: minion.atk, def: minion.def, xpReward: minion.xp, icon: minion.icon, color: minion.color, codexKey: minion.codexKey, ai: 'melee', statuses: [], aware: true, elite: false, affixes: [], hitFlash: 0, knockX: 0, knockY: 0, ghostHp: minion.hp, ghostDelay: 0, dying: false, deathTimer: 0, boundToBoss: true });
                 }
             }
             if (tide) {
@@ -501,16 +699,20 @@ export const combatMethods = {
                 return;
             }
             if (dist === Math.floor(dist) || dist < 4) { // Roughly line of sight
-                // Shoot player
+                // Shoot player. Immunity is judged when the arrow is loosed, not when it lands,
+                // so a shield that expires mid-flight still blocks it.
+                const shieldedAtFire = this.player.immuneTurns > 0 || this.isPlayerImmune();
                 this.particles.push({ x: enemy.visualX * this.tileSize, y: enemy.visualY * this.tileSize, tx: this.player.visualX * this.tileSize, ty: this.player.visualY * this.tileSize, life: 1, decay: 0.1, type: 'projectile', color: '#d1d5db', trailTimer: 0, cb: () => {
                     if (this.gameOverHandled || !this.player) return;
+                    if (shieldedAtFire) { this.spawnDamageNumber(this.player.x, this.player.y, 'IMMUNE', '#fde68a'); return; }
+                    if (this.tryAvoidAttack(enemy, false)) return;
                     this.lastAttacker = enemy.name;
-                    const dmg = this.damagePlayer(Math.max(1, enemy.atk - this.getPlayerDefense()));
+                    const dmg = this.damagePlayer(computeHit(this.enemyAttackPower(enemy), this.getPlayerDefense()));
                     this.triggerHitFlash(this.player); this.triggerKnockback(this.player, enemy.x, enemy.y); this.resetGhostDelay(this.player);
                     this.spawnBloodParticles(this.player.x, this.player.y, '#fb7185');
                     this.spawnSparks(this.player.x, this.player.y);
                     this.spawnDamageNumber(this.player.x, this.player.y, `-${dmg}`, '#fb7185');
-                    this.logMessage(`${enemy.name} ${enemy.codexKey === 'siren' ? 'sings at' : 'shoots'} you for ${dmg}!`, 'log-combat-enemy');
+                    if (dmg > 0) this.logMessage(`${enemy.name} ${enemy.codexKey === 'siren' ? 'sings at' : 'shoots'} you for ${dmg}!`, 'log-combat-enemy');
                     if (enemy.codexKey === 'siren' && Math.random() < 0.35) this.applyStatus(this.player, 'chill', 2);
                     if (enemy.affixes && enemy.affixes.includes('vampiric')) {
                         const heal = Math.floor(dmg * 0.3);
@@ -528,7 +730,8 @@ export const combatMethods = {
             let sx = enemy.x + (Math.random() < 0.5 ? 1 : -1);
             let sy = enemy.y + (Math.random() < 0.5 ? 1 : -1);
             if (this.isFreeSpawnTile(sx, sy)) {
-                this.enemies.push({ x: sx, y: sy, visualX: sx, visualY: sy, name: 'Void Spawn', hp: 10, maxHp: 10, atk: 5, def: 0, xpReward: 5, icon: '👾', color: '#a855f7', codexKey: 'void_spawn', ai: 'melee', statuses: [], aware: true, elite: false, affixes: [], hitFlash: 0, knockX: 0, knockY: 0, ghostHp: 10, ghostDelay: 0, dying: false, deathTimer: 0 });
+                const vs = scaleMinion({ hp: 10, atk: 5, def: 0, xp: 5 }, this.level);
+                this.enemies.push({ x: sx, y: sy, visualX: sx, visualY: sy, name: 'Void Spawn', hp: vs.hp, maxHp: vs.hp, atk: vs.atk, def: vs.def, xpReward: vs.xp, icon: '👾', color: '#a855f7', codexKey: 'void_spawn', ai: 'melee', statuses: [], aware: true, elite: false, affixes: [], hitFlash: 0, knockX: 0, knockY: 0, ghostHp: vs.hp, ghostDelay: 0, dying: false, deathTimer: 0 });
                 this.logMessage(`${enemy.name} summons a minion!`, 'log-system');
                 return;
             }
@@ -545,9 +748,24 @@ export const combatMethods = {
             }
         }
 
+        // Taunted: the taunting companion takes the blow while it stands in reach
+        const taunter = this.tauntTarget(enemy);
+        if (taunter) { this.enemyHitsCompanion(enemy, taunter); return; }
+        // A standing companion next to this enemy draws the blow (always when the player is out of reach)
+        const nearCompanion = this.companionInReach(enemy);
+        if (nearCompanion && (dist > 1.5 || Math.random() < 0.3)) { this.enemyHitsCompanion(enemy, nearCompanion); return; }
         if (dist <= 1.5 && this.hasClearLine(enemy.x, enemy.y, this.player.x, this.player.y)) {
+            if (this.enemyBlindMiss(enemy)) return;
+            if (this.tryAvoidAttack(enemy, true)) return;
+            // A devoted companion at your side sometimes takes the hit for you
+            const bodyguard = this.companionBodyguard();
+            if (bodyguard && Math.random() < 0.15) {
+                this.logMessage(`${bodyguard.name} leaps in front of the blow!`, 'log-combat-player');
+                this.enemyHitsCompanion(enemy, bodyguard);
+                return;
+            }
             this.lastAttacker = enemy.name;
-            const dmg = this.damagePlayer(Math.max(1, enemy.atk - this.getPlayerDefense()));
+            const dmg = this.damagePlayer(computeHit(this.enemyAttackPower(enemy), this.getPlayerDefense()));
             if (this.talents.includes('thorns') || (this.equipped.shield && this.equipped.shield.uniqueEffect === 'thorns')) {
                 let thornsPct = 0.25;
                 // Shield Wall (warrior talent): reflection grows as your HP drops
@@ -561,7 +779,7 @@ export const combatMethods = {
             sfx.playHurt(); this.triggerCameraShake(8, 200);
             this.spawnBloodParticles(this.player.x, this.player.y, '#fb7185');
             this.spawnDamageNumber(this.player.x, this.player.y, `-${dmg}`, '#fb7185');
-            this.logMessage(`${enemy.name} hits you for ${dmg}!`, 'log-combat-enemy');
+            this.logMessage(dmg > 0 ? `${enemy.name} hits you for ${dmg}!` : `${enemy.name}'s blow can't touch you.`, 'log-combat-enemy');
             if (enemy.codexKey === 'drowned_husk' && Math.random() < 0.3) {
                 this.applyStatus(this.player, 'chill', 2);
                 this.logMessage('Freezing water seeps into your armor.', 'log-combat-enemy');
@@ -614,21 +832,6 @@ export const combatMethods = {
         this.checkEnemyDeaths();
     },
 
-    // [old] 
-    recruitPet() {
-        if (this.allies.some(a => a.type === 'pet')) return;
-        let x = this.player.x, y = this.player.y;
-        const adj = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];
-        for (const [dx, dy] of adj) {
-            if (this.isFreeSpawnTile(x + dx, y + dy)) { x += dx; y += dy; break; }
-        }
-        this.allies.push({ x, y, visualX: x, visualY: y, icon: '🐺', color: '#38bdf8', name: 'Spirit Wolf', type: 'pet', atk: 4 + Math.floor(this.player.lvl * 0.5), hitFlash: 0, knockX: 0, knockY: 0 });
-        sfx.playLevelUp();
-        this.logMessage('A Spirit Wolf now fights at your side!', 'log-loot');
-        this.updateStatsUI();
-        this.checkAchievements();
-    },
-
     // [new] 
     recruitRescuedAlly(x, y) {
         const pick = CAPTIVE_BARKS[Math.floor(Math.random() * CAPTIVE_BARKS.length)];
@@ -662,7 +865,8 @@ export const combatMethods = {
         if (this.allies.length === 0) return;
         for (let i = this.allies.length - 1; i >= 0; i--) {
             const a = this.allies[i];
-            if (a.turnsLeft !== undefined) {
+            if (a.type === 'companion') { this.companionTurn(a); continue; }
+            if (a.turnsLeft !== undefined && !a.floorLong) {
                 a.turnsLeft--;
                 if (a.turnsLeft <= 0) {
                     this.logMessage(`${a.name} fades away.`, 'log-system');
@@ -677,6 +881,7 @@ export const combatMethods = {
                 target.hp -= dmg;
                 this.triggerHitFlash(target); this.resetGhostDelay(target);
                 this.spawnDamageNumber(target.x, target.y, `-${dmg}`, a.color);
+                if (target.hp <= 0 && a.spectral) this.spectralKill(a);
                 continue;
             }
             const dist = Math.hypot(this.player.x - a.x, this.player.y - a.y);
@@ -695,6 +900,7 @@ export const combatMethods = {
 
     // [new] 
     checkChampionTelegraph() {
+        if (this.enemies.some(e => e.isBoss && !e.dying && this.fog[e.y] && this.fog[e.y][e.x] === 2)) this.companionBarkAll('boss');
         const champ = this.enemies.find(e => e.isChampion && !e.telegraphed && !e.dying && this.fog[e.y] && this.fog[e.y][e.x] === 2);
         if (champ) {
             champ.telegraphed = true;
@@ -755,6 +961,46 @@ export const combatMethods = {
             px = c.x; py = c.y;
         }
         return true;
+    },
+
+    // --- Ranger basic attack (spec 5.5) ---
+    // A visible enemy 2..range tiles away (Chebyshev) with a clear line. Adjacent foes are point-blank bumps.
+    canShootEnemy(enemy) {
+        const p = this.player;
+        if (!p || p.classType !== 'ranger' || !enemy || enemy.dying || enemy.hp <= 0) return false;
+        if (!this.fog[enemy.y] || this.fog[enemy.y][enemy.x] !== 2) return false;
+        const d = Math.max(Math.abs(enemy.x - p.x), Math.abs(enemy.y - p.y));
+        if (d < 2 || d > this.getShotRange()) return false;
+        return this.hasClearLine(p.x, p.y, enemy.x, enemy.y);
+    },
+
+    // Valid targets, nearest first (Chebyshev, then straight-line distance)
+    getShootTargets() {
+        const p = this.player;
+        const cheb = e => Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y));
+        return this.enemies.filter(e => this.canShootEnemy(e))
+            .sort((a, b) => cheb(a) - cheb(b) || Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
+    },
+
+    // Shoot one enemy; costs a turn like a melee attack. Returns whether the shot fired.
+    rangerShoot(enemy) {
+        if (!this.canShootEnemy(enemy)) return false;
+        this.spellCast = null;
+        const idx = this.enemies.indexOf(enemy);
+        if (idx === -1) return false;
+        this.player.path = [];
+        this.combatRound(idx, false, { shot: 'ranged' });
+        // Disengage Tier V: the shot after the leap doesn't use the turn
+        if (this.player.freeShot) { this.player.freeShot = false; this.updateStatsUI(); this.saveAutosave(); return true; }
+        this.postTurnSystems();
+        return true;
+    },
+
+    // F / LB: shoot the nearest valid target; with none, say so and keep the turn
+    shootNearest() {
+        const target = this.getShootTargets()[0];
+        if (!target) { this.logMessage('No target in range.', 'log-system'); return false; }
+        return this.rangerShoot(target);
     },
 
     // An open floor tile nobody stands on: no living enemy, not the player, no ally.
@@ -827,6 +1073,8 @@ export const combatMethods = {
     },
 
     processAction(targetX, targetY) {
+        this.spellCast = null;
+        if (this.player) this.player.freeShot = false; // Disengage V's free shot lasts one action
         if (targetX < 0 || targetX >= this.mapWidth || targetY < 0 || targetY >= this.mapHeight) return false;
         // One tile per action, ever
         if (Math.max(Math.abs(targetX - this.player.x), Math.abs(targetY - this.player.y)) > 1) return false;
@@ -915,7 +1163,7 @@ export const combatMethods = {
 
         let enemyIndex = this.enemies.findIndex(e => e.x === targetX && e.y === targetY && !e.dying);
         if (enemyIndex !== -1) {
-            this.combatRound(enemyIndex);
+            this.combatRound(enemyIndex, false, this.player.classType === 'ranger' ? { shot: 'pointblank' } : {});
             this.postTurnSystems();
             return true;
         }
@@ -931,7 +1179,7 @@ export const combatMethods = {
                 this.openAnvil();
             } else if (shrine.type === 'blood') {
                 this.player.hp = Math.max(1, Math.floor(this.player.hp * 0.7));
-                this.player.baseAtk += 2;
+                this.addPlayerModifier({ id: this.nextModifierId('blood_altar'), stat: 'atk', type: 'pct', value: 10 });
                 this.logMessage('Sacrificed health for power at Blood Altar.', 'log-system');
                 this.shrines.splice(shrineIndex, 1);
             } else if (shrine.type === 'purify') {
@@ -998,8 +1246,7 @@ export const combatMethods = {
                         this.logMessage('Coins bubble back up — threefold!', 'log-loot');
                     } else {
                         const xp = 8 + this.level * 2;
-                        this.player.xp += xp;
-                        this.logMessage(`The well hums softly. (+${xp} XP)`, 'log-system');
+                        this.logMessage(`The well hums softly. (+${this.grantXp(xp)} XP)`, 'log-system');
                         this.checkLevelUp();
                     }
                     sfx.playLoot();
@@ -1007,9 +1254,9 @@ export const combatMethods = {
                     this.updateStatsUI();
                 }
             } else if (shrine.type === 'curse') {
-                const loss = Math.ceil(this.player.maxHp * 0.2);
-                this.player.maxHp = Math.max(10, this.player.maxHp - loss);
-                if (this.player.hp > this.player.maxHp) this.player.hp = this.player.maxHp;
+                const maxBefore = this.player.maxHp;
+                this.addPlayerModifier({ id: this.nextModifierId('curse_shrine'), stat: 'maxHp', type: 'pct', value: -20 });
+                const loss = maxBefore - this.player.maxHp;
                 const item = this.generateProceduralItem('legendary');
                 item.x = targetX; item.y = targetY; item.popZ = 0; item.popVz = 4.5;
                 this.itemsOnGround.push(item);
@@ -1103,6 +1350,7 @@ export const combatMethods = {
         }
 
         const prevX = this.player.x, prevY = this.player.y;
+        this.notePlayerStep(prevX, prevY, targetX, targetY);
         const swapAlly = this.allies.find(a => a.x === targetX && a.y === targetY);
         this.spawnFootstepDust(prevX, prevY);
         this.player.x = targetX;
@@ -1122,7 +1370,7 @@ export const combatMethods = {
                     this.logMessage('Your charm turns the spikes aside.', 'log-system');
                 } else {
                     this.lastAttacker = 'a spike trap';
-                    const dmg = this.damagePlayer(5);
+                    const dmg = this.damagePlayer(this.hazardDamage(5));
                     this.triggerHitFlash(this.player); this.resetGhostDelay(this.player);
                     this.logMessage('Stepped on spikes!', 'log-combat-enemy');
                     sfx.playHurt();
@@ -1130,7 +1378,7 @@ export const combatMethods = {
                 }
             }
         } else if (steppedTile === 7) {
-            let base = 8 + Math.floor(this.level * 0.5);
+            let base = this.hazardDamage(8);
             if (this.relics.includes('frost_walker')) base = Math.ceil(base / 2);
             this.lastAttacker = 'a lava pool';
             const dmg = this.damagePlayer(base);
@@ -1194,8 +1442,12 @@ export const combatMethods = {
 
     // [new] 
     postTurnSystems() {
+        // Kills from here on (enemy phase, DoTs, allies, zones) are the world's, not the last spell's
+        this.worldPhase = true;
+        this.player.turnNo = (this.player.turnNo || 0) + 1;
         if (this.player.skillCooldown > 0) this.player.skillCooldown--;
         if (this.player.skillCooldown2 > 0) this.player.skillCooldown2--;
+        if (this.player.skillCooldown3 > 0) this.player.skillCooldown3--;
         if (this.player.ultimateCooldown > 0) this.player.ultimateCooldown--;
         if (this.player.battleCryTurns > 0) this.player.battleCryTurns--;
 
@@ -1214,7 +1466,9 @@ export const combatMethods = {
         });
 
         this.processStatuses(this.player);
-        if (this.player.hp <= 0) { this.updateStatsUI(); this.handleGameOver(); return; }
+        if (this.player.hp <= 0) { this.worldPhase = false; this.updateStatsUI(); this.handleGameOver(); return; }
+        this.auraTick();
+        this.passiveTurnSignals();
 
         for (let i = this.telegraphs.length - 1; i >= 0; i--) {
             const t = this.telegraphs[i];
@@ -1223,9 +1477,9 @@ export const combatMethods = {
                 const hitPlayer = t.thin ? (this.player.x === t.x && this.player.y === t.y) : (Math.abs(this.player.x - t.x) <= 1 && Math.abs(this.player.y - t.y) <= 1);
                 if (hitPlayer) {
                     this.lastAttacker = t.source || 'a telegraphed blast';
-                    const dmg = this.damagePlayer(t.dmg);
+                    const dmg = this.damagePlayer(computeHit(t.dmg, this.getPlayerDefense()));
                     this.triggerHitFlash(this.player); this.resetGhostDelay(this.player);
-                    this.logMessage(`Struck by a telegraphed attack for ${dmg}!`, 'log-combat-enemy');
+                    if (dmg > 0) this.logMessage(`Struck by a telegraphed attack for ${dmg}!`, 'log-combat-enemy');
                     sfx.playHurt();
                     this.triggerCameraShake(8, 200);
                     this.spawnDamageNumber(this.player.x, this.player.y, `-${dmg}`, '#fb7185');
@@ -1249,6 +1503,7 @@ export const combatMethods = {
 
         if (!skipEnemyTurn) this.processEnemyAI();
         this.updateAllies();
+        this.tickFieldEffects();
         this.updateUnstableFloor();
         this.updateFOV();
         this.updateStatsUI();
@@ -1257,6 +1512,7 @@ export const combatMethods = {
         const musicCombat = this.enemies.some(e => !e.dying && e.aware && Math.hypot(e.x - this.player.x, e.y - this.player.y) <= 10);
         music.setTarget(musicCombat ? 1 : 0);
 
+        this.worldPhase = false;
         if (this.player.hp <= 0) this.handleGameOver();
         this.saveAutosave();
     },
@@ -1264,6 +1520,7 @@ export const combatMethods = {
     // [old] 
     usePotion(type) {
         if (!this.player || this.player.hp <= 0 || this.transition || this.paused || this.isMenuOverlayOpen()) return;
+        this.spellCast = null; // a potion closes Arcane Flow's refund window
         if (this.activeMutators && this.activeMutators.includes('iron_will')) {
             this.logMessage('Iron Will forbids potions.', 'log-system');
             return;
@@ -1276,9 +1533,8 @@ export const combatMethods = {
                     return;
                 }
                 this.player.potions.hp--;
-                this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
                 sfx.playLoot();
-                this.spawnDamageNumber(this.player.x, this.player.y, `+${heal}`, '#34d399');
+                this.healPlayer(heal);
                 this.logMessage(`Drank a Health Potion. Restored ${heal} HP.`, 'log-combat-player');
                 this.failPotionBounty();
                 this.updateStatsUI();

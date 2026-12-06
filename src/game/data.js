@@ -2,11 +2,16 @@
 // --- ARCHON'S DESCENT - GAME DATA & CONFIGURATION ---
 // ============================================================================
 
-export const GAME_VERSION = '2.2.2';
+export const GAME_VERSION = '2.3.0';
 export const CHANGELOG_ENTRIES = [
-    'New Archon Crown app icon and splash screen for the Android app and the web version.',
-    'Gold coins, potions, and gear now use crisp built-in icons instead of emoji, so they no longer show as empty boxes on older Android phones.',
-    'Includes the responsive landscape layouts and Android immersive fullscreen from v2.2.1.'
+    'New skill belt: one passive, up to three skills and your Ultimate. Choose your loadout before every run.',
+    '12 new skills and 18 passives across the six classes. Upgrade each from Tier I to Tier V; Tier V adds a signature bonus.',
+    'Rangers now fire a longbow: shoot any visible enemy up to 4 tiles away (70% damage when it stands next to you).',
+    "The Archon Hub has a skill shop and five new upgrades: Iron Skin, Arcane Well, Scholar's Insight, Early Awakening and Provisioner.",
+    'Every descent earns souls: 5 for each floor you reach, plus more for your level and gold (Archon Trials earn none).',
+    'Rebalanced stats and damage: defence now blocks a share of every hit instead of a flat amount, on both sides of the fight.',
+    'Every skill, passive and tier has its own effects. Reduce motion now also turns off screen shake and impact hit-stop.',
+    'Companions: unlock up to nine companions across five party slots in the Hub Menagerie (Spirit Wolf is free), each with a personality, skill, ultimate, favourite food, and Beastmaster gear — plus a Warrior Armory shelf at the Merchant.'
 ];
 
 export const RARITY_COLORS = { common: '#94a3b8', rare: '#3b82f6', epic: '#a855f7', legendary: '#eab308' };
@@ -318,10 +323,35 @@ export const ACHIEVEMENTS_DB = [
     { id: 'trial_master', name: 'Trial Master', icon: '🏵️', desc: 'Earn all three Archon Trial titles.', check: (stats, meta) => !!(meta.titles && TRIALS_DB.every(t => meta.titles.includes(t.title))) }
 ];
 
+// Skill numbers moved out of skills.js (Phase 1). Phase 3 folds these into the skill registry.
+// Ranger basic attack (spec 5.5): shoot up to range tiles with a clear line; adjacent = point-blank
+export const RANGER_SHOT = { range: 4, pointBlankMult: 0.7 };
+
+export const SKILL_TUNING = {
+    battleCryPct: 25, // Battle Cry: +% ATK and DEF
+    fireballMult: 2,   // × full ATK (weapon included)
+    frostNovaMult: 0.8, // × full ATK (weapon included)
+    holyStrikeMult: 1.4,
+    layOnHandsPct: 30,   // % of max HP
+    sacredVigorPct: 45,  // Lay on Hands with the Sacred Vigor talent
+    poisonBladeMult: 1.3,
+    drainLifeMult: 1.5,
+    piercingShotMult: 1.3,
+    snareTrapMult: 1.4,
+    deathMarkMult: 3.3,
+    skeletonBaseAtk: 6,    // raised skeleton ATK = base + share × Necromancer ATK
+    skeletonAtkShare: 0.4,
+};
+
 export const HUB_UPGRADES = [
-    { id: 'vitality', name: 'Titan Physiology', desc: '+5 Max HP per rank', icon: '❤️', max: 10, baseCost: 20 },
-    { id: 'power', name: 'Ancestral Strength', desc: '+1 Base ATK per rank', icon: '💪', max: 10, baseCost: 25 },
-    { id: 'fortune', name: "Fortune's Favor", desc: '+5% Gold Found per rank', icon: '🪙', max: 10, baseCost: 20 }
+    { id: 'vitality', name: 'Titan Physiology', desc: '+15 Max HP per rank', icon: '❤️', max: 10, baseCost: 20 },
+    { id: 'power', name: 'Ancestral Strength', desc: '+3 ATK per rank', icon: '💪', max: 10, baseCost: 25 },
+    { id: 'fortune', name: "Fortune's Favor", desc: '+5% Gold Found per rank', icon: '🪙', max: 10, baseCost: 20 },
+    { id: 'ironSkin', name: 'Iron Skin', desc: '+3 DEF per rank', icon: '🛡️', max: 10, baseCost: 25 },
+    { id: 'arcaneWell', name: 'Arcane Well', desc: '+10 Max MP per rank', icon: '🔮', max: 10, baseCost: 20 },
+    { id: 'scholar', name: "Scholar's Insight", desc: '+5% XP per rank', icon: '📜', max: 10, baseCost: 30 },
+    { id: 'awakening', name: 'Early Awakening', desc: 'Skill 3 and Ultimate unlock 1 level sooner per rank', icon: '⚡', max: 3, baseCost: 150 },
+    { id: 'provisioner', name: 'Provisioner', desc: '+1 starting Health Potion per rank', icon: '🧪', max: 3, baseCost: 60 }
 ];
 
 // Seeded RNG helpers (daily challenge)
@@ -355,9 +385,9 @@ export function todayKey() {
 export const BASE_TALENTS = [
     { id: 'vampiric', name: 'Vampiric Fangs', desc: 'Lifesteal 15% of dealt damage.', icon: '🦇' },
     { id: 'thorns', name: 'Thorn Carapace', desc: 'Deal 25% of taken damage back.', icon: '🌵' },
-    { id: 'vitality', name: 'Titan Vitality', desc: '+30 Max HP', icon: '❤️' },
-    { id: 'focus', name: 'Deep Focus', desc: '+30 Max MP', icon: '🔮' },
-    { id: 'strength', name: 'Brute Force', desc: '+5 Base ATK', icon: '💪' },
+    { id: 'vitality', name: 'Titan Vitality', desc: '+20% Max HP', icon: '❤️' },
+    { id: 'focus', name: 'Deep Focus', desc: '+30% Max MP', icon: '🔮' },
+    { id: 'strength', name: 'Brute Force', desc: '+25% ATK', icon: '💪' },
     { id: 'berserker', name: "Berserker's Fury", desc: 'Below 30% HP, 30% chance to strike again.', icon: '⚔️' },
     { id: 'executioner', name: 'Executioner', desc: 'Critical hits heal you for 25% of damage dealt.', icon: '💀' }
 ];
@@ -367,12 +397,12 @@ export const TALENT_DEFS = Object.fromEntries(
 
 // --- Class profiles for the class-select screen ---
 export const CLASS_INFO = {
-    warrior: { name: 'Warrior', role: 'Frontline bruiser', blurb: 'Soaks the hits nobody else can, then answers with a shield to the face.', hp: 120, mp: 50, atk: 10, def: 3, abilities: ['Shield Slam', 'Battle Cry', "Titan's Wrath"], difficulty: 1 },
+    warrior: { name: 'Warrior', role: 'Frontline bruiser', blurb: 'Soaks the hits nobody else can, then answers with a shield to the face.', hp: 150, mp: 100, atk: 18, def: 10, abilities: ['Shield Slam', 'Battle Cry', "Titan's Wrath"], difficulty: 1 },
     mage: { name: 'Mage', role: 'Ranged burst', blurb: 'Fragile, but nothing in the Descent survives a fireball it never saw coming.', hp: 80, mp: 100, atk: 15, def: 0, abilities: ['Fireball', 'Frost Nova', 'Meteor Storm'], difficulty: 2 },
     rogue: { name: 'Rogue', role: 'Ambusher', blurb: 'Strikes unaware enemies for triple damage and is gone before they turn.', hp: 100, mp: 50, atk: 12, def: 0, abilities: ['Shadowstep', 'Poison Blade', 'Death Mark'], difficulty: 3 },
     paladin: { name: 'Paladin', role: 'Self-healing tank', blurb: 'Every smite mends a little. Slow, steady and very hard to put down.', hp: 115, mp: 50, atk: 9, def: 4, abilities: ['Holy Strike', 'Lay on Hands', 'Divine Judgment'], difficulty: 1 },
     necromancer: { name: 'Necromancer', role: 'Summoner', blurb: 'Lets the dead do the fighting and drinks what is left of the living.', hp: 75, mp: 110, atk: 13, def: 0, abilities: ['Raise Skeleton', 'Drain Life', 'Army of the Dead'], difficulty: 2 },
-    ranger: { name: 'Ranger', role: 'Marksman', blurb: 'Sees furthest in the dark. Pins whole corridors with a single arrow.', hp: 100, mp: 50, atk: 13, def: 0, abilities: ['Piercing Shot', 'Snare Trap', 'Rain of Arrows'], difficulty: 2 }
+    ranger: { name: 'Ranger', role: 'Marksman', blurb: 'Shoots from 4 tiles away. Sees furthest in the dark and pins whole corridors with a single arrow.', hp: 100, mp: 50, atk: 13, def: 0, abilities: ['Piercing Shot', 'Snare Trap', 'Rain of Arrows'], difficulty: 2 }
 };
 
 export const BIOME_INFO = {

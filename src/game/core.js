@@ -14,7 +14,13 @@ import { metaMethods } from './meta.js';
 import { runMethods } from './run.js';
 import { generationMethods } from './generation.js';
 import { combatMethods } from './combat.js';
+import { companionMethods } from './companions.js';
+import { companionKitMethods } from './companionKits.js';
+import { COMPANION_DB, isEvolved, loyaltyState, GAUGE_MAX, ULT_UNLOCK_LEVEL } from './companionData.js';
 import { skillMethods } from './skills.js';
+import { passiveMethods } from './passives.js';
+import { motionMethods } from './motion.js';
+import { SKILL_DB } from './skillData.js';
 import { itemMethods } from './items.js';
 import { renderMethods } from './render.js';
 import { inputMethods } from './input.js';
@@ -327,7 +333,7 @@ export class DungeonEngine {
     detonateBoss(e) {
         this.spawnBossExplosion(e);
         sfx.playExplosion();
-        this.hitStopTimer = 110;
+        this.hitStop(110);
         this.triggerCameraShake(26, 550);
         const d = Math.hypot(this.player.x - e.x, this.player.y - e.y);
         if (d <= 4 && this.player.hp > 0) {
@@ -367,6 +373,10 @@ export class DungeonEngine {
     getCritChance() {
         let crit = 5 + this.player.lvl;
         if (this.talents.includes('piercing_focus')) crit += 10;
+        // Steady Aim (Ranger passive): +20% crit when you didn't walk last turn
+        if (this.hasPassive && this.hasPassive('steady_aim') && this.stoodStill()) crit += this.passiveValue('steady_aim', 20);
+        // Eagle Eye Tier III+: a range bonus can't grow by 20%, so the tier sharpens the eye instead
+        if (this.passiveTier && this.passiveTier('eagle_eye') >= 3) crit += 10;
         return Math.min(60, crit);
     }
 
@@ -395,15 +405,31 @@ export class DungeonEngine {
             gold: p.gold, keys: p.keys || 0, haste: p.hasteTurns || 0,
             battleCry: p.battleCryTurns || 0,
             potions: { ...p.potions },
+            // One entry per slot: what is in it, its cooldown, and when it unlocks (spec 5.6)
             cooldowns: {
-                'ability-1': { cd: p.skillCooldown, max: p.maxSkillCooldown, locked: false },
-                'ability-2': { cd: p.skillCooldown2, max: p.maxSkillCooldown2, locked: false },
-                'ability-ult': { cd: p.ultimateCooldown, max: p.maxUltimateCooldown, locked: p.lvl < 10 },
+                'ability-1': this.slotHud(0, p.skillCooldown, p.maxSkillCooldown),
+                'ability-2': this.slotHud(1, p.skillCooldown2, p.maxSkillCooldown2),
+                'ability-3': this.slotHud(2, p.skillCooldown3 || 0, p.maxSkillCooldown3 || 1),
+                'ability-ult': this.slotHud('ult', p.ultimateCooldown, p.maxUltimateCooldown),
             },
-            statuses: (p.statuses || []).map(s => ({ type: s.type, turns: s.turns })),
+            passive: this.loadout && this.loadout.passive && SKILL_DB[this.loadout.passive]
+                ? { id: this.loadout.passive, name: SKILL_DB[this.loadout.passive].name, desc: SKILL_DB[this.loadout.passive].desc, tier: this.skillTier(this.loadout.passive) }
+                : null,
+            statuses: [
+                ...(p.statuses || []).map(s => ({ type: s.type, turns: s.turns })),
+                ...(p.immuneTurns > 0 ? [{ type: 'immune', turns: p.immuneTurns }] : []),
+                ...(p.titanWall > 0 ? [{ type: 'titan_wall', text: `(${p.titanWall})` }] : []),
+                ...(p.boneShield > 0 ? [{ type: 'bone_armor', text: `${p.boneShield} HP` }] : []),
+            ],
             talents: this.talents.map(id => TALENT_DEFS[id] || { id, name: id, icon: '⚡', desc: '' }),
             relics: this.relics.map(id => RELIC_POOL.find(r => r.id === id)).filter(Boolean),
-            allies: this.allies.map(a => ({ name: a.name, icon: a.icon, turnsLeft: a.turnsLeft })),
+            allies: this.allies.map(a => a.type === 'companion'
+                ? (() => {
+                    const evo = a.wyrmTurns > 0 || isEvolved(this.companionState(a.cid).tier || 1);
+                    const icon = evo && COMPANION_DB[a.cid] && COMPANION_DB[a.cid].evolvedIcon ? COMPANION_DB[a.cid].evolvedIcon : a.icon;
+                    return { type: 'companion', cid: a.cid, name: a.name, icon, color: a.color, level: a.level, hp: a.hp, maxHp: a.maxHp, gauge: a.gauge, down: !!a.down, loyalty: loyaltyState(a.affection), ultReady: !a.down && a.level >= ULT_UNLOCK_LEVEL && a.gauge >= GAUGE_MAX, ultLocked: a.level < ULT_UNLOCK_LEVEL };
+                })()
+                : { name: a.name, icon: a.icon, turnsLeft: a.turnsLeft }),
             inventory: this.inventory.map(it => it ? { ...it } : null),
             equipped: { ...this.equipped },
             depthLabel: this.depthLabel,
@@ -418,6 +444,6 @@ export class DungeonEngine {
 
 Object.assign(
     DungeonEngine.prototype,
-    metaMethods, runMethods, generationMethods, combatMethods,
-    skillMethods, itemMethods, renderMethods, inputMethods
+    metaMethods, runMethods, generationMethods, combatMethods, companionMethods, companionKitMethods,
+    skillMethods, passiveMethods, motionMethods, itemMethods, renderMethods, inputMethods
 );

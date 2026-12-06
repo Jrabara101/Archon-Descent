@@ -4,11 +4,15 @@ import { useMeta } from '../bridge/engine.js';
 import { Modal, GameIcon } from './ui.jsx';
 import { ALL_CLASSES, CLASS_INFO, PLAYER_COLORS } from '../game/data.js';
 import { SKILL_ICON_ART } from '../game/skillArt.js';
+import SkillGlyph from './SkillGlyph.jsx';
 import {
     detectDefaultGuidePlatform,
     GUIDE_TABS,
     GUIDE_CONTROLS,
     CLASS_SKILL_GUIDES,
+    CLASS_BASIC_ATTACKS,
+    CLASS_STARTER_PASSIVE,
+    GUIDE_HUB_NOTE,
     GUIDE_POTIONS,
     GUIDE_ENEMIES,
     GUIDE_INVENTORY,
@@ -92,6 +96,10 @@ function ControlsTab({ platform, skillClass, onSelectClass }) {
                     </div>
                 </div>
 
+                <p className="guide__note guide__basic-attack">
+                    <strong>Basic attack:</strong> {CLASS_BASIC_ATTACKS[skillClass] || CLASS_BASIC_ATTACKS.default}
+                </p>
+
                 <ul className="guide__skills">
                     {skills.map(s => (
                         <li key={s.name} className="guide__skill">
@@ -109,7 +117,23 @@ function ControlsTab({ platform, skillClass, onSelectClass }) {
                             </div>
                         </li>
                     ))}
+                    {CLASS_STARTER_PASSIVE[skillClass] && (
+                        <li className="guide__skill guide__skill--passive">
+                            <span className="guide__skill-icon" style={{ '--skill-accent': (SKILL_ICON_ART[skillClass] || {}).accent }} aria-hidden="true">
+                                <SkillGlyph id={CLASS_STARTER_PASSIVE[skillClass].id} cls={skillClass} className="" />
+                            </span>
+                            <div className="guide__skill-info">
+                                <div className="guide__skill-title">
+                                    <kbd className="kbd kbd--key">P</kbd>
+                                    <strong>{CLASS_STARTER_PASSIVE[skillClass].name}</strong>
+                                    <span className="guide__skill-meta">Starter passive · always on</span>
+                                </div>
+                                <p className="guide__skill-desc">{CLASS_STARTER_PASSIVE[skillClass].desc}</p>
+                            </div>
+                        </li>
+                    )}
                 </ul>
+                <p className="guide__note guide__hub-note">{GUIDE_HUB_NOTE}</p>
 
                 <ul className="guide__potions">
                     {GUIDE_POTIONS.map(p => (

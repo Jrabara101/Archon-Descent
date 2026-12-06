@@ -59,13 +59,14 @@ export function SettingsBody({ inRun = false }) {
                     <Range id="set-shake" label="Screen shake" value={Math.round(settings.shake * 100)} onChange={v => set({ shake: v / 100 })} />
                     <Range id="set-uiscale" label="Interface size" min={80} max={130} step={10} value={Math.round((settings.uiScale || 1) * 100)} onChange={v => set({ uiScale: v / 100 })} />
                     <Toggle id="set-colorblind" label="Colorblind-safe rarity colors" checked={settings.colorblind} onChange={v => set({ colorblind: v })} />
-                    <Toggle id="set-motion" label="Reduce interface motion" hint="Turns off menu animations. Combat effects stay." checked={settings.reduceMotion} onChange={v => set({ reduceMotion: v })} />
+                    <Toggle id="set-motion" label="Reduce motion" hint="Turns off menu animations, screen shake and hit-stop, and softens dashes." checked={settings.reduceMotion} onChange={v => set({ reduceMotion: v })} />
                 </section>
 
                 <section className="panel">
                     <h2 className="panel__title">Gameplay</h2>
                     <Toggle id="set-story" label="Story mode" hint="Lore beats as you descend, and an ending." checked={settings.storyMode} onChange={v => set({ storyMode: v })} />
                     <Toggle id="set-tips" label="First-time tips" checked={settings.showTutorialTips} onChange={v => set({ showTutorialTips: v })} />
+                    <Toggle id="set-manual-ult" label="Let me call companion ultimates" hint="Companion ultimates wait for you (C key or the party button) instead of firing when the gauge fills." checked={settings.manualCompanionUlt} onChange={v => set({ manualCompanionUlt: v })} />
                     <Toggle id="set-guide" label="Pre-run guide" hint="Show the How to Play briefing before each new descent." checked={settings.showHowToPlay !== false} onChange={v => set({ showHowToPlay: v })} />
                     <div className="setting">
                         <label htmlFor="set-touch" className="setting__label">Touch controls</label>

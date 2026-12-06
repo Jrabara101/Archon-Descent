@@ -5,6 +5,8 @@ import { sfx, music } from './audio.js';
 import {
     ALL_CLASSES, MUTATOR_POOL, TRIALS_DB, todayKey, hashStr
 } from './data.js';
+import { xpToNext, paceLevelAtDepth, MAX_LEVEL } from './progression.js';
+import { starterKit, sanitizeLoadout } from './skillData.js';
 
 const AUTOSAVE_KEY = 'archonDescent_autosave';
 
@@ -29,10 +31,13 @@ export const runMethods = {
         this.ui.clearLog();
 
         this.inventory = Array(12).fill(null);
+        this.bagBonus = 0;
         this.equipped = { weapon: null, armor: null, shield: null, accessory: null };
         this.talents = [];
         this.relics = [];
         this.allies = [];
+        this.companionsPaid = false;
+        this.shopOffer = null;
         this.playerTraps = [];
         this.ambushTriggers = [];
         this.hordeTriggers = []; this.hordeState = null; this.hordeBreatherTimer = 0;
@@ -51,55 +56,65 @@ export const runMethods = {
             hp: 100, maxHp: 100,
             mp: 50, maxMp: 50,
             gold: 0,
-            xp: 0, xpNeeded: 100, lvl: 1,
-            baseAtk: 10, baseDef: 0,
+            xp: 0, xpNeeded: xpToNext(1), lvl: 1,
+            // Max HP/MP, ATK and DEF are derived (progression.js); run-long stat changes live here
+            modifiers: [],
             baseFov: 6, fovAccessory: 0, path: [], classType: playerClass,
             skillCooldown: 0, maxSkillCooldown: 5,
             skillCooldown2: 0, maxSkillCooldown2: 8,
+            skillCooldown3: 0, maxSkillCooldown3: 5,
             ultimateCooldown: 0, maxUltimateCooldown: 20,
             battleCryTurns: 0, hasteTurns: 0,
             statuses: [],
-            potions: { hp: 1, mp: 1 },
+            potions: { hp: 1 + this.hubRank('provisioner'), mp: 1 },
             keys: 0,
             hitFlash: 0, knockX: 0, knockY: 0, ghostHp: 100, ghostDelay: 0
         };
 
         if (playerClass === 'warrior') {
-            this.player.maxHp = 120; this.player.hp = 120; this.player.baseDef = 3;
             this.equipped.weapon = { id: 'w1', name: 'Broadsword', type: 'weapon', rarity: 'common', statBonus: 4, icon: '🗡️' };
             this.equipped.shield = { id: 's1', name: 'Wooden Shield', type: 'shield', rarity: 'common', statBonus: 3, icon: '🛡️' };
-            this.player.maxSkillCooldown2 = 10;
         } else if (playerClass === 'mage') {
-            this.player.maxHp = 80; this.player.hp = 80; this.player.maxMp = 100; this.player.mp = 100; this.player.baseAtk = 15;
             this.equipped.weapon = { id: 'w2', name: 'Apprentice Staff', type: 'weapon', rarity: 'common', statBonus: 6, icon: '🪄' };
-            this.player.maxSkillCooldown = 3;
-            this.player.maxSkillCooldown2 = 6;
+            this.equipped.shield = { id: 's3', name: 'Magical Shield', type: 'shield', rarity: 'common', statBonus: 10, icon: '🔮' };
         } else if (playerClass === 'rogue') {
-            this.player.baseAtk = 12; this.player.baseFov = 8;
+            this.player.baseFov = 8;
             this.equipped.weapon = { id: 'w3', name: 'Twin Daggers', type: 'weapon', rarity: 'common', statBonus: 5, icon: '🔪' };
-            this.player.maxSkillCooldown = 4;
-            this.player.maxSkillCooldown2 = 7;
         } else if (playerClass === 'paladin') {
-            this.player.maxHp = 115; this.player.hp = 115; this.player.baseDef = 4; this.player.baseAtk = 9;
             this.equipped.weapon = { id: 'w4', name: 'Blessed Mace', type: 'weapon', rarity: 'common', statBonus: 5, icon: '🔨' };
             this.equipped.shield = { id: 's2', name: 'Aegis of Dawn', type: 'shield', rarity: 'common', statBonus: 3, icon: '🔰' };
-            this.player.maxSkillCooldown = 4;
-            this.player.maxSkillCooldown2 = 9;
         } else if (playerClass === 'necromancer') {
-            this.player.maxHp = 75; this.player.hp = 75; this.player.maxMp = 110; this.player.mp = 110; this.player.baseAtk = 13;
             this.equipped.weapon = { id: 'w5', name: 'Bone Scepter', type: 'weapon', rarity: 'common', statBonus: 6, icon: '🦴' };
-            this.player.maxSkillCooldown = 6;
-            this.player.maxSkillCooldown2 = 4;
         } else if (playerClass === 'ranger') {
-            this.player.baseAtk = 13; this.player.baseFov = 9;
+            this.player.baseFov = 9;
             this.equipped.weapon = { id: 'w6', name: 'Recurve Bow', type: 'weapon', rarity: 'common', statBonus: 6, icon: '🏹' };
-            this.player.maxSkillCooldown = 4;
-            this.player.maxSkillCooldown2 = 6;
         }
 
-        // Permanent Archon Hub upgrades
-        this.player.maxHp += (this.meta.vitality || 0) * 5; this.player.hp = this.player.maxHp;
-        this.player.baseAtk += (this.meta.power || 0);
+        this.applyRunLoadout(playerClass);
+        this.refreshSkillCooldowns();
+
+        // Class base + level + permanent Archon Hub upgrades, then start at full HP/MP
+        this.refreshPlayerStats();
+        this.player.hp = this.player.maxHp; this.player.mp = this.player.maxMp;
+        this.player.ghostHp = this.player.hp;
+    },
+
+    // The run's skills are fixed at the start (spec 5.6). Trials always use the free kit at Tier I.
+    buildLoadout(cls, kit, tierOf) {
+        const tiers = {};
+        [kit.passive, ...kit.actives, kit.ultimate].forEach(id => { if (id) tiers[id] = Math.max(1, tierOf(id) || 1); });
+        return { passive: kit.passive, actives: kit.actives.slice(0, 3), ultimate: kit.ultimate, tiers };
+    },
+
+    applyRunLoadout(cls) {
+        const owned = this.getOwnedSkills();
+        this.loadout = this.trialMode
+            ? this.buildLoadout(cls, starterKit(cls), () => 1)
+            : this.buildLoadout(cls, sanitizeLoadout(cls, (this.meta.lastLoadout || {})[cls] || null, owned), id => owned[id]);
+    },
+
+    skillTier(id) {
+        return (this.loadout && this.loadout.tiers && this.loadout.tiers[id]) || 1;
     },
 
     launchRun() {
@@ -109,7 +124,10 @@ export const runMethods = {
         if (this.settings && this.settings.showHowToPlay !== false && this.player) {
             this.ui.openModal('howToPlay', { preRun: true, classType: this.player.classType });
         }
+        if (this.player) this.player.titanWall = 0; // Titan Wall never carries into a new run
         this.generateLevel();
+        this.spawnParty();
+        this.applyDeepPockets();
         sfx.playVictory();
         music.start();
         music.setTarget(0);
@@ -156,10 +174,19 @@ export const runMethods = {
 
     applyMutatorEffects() {
         if (this.activeMutators.includes('bloodlust')) {
-            const loss = Math.ceil(this.player.maxHp * 0.2);
-            this.player.maxHp = Math.max(10, this.player.maxHp - loss);
+            this.addPlayerModifier({ id: 'bloodlust', stat: 'maxHp', type: 'pct', value: -20 });
             this.player.hp = this.player.maxHp;
         }
+    },
+
+    // Modes that begin deep (Boss Rush, Endless, Trials) start the hero at the expected level for that
+    // depth, without talent picks (spec 5.3 pace curve)
+    setStartingLevel(level) {
+        const p = this.player; if (!p) return;
+        p.lvl = Math.max(1, Math.min(MAX_LEVEL, level));
+        p.xp = 0; p.xpNeeded = xpToNext(Math.min(p.lvl, MAX_LEVEL - 1));
+        this.refreshPlayerStats();
+        p.hp = p.maxHp; p.mp = p.maxMp; p.ghostHp = p.hp;
     },
 
     startBossRush(playerClass) {
@@ -173,6 +200,7 @@ export const runMethods = {
         this.ascensionTier = 0;
         this.level = 10;
         this.initNewPlayer(playerClass);
+        this.setStartingLevel(paceLevelAtDepth(this.level));
         this.launchRun();
         this.logMessage(`BOSS RUSH: face all ${this.bossRushOrder.length} floor guardians in sequence. No exploring, no loot runs — just steel and nerve.`, 'log-level');
     },
@@ -187,6 +215,7 @@ export const runMethods = {
         this.endlessBreatherTimer = 0;
         this.level = 5;
         this.initNewPlayer(playerClass);
+        this.setStartingLevel(paceLevelAtDepth(this.level));
         this.launchRun();
         this.logMessage('ENDLESS MODE: survive as many waves as you can. There is no exit but death.', 'log-level');
     },
@@ -201,6 +230,7 @@ export const runMethods = {
         this.trialMode = true; this.trialId = trialId; this.trialSeed = trial.seed;
         this.level = trial.level;
         this.initNewPlayer(trial.cls);
+        this.setStartingLevel(paceLevelAtDepth(this.level));
         this.activeMutators = trial.mutators.slice();
         this.applyMutatorEffects();
         this.launchRun();
@@ -245,10 +275,20 @@ export const runMethods = {
         this.generateLevel();
     },
 
+    // Soul income (spec 5.9): 5 per floor reached. Archon Trials are cosmetic-only and never touch the Souls economy.
+    computeRunSouls({ depth, lvl, gold, mutatorBonus = 1 }) {
+        if (this.trialMode) return 0;
+        return Math.floor((depth * 5 + lvl * 2 + gold * 0.05) * mutatorBonus);
+    },
+
+    computeBossRushSouls(lvl, ascensionTier = 0) {
+        return Math.floor((60 + lvl * 5) * (1 + ascensionTier * 0.5));
+    },
+
     finishBossRush() {
         if (!this.meta.stats) this.meta.stats = {};
         this.meta.stats.bossRushCleared = true;
-        const soulsEarned = Math.floor((60 + (this.player.lvl || 1) * 3) * (1 + (this.ascensionTier || 0) * 0.5));
+        const soulsEarned = this.computeBossRushSouls(this.player.lvl || 1, this.ascensionTier || 0);
         this.meta.souls += soulsEarned;
         this.meta.stats.totalSoulsEarned = (this.meta.stats.totalSoulsEarned || 0) + soulsEarned;
         this.recordRunHistory('bossrush', 0);
@@ -256,6 +296,7 @@ export const runMethods = {
         this.checkAchievements();
 
         this.gameOverHandled = true;
+        this.endRunCompanions();
         music.stop();
         sfx.playVictory();
         this.ui.openModal('bossRushVictory', {
@@ -302,6 +343,8 @@ export const runMethods = {
     handleGameOver() {
         if (this.gameOverHandled) return;
         this.gameOverHandled = true;
+        this.endRunCompanions();
+        this.cancelVisuals(); // no skill visual from the fatal turn fires after the run is over
         this.clearAutosave();
         music.stop();
         this.paused = false;
@@ -314,8 +357,7 @@ export const runMethods = {
         const isEndless = this.endlessMode;
         const scoreDepth = isEndless ? this.endlessWave : this.level;
         const mutatorBonus = 1 + (this.activeMutators ? this.activeMutators.length * 0.15 : 0);
-        // Archon Trials are cosmetic-only and never touch the Souls economy
-        const soulsEarned = this.trialMode ? 0 : Math.floor((scoreDepth * 3 + (this.player.lvl || 1) * 2 + (this.player.gold || 0) * 0.05) * mutatorBonus);
+        const soulsEarned = this.computeRunSouls({ depth: scoreDepth, lvl: this.player.lvl || 1, gold: this.player.gold || 0, mutatorBonus });
         this.meta.souls += soulsEarned;
         if (!this.meta.stats) this.meta.stats = {};
         this.meta.stats.totalSoulsEarned = (this.meta.stats.totalSoulsEarned || 0) + soulsEarned;
@@ -326,7 +368,7 @@ export const runMethods = {
         const mode = this.trialMode ? 'trial' : (isEndless ? 'endless' : (this.bossRushMode ? 'bossrush' : (this.dailyMode ? 'daily' : 'normal')));
 
         // Death as a story beat: the Descent remembers who keeps killing you
-        const killerAliases = { burn: 'burning flames', poison: 'poison' };
+        const killerAliases = { burn: 'burning flames', poison: 'poison', bleed: 'bleeding wounds' };
         const killer = (this.lastAttacker && killerAliases[this.lastAttacker]) || this.lastAttacker || 'the Descent itself';
         this.recordRunHistory(mode, scoreDepth, killer);
 
@@ -373,6 +415,7 @@ export const runMethods = {
     },
 
     abandonRun() {
+        this.cancelVisuals();
         this.paused = false;
         music.duck(false);
         this.ui.closeAllModals();
@@ -383,6 +426,7 @@ export const runMethods = {
 
     // Leave the run screen. Normal and daily runs keep their autosave so they can be resumed.
     returnToTitle() {
+        this.cancelVisuals();
         this.paused = false;
         music.duck(false);
         music.stop();
@@ -424,15 +468,21 @@ export const runMethods = {
     },
 
     openEpilogue() {
+        this.endRunCompanions();
         this.ui.openModal('epilogue', { classType: this.player ? this.player.classType : null });
     },
 
     // --- Mid-run autosave/resume: normal/daily descents only ---
     serializeRun() {
         return {
-            v: 2,
-            level: this.level, player: this.player, inventory: this.inventory, equipped: this.equipped,
-            talents: this.talents, relics: this.relics, allies: this.allies, playerTraps: this.playerTraps,
+            v: 3,
+            level: this.level, player: this.player, inventory: this.inventory, equipped: this.equipped, bagBonus: this.bagBonus || 0,
+            loadout: this.loadout,
+            zones: this.zones || [], smokeClouds: this.smokeClouds || [],
+            talents: this.talents, relics: this.relics,
+            // lastTarget points at a live enemy object: never write it (it would duplicate the enemy into the save)
+            allies: this.allies.map(a => { if (!a || !('lastTarget' in a)) return a; const { lastTarget, ...rest } = a; return rest; }),
+            shopOffer: this.shopOffer || null, playerTraps: this.playerTraps,
             ambushTriggers: this.ambushTriggers, hordeTriggers: this.hordeTriggers, hordeState: this.hordeState,
             secretWalls: this.secretWalls, classLockedWalls: this.classLockedWalls, switchLinks: this.switchLinks, shaftLinks: this.shaftLinks, currents: this.currents,
             map: this.map, fog: this.fog, tileVariants: this.tileVariants,
@@ -470,6 +520,22 @@ export const runMethods = {
 
     hasAutosave() { return !!this.getAutosaveSummary(); },
 
+    // v2 saves stored flat baseAtk/baseDef and folded talents into maxHp/maxMp. Rebuild the player on the
+    // derived-stat system: modifiers from stat talents, XP restarted on the new curve (spec 5.10).
+    // Blood Altar / Curse effects from a v2 run are not reconstructed (accepted in the plan).
+    migrateV2Player() {
+        const p = this.player;
+        delete p.baseAtk; delete p.baseDef;
+        p.modifiers = [];
+        p.lvl = Math.max(1, Math.min(MAX_LEVEL, p.lvl || 1));
+        for (const id of this.talents) this.applyStatTalent(id);
+        p.xp = 0; p.xpNeeded = xpToNext(Math.min(p.lvl, MAX_LEVEL - 1));
+        this.refreshPlayerStats();
+        p.hp = Math.max(1, Math.min(p.hp, p.maxHp)); p.mp = Math.max(0, Math.min(p.mp, p.maxMp));
+        p.ghostHp = p.hp;
+        return true;
+    },
+
     resumeRun() {
         let raw;
         try { raw = localStorage.getItem(AUTOSAVE_KEY); } catch (e) { raw = null; }
@@ -485,8 +551,11 @@ export const runMethods = {
         this.ui.clearLog();
 
         this.level = data.level; this.player = data.player; this.inventory = data.inventory; this.equipped = data.equipped;
+        this.bagBonus = data.bagBonus || 0; // Deep Pockets slots are already in the saved inventory
         this.player.path = [];
         this.talents = data.talents || []; this.relics = data.relics || []; this.allies = data.allies || [];
+        this.migrateLegacyPet();
+        this.shopOffer = data.shopOffer || null;
         this.playerTraps = data.playerTraps || []; this.ambushTriggers = data.ambushTriggers || [];
         this.hordeTriggers = data.hordeTriggers || []; this.hordeState = data.hordeState || null; this.hordeBreatherTimer = 0;
         this.secretWalls = data.secretWalls || [];
@@ -512,6 +581,14 @@ export const runMethods = {
         this.lastTimerSecs = -1;
         this.phoenixUsed = !!data.phoenixUsed; this.luckyCounter = data.luckyCounter || 0; this.momentumReady = !!data.momentumReady;
         this.seenRelicSynergies = data.seenRelicSynergies || [];
+        const migratedStats = (data.v || 2) < 3 && this.migrateV2Player();
+        // Saves from before Phase 3 carry no loadout: resume with the class's free kit at Tier I
+        this.loadout = data.loadout || this.buildLoadout(this.player.classType, starterKit(this.player.classType), () => 1);
+        // Field effects belong to this run only; one-turn skill flags never survive a reload
+        this.zones = Array.isArray(data.zones) ? data.zones : [];
+        this.smokeClouds = Array.isArray(data.smokeClouds) ? data.smokeClouds : [];
+        this.spellCast = null; this.resetSlotCooldown = false;
+        this.refreshSkillCooldowns();
 
         this.textures.setBiome(data.biome || 'catacombs');
         this.particles = [];
@@ -535,6 +612,7 @@ export const runMethods = {
         sfx.playVictory();
         music.start(); music.setBiome(this.textures.currentBiome); music.setTarget(0);
         this.logMessage('Resumed your expedition.', 'log-system');
+        if (migratedStats) this.logMessage('Your saved run was updated to the new stat system.', 'log-system');
 
         // A level-up choice left unanswered when the game closed is offered again.
         // Saves from before this counter existed: infer it from levels vs talents owned.

@@ -1,5 +1,10 @@
 import { MERCHANT_BARKS, UNIQUE_ITEMS_DB, WEAPON_TRAITS, RELIC_POOL, CLASS_TALENTS, TALENT_SYNERGIES, RELIC_SYNERGIES, LORE_DB, BASE_TALENTS, TALENT_DEFS } from './data.js';
 import { sfx } from './audio.js';
+import { derivePlayerStats, xpToNext, MAX_LEVEL, gearStatBonus, GEAR_RARITY_MULT, scaleEnemy } from './progression.js';
+import { SKILL_TUNING } from './data.js';
+import { COMPANION_DB, FOOD_DB } from './companionData.js';
+import { COMPANION_GEAR, gearTier, beastmasterPrice } from './companionGearData.js';
+import { ARSENAL_DB, arsenalFor, armoryPrice } from './arsenalData.js';
 
 export const itemMethods = {
     // [old] 
@@ -7,18 +12,19 @@ export const itemMethods = {
         // Don't cover a boss's bomb death with the talent picker; resumes when it's removed
         if (this.enemies.some(e => e.isBoss && e.dying)) { this.levelUpDeferred = true; return; }
         let gained = 0;
-        while (this.player.xp >= this.player.xpNeeded && gained < 50) {
+        while (this.player.lvl < MAX_LEVEL && this.player.xp >= this.player.xpNeeded) {
             this.player.xp -= this.player.xpNeeded;
             this.player.lvl++;
-            this.player.xpNeeded = Math.floor(this.player.xpNeeded * 1.5);
-            this.player.maxHp += 10; this.player.hp = this.player.maxHp;
-            this.player.maxMp += 10; this.player.mp = this.player.maxMp;
-            this.player.baseAtk += 2; this.player.baseDef += 1;
+            this.player.xpNeeded = this.player.lvl >= MAX_LEVEL ? xpToNext(MAX_LEVEL - 1) : xpToNext(this.player.lvl);
+            this.refreshPlayerStats();
+            this.player.hp = this.player.maxHp; this.player.mp = this.player.maxMp;
             this.logMessage(`LEVEL UP! You reached Level ${this.player.lvl}!`, 'log-level');
             // Owed talent picks live on the player so they are autosaved and survive a closed tab
             this.player.pendingTalents = (this.player.pendingTalents || 0) + 1;
             gained++;
         }
+        // At the cap the bar stays full; extra XP is simply not counted
+        if (this.player.lvl >= MAX_LEVEL) this.player.xp = this.player.xpNeeded;
         if (gained > 0) {
             sfx.playLevelUp();
             this.spawnLevelUpParticles();
@@ -87,56 +93,121 @@ export const itemMethods = {
     // [old] 
     applyTalent(talent) {
         this.talents.push(talent.id);
-        if(talent.id === 'vitality') { this.player.maxHp+=30; this.player.hp+=30; }
-        else if(talent.id === 'focus') { this.player.maxMp+=30; this.player.mp+=30; }
-        else if(talent.id === 'strength') { this.player.baseAtk+=5; }
+        this.applyStatTalent(talent.id, true);
         this.logMessage(`Acquired Talent: ${talent.name}`, 'log-level');
         this.updateStatsUI();
         this.checkAchievements();
     },
 
+    // The Merchant's rotating shelves for this floor: chosen once (Math.random, so the daily seeded stream is
+    // untouched), stored on the engine and in the run save.
+    getShopOffer() {
+        if (this.shopOffer && this.shopOffer.level === this.level) return this.shopOffer;
+        const pick = (list, n) => {
+            const pool = list.slice();
+            const out = [];
+            while (out.length < n && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+            return out;
+        };
+        const party = new Set(this.companions().map(c => c.cid));
+        const ownedGear = Object.values(COMPANION_GEAR).filter(g => party.has(g.companion) && ((this.meta.companionGear || {})[g.id] || 0) > 0).map(g => g.id);
+        const cls = this.player ? this.player.classType : null;
+        const ownedArsenal = arsenalFor(cls).filter(a => ((this.meta.arsenal || {})[a.id] || 0) > 0).map(a => a.id);
+        this.shopOffer = { level: this.level, gear: pick(ownedGear, 3), arsenal: pick(ownedArsenal, 2) };
+        return this.shopOffer;
+    },
+
     getShopStock() {
-        const items = [
-            { id: 'pot_hp', name: 'Health Potion', desc: 'Restores 50 HP.', price: 20, icon: '🍎' },
-            { id: 'pot_mp', name: 'Mana Potion', desc: 'Restores 50 MP.', price: 20, icon: '🧪' },
-            { id: 'gear', name: 'Mystery Gear', desc: 'A random piece of equipment.', price: 100, icon: '💎' }
+        const supplies = [
+            { id: 'pot_hp', name: 'Health Potion', desc: 'Restores 50 HP.', price: 20, icon: '🍎', kind: 'supply' },
+            { id: 'pot_mp', name: 'Mana Potion', desc: 'Restores 50 MP.', price: 20, icon: '🧪', kind: 'supply' },
+            { id: 'gear', name: 'Mystery Gear', desc: 'A random piece of equipment.', price: 100, icon: '💎', kind: 'supply' }
         ];
-        if (!this.allies.some(a => a.type === 'pet')) {
-            items.push({ id: 'pet', name: 'Spirit Wolf', desc: 'A companion that follows you across floors.', price: 150, icon: '🐺' });
+        const foodIds = ['trail_ration'];
+        for (const c of this.companions()) {
+            const fav = COMPANION_DB[c.cid] && COMPANION_DB[c.cid].favouriteFood;
+            if (fav && FOOD_DB[fav] && !foodIds.includes(fav)) foodIds.push(fav);
         }
-        return items;
+        const foods = foodIds.map(id => FOOD_DB[id]).map(f => ({ id: f.id, name: f.name, desc: 'Feeds your whole party. Favourites count double.', price: f.price, icon: f.icon, kind: 'food' }));
+        const offer = this.getShopOffer();
+        const gear = offer.gear.map(id => {
+            const g = COMPANION_GEAR[id];
+            const tier = (this.meta.companionGear || {})[id] || 0;
+            const t = g && tier > 0 && gearTier(g, tier);
+            const wearer = this.companions().find(c => c.cid === g.companion);
+            const worn = !!(wearer && wearer.gear && wearer.gear[g.slot] && wearer.gear[g.slot].id === id && wearer.gear[g.slot].tier === tier);
+            return t ? { id, name: g.name, desc: `${COMPANION_DB[g.companion].name} ${g.slot}, Tier ${tier}. ${t.text}`, price: beastmasterPrice(tier), icon: g.icon, kind: 'gear', equipped: worn } : null;
+        }).filter(Boolean);
+        const arsenal = offer.arsenal.map(id => {
+            const a = ARSENAL_DB[id];
+            const tier = (this.meta.arsenal || {})[id] || 0;
+            const t = a && tier > 0 && a.tiers[tier - 1];
+            return t ? { id, name: a.name, desc: `Tier ${tier}. ${t.text}`, price: armoryPrice(tier), icon: a.icon, kind: 'arsenal' } : null;
+        }).filter(Boolean);
+        const revives = this.getRevives().map(r => ({ id: `revive_${r.cid}`, name: `Revive ${r.name}`, desc: `Level ${r.level}. Returns at half health.`, price: r.price, icon: r.icon, kind: 'revive' }));
+        return { supplies, foods, gear, arsenal, revives };
     },
 
     openShop() {
+        this.getShopOffer();
         this.emitHud();
         this.ui.openModal('shop', { bark: MERCHANT_BARKS[Math.floor(Math.random() * MERCHANT_BARKS.length)] });
     },
 
     buyShopItem(id) {
-        const it = this.getShopStock().find(x => x.id === id);
+        const stock = this.getShopStock();
+        const it = [...stock.supplies, ...stock.foods, ...stock.gear, ...stock.arsenal, ...stock.revives].find(x => x.id === id);
         if (!it) return { ok: false, message: 'That item is sold out.' };
+        if (it.equipped) return { ok: false, message: 'Already equipped.' };
         if (this.player.gold < it.price) {
             sfx.playHurt();
             return { ok: false, message: `You need ${it.price - this.player.gold} more gold.` };
         }
-        if (id === 'gear' && !this.inventory.includes(null)) return { ok: false, message: 'Your bag is full. Drop something first.' };
+        const refuse = (message) => { sfx.playHurt(); return { ok: false, message }; };
+        let msg = `Bought ${it.name}.`;
+        if (it.kind === 'revive') {
+            return this.reviveCompanion(id.slice('revive_'.length)); // takes its own gold, only on success
+        } else if (it.kind === 'food') {
+            const res = this.feedParty(id);
+            if (!res.ok) return res;
+            msg = res.message;
+        } else if (it.kind === 'gear') {
+            const g = COMPANION_GEAR[id];
+            const c = this.companions().find(x => x.cid === g.companion);
+            if (!c) return refuse(`${COMPANION_DB[g.companion].name} is not in your party.`);
+            c.gear = { ...c.gear, [g.slot]: { id, tier: (this.meta.companionGear || {})[id] } };
+            this.refreshCompanionStats(c);
+            msg = `${c.name} equips ${g.name}.`;
+        } else if (it.kind === 'arsenal') {
+            if (!this.inventory.includes(null)) return refuse('Your bag is full. Drop something first.');
+            const a = ARSENAL_DB[id];
+            const tier = (this.meta.arsenal || {})[id];
+            const t = a.tiers[tier - 1];
+            const item = { id: `it_${Math.random().toString(36).substr(2, 9)}`, name: a.name, type: a.slot, rarity: 'epic', statBonus: t.statBonus, icon: a.icon, arsenalId: id, arsenalTier: tier };
+            if (t.enchant) item.enchant = t.enchant;
+            if (t.uniqueEffect) item.uniqueEffect = t.uniqueEffect;
+            if (t.skillMod) item.arsenalSkillMod = t.skillMod;
+            if (t.onKill) item.arsenalOnKill = t.onKill;
+            this.addItemToInventory(item);
+        } else {
+            if (id === 'gear' && !this.inventory.includes(null)) return { ok: false, message: 'Your bag is full. Drop something first.' };
+            if (id === 'pot_hp') this.player.potions.hp++;
+            else if (id === 'pot_mp') this.player.potions.mp++;
+            else if (id === 'gear') this.addItemToInventory(this.generateProceduralItem());
+        }
         this.player.gold -= it.price;
-        if (id === 'pot_hp') this.player.potions.hp++;
-        else if (id === 'pot_mp') this.player.potions.mp++;
-        else if (id === 'gear') this.addItemToInventory(this.generateProceduralItem());
-        else if (id === 'pet') this.recruitPet();
         sfx.playLoot();
-        this.logMessage(`Bought ${it.name}.`, 'log-system');
+        this.logMessage(msg, 'log-system');
         this.emitHud();
         this.saveAutosave();
-        return { ok: true, message: `Bought ${it.name}.` };
+        return { ok: true, message: msg };
     },
 
     getAnvilOptions() {
         const nextTier = { common: 'rare', rare: 'epic', epic: 'legendary' };
         let fuse = null;
         for (const t of ['common', 'rare', 'epic']) {
-            if (this.inventory.filter(it => it && it.rarity === t).length >= 3) { fuse = { from: t, to: nextTier[t] }; break; }
+            if (this.inventory.filter(it => it && it.rarity === t && !it.arsenalId).length >= 3) { fuse = { from: t, to: nextTier[t] }; break; }
         }
         const weapon = this.equipped.weapon;
         const enchants = [
@@ -154,9 +225,11 @@ export const itemMethods = {
 
     // [old] 
     craftUpgrade(fromTier, toTier) {
+        // Armory (arsenal) items are never fuel for the fuse
+        if (this.inventory.filter(it => it && it.rarity === fromTier && !it.arsenalId).length < 3) return;
         let removed = 0;
         for (let i = 0; i < this.inventory.length && removed < 3; i++) {
-            if (this.inventory[i] && this.inventory[i].rarity === fromTier) { this.inventory[i] = null; removed++; }
+            if (this.inventory[i] && this.inventory[i].rarity === fromTier && !this.inventory[i].arsenalId) { this.inventory[i] = null; removed++; }
         }
         if (removed === 3) {
             const item = this.generateProceduralItem(toTier);
@@ -192,7 +265,7 @@ export const itemMethods = {
             shrine.forgeOffer = {
                 id: `it_${Math.random().toString(36).substr(2, 9)}`,
                 name: `Forge-Wrought Blade ${pick.suffixName}`,
-                type: 'weapon', rarity: 'epic', statBonus: 6 + Math.floor(this.level * 0.8), icon: '🗡️', weaponTrait: pick.id
+                type: 'weapon', rarity: 'epic', statBonus: gearStatBonus(this.level, GEAR_RARITY_MULT.epic), icon: '🗡️', weaponTrait: pick.id
             };
         }
         const offer = { ...shrine.forgeOffer };
@@ -241,8 +314,9 @@ export const itemMethods = {
         if (chest.mimic) {
             // The chest was never a chest
             this.chests.splice(chestIdx, 1);
-            const hp = 30 + this.level * 6;
-            this.enemies.push({ x: chest.x, y: chest.y, visualX: chest.x, visualY: chest.y, name: 'Mimic', hp, maxHp: hp, atk: 8 + this.level * 2, def: this.level, xpReward: 60 + this.level * 8, icon: '😈', color: '#f59e0b', codexKey: 'mimic', ai: 'melee', statuses: [], aware: true, elite: false, affixes: [], hitFlash: 0, knockX: 0, knockY: 0, ghostHp: hp, ghostDelay: 0, dying: false, deathTimer: 0 });
+            const m = scaleEnemy({ hp: 30, atk: 8, def: 0, xp: 60 }, this.level);
+            const hp = Math.round(m.hp * 1.3); // a Mimic is a little tougher than the floor's usual enemy
+            this.enemies.push({ x: chest.x, y: chest.y, visualX: chest.x, visualY: chest.y, name: 'Mimic', hp, maxHp: hp, atk: m.atk, def: m.def, xpReward: m.xp, icon: '😈', color: '#f59e0b', codexKey: 'mimic', ai: 'melee', statuses: [], aware: true, elite: false, affixes: [], hitFlash: 0, knockX: 0, knockY: 0, ghostHp: hp, ghostDelay: 0, dying: false, deathTimer: 0 });
             sfx.playHurt();
             this.triggerCameraShake(10, 220);
             this.spawnShards(chest.x, chest.y, '#b45309');
@@ -275,15 +349,15 @@ export const itemMethods = {
     },
 
     // [old] 
-    dropLootAt(x, y) {
-        const item = this.generateProceduralItem(); item.x = x; item.y = y; item.popZ = 0; item.popVz = 4 + Math.random() * 1.5;
+    dropLootAt(x, y, forcedRarity = null) {
+        const item = this.generateProceduralItem(forcedRarity); item.x = x; item.y = y; item.popZ = 0; item.popVz = 4 + Math.random() * 1.5;
         this.itemsOnGround.push(item); this.spawnGoldSparkles(x, y);
     },
 
     // [old] 
     dropGoldAt(x, y, amount) {
         const relicBonus = (this.relics && this.relics.includes('scavenger')) ? 0.3 : 0;
-        const finalAmount = Math.floor(amount * (1 + (this.meta ? this.meta.fortune * 0.05 : 0) + relicBonus));
+        const finalAmount = Math.floor(amount * (1 + this.hubRank('fortune') * 0.05 + relicBonus) * this.companionGoldMult());
         this.itemsOnGround.push({ isGold: true, amount: finalAmount, x, y, icon: '🪙', name: 'Gold Coins', popZ: 0, popVz: 3.5 + Math.random() });
     },
 
@@ -306,8 +380,7 @@ export const itemMethods = {
         if (!r || this.relics.includes(id)) return;
         this.relics.push(id);
         if (id === 'battle_rhythm') {
-            this.player.maxSkillCooldown = Math.max(1, this.player.maxSkillCooldown - 1);
-            this.player.maxSkillCooldown2 = Math.max(1, this.player.maxSkillCooldown2 - 1);
+            this.refreshSkillCooldowns();
         }
         sfx.playLevelUp();
         this.spawnLevelUpParticles();
@@ -335,6 +408,8 @@ export const itemMethods = {
     pickupItem(lootIdx) {
         const item = this.itemsOnGround[lootIdx];
         if (item.isGold) {
+            // Cutpurse (Rogue passive): +25% gold
+            if (this.hasPassive('cutpurse')) { item.amount = Math.round(item.amount * (1 + this.passiveValue('cutpurse', 0.25))); this.passiveSignal('cutpurse'); }
             this.player.gold += item.amount;
             sfx.playLoot();
             this.itemsOnGround.splice(lootIdx, 1);
@@ -353,8 +428,7 @@ export const itemMethods = {
                 this.saveMeta();
             }
             const xpGain = 10 + this.level * 2;
-            this.player.xp += xpGain;
-            this.logMessage(`Lore Scrap recovered. (+${xpGain} XP)`, 'log-level');
+            this.logMessage(`Lore Scrap recovered. (+${this.grantXp(xpGain)} XP)`, 'log-level');
             this.showLoreToast(`📜 ${LORE_DB[item.loreIdx]}`);
             this.checkLevelUp();
             this.updateStatsUI();
@@ -407,7 +481,7 @@ export const itemMethods = {
             const available = UNIQUE_ITEMS_DB.filter(u => !owned.has(u.id));
             if (available.length > 0) {
                 const u = available[Math.floor(Math.random() * available.length)];
-                const bonus = u.statBonus + Math.floor(this.level * 0.5);
+                const bonus = u.type === 'accessory' ? u.statBonus + Math.floor(this.level * 0.5) : u.statBonus + gearStatBonus(this.level, 1);
                 return { id: `unique_${u.id}_${Date.now()}`, uniqueId: u.id, name: u.name, type: u.type, rarity: 'legendary', statBonus: bonus, icon: u.icon, uniqueEffect: u.uniqueEffect, lore: u.lore };
             }
         }
@@ -420,7 +494,11 @@ export const itemMethods = {
 
         const name = `${prefixes[rarity.id][Math.floor(Math.random() * prefixes[rarity.id].length)]} ${suffixes[type][Math.floor(Math.random() * suffixes[type].length)]}`;
         let mult = rarity.id === 'rare' ? 2 : rarity.id === 'epic' ? 4 : rarity.id === 'legendary' ? 8 : 1;
-        const statBonus = Math.floor(Math.random() * 3 + 1) * mult + Math.floor(this.level * 0.5);
+        // Accessories only feed sight radius (statBonus / 2), so they keep their small classic roll.
+        // Everything else scales with depth and rarity, ±15% (spec 5.1).
+        const statBonus = type === 'accessory'
+            ? Math.floor(Math.random() * 3 + 1) * mult + Math.floor(this.level * 0.5)
+            : gearStatBonus(this.level, (GEAR_RARITY_MULT[rarity.id] || 1) * (0.85 + Math.random() * 0.3));
 
         const item = { id: `it_${Math.random().toString(36).substr(2, 9)}`, name, type, rarity: rarity.id, statBonus, icon: icons[type] };
         if (type === 'weapon' && rarity.id !== 'common' && Math.random() < 0.3) {
@@ -433,6 +511,7 @@ export const itemMethods = {
 
     // [old] 
     addItemToInventory(item) {
+        if (item && item.rarity === 'legendary') this.companionBarkAll('legendary');
         for (let i = 0; i < this.inventory.length; i++) {
             if (this.inventory[i] === null) { this.inventory[i] = item; this.updateInventoryUI(); return true; }
         }
@@ -479,20 +558,77 @@ export const itemMethods = {
         this.updateInventoryUI();
     },
 
-    // [old] 
-    getPlayerAttack() {
-        let w = this.equipped.weapon ? this.equipped.weapon.statBonus : 0;
-        let buff = this.player.battleCryTurns > 0 ? 4 : 0;
-        let mult = (this.relics && this.relics.includes('glass_cannon')) ? 1.3 : 1;
-        if (this.activeMutators && this.activeMutators.includes('glass')) mult *= 1.3;
-        return Math.round((this.player.baseAtk + w + buff) * mult);
+    // Stat talents are run modifiers (spec 5.1: flat values became percentages of the same size)
+    applyStatTalent(id, grantNow = false) {
+        const STAT_TALENTS = {
+            vitality: { stat: 'maxHp', value: 20 },
+            focus: { stat: 'maxMp', value: 30 },
+            strength: { stat: 'atk', value: 25 },
+        };
+        const t = STAT_TALENTS[id];
+        if (!t) return;
+        const before = { hp: this.player.maxHp, mp: this.player.maxMp };
+        this.addPlayerModifier({ id: `talent_${id}`, stat: t.stat, type: 'pct', value: t.value });
+        if (grantNow) {
+            // Like the old flat talents, the newly added maximum arrives filled
+            this.player.hp = Math.min(this.player.maxHp, this.player.hp + Math.max(0, this.player.maxHp - before.hp));
+            this.player.mp = Math.min(this.player.maxMp, this.player.mp + Math.max(0, this.player.maxMp - before.mp));
+        }
     },
 
-    // [old] 
+    // --- Derived stats (spec 5.1). Never write max HP/MP, ATK or DEF directly. ---
+    getDerivedStats() {
+        const p = this.player;
+        const gear = {
+            atk: this.equipped.weapon ? this.equipped.weapon.statBonus : 0,
+            def: (this.equipped.armor ? this.equipped.armor.statBonus : 0) + (this.equipped.shield ? this.equipped.shield.statBonus : 0),
+        };
+        const cry = p.battleCryTurns > 0 ? SKILL_TUNING.battleCryPct : 0;
+        const pas = this.passiveStatBuffs ? this.passiveStatBuffs() : { atkPct: 0, defPct: 0 };
+        return derivePlayerStats({
+            classType: p.classType, level: p.lvl,
+            hub: { vitality: this.hubRank('vitality'), power: this.hubRank('power'), ironSkin: this.hubRank('ironSkin'), arcaneWell: this.hubRank('arcaneWell') },
+            gear, modifiers: p.modifiers || [], buffs: { atkPct: cry + pas.atkPct, defPct: cry + pas.defPct },
+        });
+    },
+
+    // Writes the derived max HP/MP onto the player and keeps current HP/MP inside them
+    refreshPlayerStats() {
+        const p = this.player; if (!p) return;
+        const s = this.getDerivedStats();
+        p.maxHp = s.maxHp; p.maxMp = s.maxMp;
+        p.hp = Math.max(0, Math.min(p.maxHp, Number.isFinite(p.hp) ? p.hp : p.maxHp));
+        p.mp = Math.max(0, Math.min(p.maxMp, Number.isFinite(p.mp) ? p.mp : p.maxMp));
+    },
+
+    // A modifier id ending in "#<n>" may stack; any other id replaces its earlier copy
+    addPlayerModifier(mod) {
+        const p = this.player; if (!p) return;
+        if (!p.modifiers) p.modifiers = [];
+        if (!/#\d+$/.test(mod.id)) p.modifiers = p.modifiers.filter(m => m.id !== mod.id);
+        p.modifiers.push({ ...mod });
+        this.refreshPlayerStats();
+    },
+
+    removePlayerModifier(id) {
+        const p = this.player; if (!p || !p.modifiers) return;
+        p.modifiers = p.modifiers.filter(m => m.id !== id);
+        this.refreshPlayerStats();
+    },
+
+    // Next free stacking id, e.g. "blood_altar#2"
+    nextModifierId(prefix) {
+        const n = ((this.player && this.player.modifiers) || []).filter(m => m.id.startsWith(prefix + '#')).length;
+        return `${prefix}#${n + 1}`;
+    },
+
+    getPlayerAttack() {
+        let mult = (this.relics && this.relics.includes('glass_cannon')) ? 1.3 : 1;
+        if (this.activeMutators && this.activeMutators.includes('glass')) mult *= 1.3;
+        return Math.round(this.getDerivedStats().atk * mult);
+    },
+
     getPlayerDefense() {
-        let a = this.equipped.armor ? this.equipped.armor.statBonus : 0;
-        let s = this.equipped.shield ? this.equipped.shield.statBonus : 0;
-        let buff = this.player.battleCryTurns > 0 ? 4 : 0;
-        return this.player.baseDef + a + s + buff;
+        return this.getDerivedStats().def;
     },
 };

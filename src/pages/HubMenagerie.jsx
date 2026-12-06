@@ -1,0 +1,136 @@
+import { Pips, GameIcon, ROMAN } from '../components/ui.jsx';
+import { COMPANION_DB, FOOD_DB, companionStats, bondHearts, isEvolved, PARTY_SLOT_COSTS, MAX_PARTY_SLOTS } from '../game/companionData.js';
+import { gearFor, gearTier } from '../game/companionGearData.js';
+import { TIER_COSTS, MAX_TIER } from '../game/skillData.js';
+
+const MAX_SLOTS = MAX_PARTY_SLOTS;
+const MAX_HEARTS = 5;
+
+/** Shared Unlock / Upgrade / Max button. aria-disabled (not disabled) keeps it focusable, as SkillCard does. */
+export function TierButton({ tier, unlockCost, souls, onUnlock, onUpgrade, descId, attrs }) {
+    if (tier >= MAX_TIER) return <button className="btn btn--ghost" aria-disabled="true" aria-describedby={descId}>Max</button>;
+    const owned = tier > 0;
+    const cost = owned ? TIER_COSTS[tier + 1] : unlockCost;
+    const affordable = souls >= cost;
+    const verb = owned ? 'Upgrade' : 'Unlock';
+    return (
+        <button className="btn btn--gold" {...attrs[owned ? 'upgrade' : 'unlock']} aria-disabled={!affordable} aria-describedby={descId}
+            onClick={() => { if (affordable) (owned ? onUpgrade : onUnlock)(); }}>
+            {affordable ? `${verb} · ${cost}` : `Need ${cost}`}
+        </button>
+    );
+}
+
+function nextText(item, tier) {
+    if (tier >= MAX_TIER) return 'Fully upgraded';
+    const t = item.tiers[tier]; // tier index of the next tier (tiers[] is zero-based)
+    return t ? `${tier > 0 ? `Tier ${ROMAN[tier + 1]}` : 'Unlock'}: ${t.text}` : '';
+}
+
+function GearRow({ item, meta, engine }) {
+    const tier = (meta.companionGear || {})[item.id] || 0;
+    const descId = `menag-next-${item.id}`;
+    const cost = tier > 0 ? TIER_COSTS[tier + 1] : item.unlockCost;
+    const next = nextText(item, tier);
+    return (
+        <li className="gear-row" data-gear={item.id}>
+            <span className="gear-row__icon" aria-hidden="true"><GameIcon glyph={item.icon} /></span>
+            <div className="gear-row__text">
+                <h5 className="gear-row__name">{item.name} <span className="muted">· {item.slot}</span></h5>
+                <span className="skill-card__tier">
+                    <Pips value={tier} max={MAX_TIER} label={`${item.name} tier`} />
+                    <span className="muted">{tier > 0 ? `Tier ${ROMAN[tier]}` : 'Not owned'}</span>
+                </span>
+                <p className="gear-row__now">{tier > 0 ? gearTier(item, tier).text : 'Not owned.'}</p>
+                {tier < MAX_TIER && <p className="gear-row__next muted">{next}</p>}
+            </div>
+            <span id={descId} className="sr-only">{tier < MAX_TIER ? `${next}, ${cost} souls` : next}</span>
+            <TierButton tier={tier} unlockCost={item.unlockCost} souls={meta.souls} descId={descId}
+                attrs={{ unlock: { 'data-unlock-gear': true }, upgrade: { 'data-upgrade-gear': true } }}
+                onUnlock={() => engine.unlockGear(item.id)} onUpgrade={() => engine.upgradeGear(item.id)} />
+        </li>
+    );
+}
+
+function CompanionCard({ c, meta, engine }) {
+    const st = engine.companionState(c.id);
+    const party = meta.party || [];
+    const inParty = party.includes(c.id);
+    const slots = meta.partySlots || 1;
+    const full = !inParty && party.length >= slots;
+    const evolved = isEvolved(st.tier);
+    const stats = companionStats(c.id, { level: 1, tier: Math.max(1, st.tier) });
+    const hearts = bondHearts(st.bondXp);
+    const food = FOOD_DB[c.favouriteFood];
+    const descId = `menag-next-${c.id}`;
+    const cost = st.unlocked ? TIER_COSTS[st.tier + 1] : c.unlockCost;
+    return (
+        <article className={`companion-card${st.unlocked ? '' : ' companion-card--locked'}${st.tier >= MAX_TIER ? ' companion-card--max' : ''}`} data-companion={c.id}>
+            <header className="companion-card__head">
+                <span className="companion-card__icon" aria-hidden="true"><GameIcon glyph={evolved ? c.evolvedIcon : c.icon} /></span>
+                <div className="companion-card__title">
+                    <h3 className="companion-card__name">{evolved ? c.evolvedName : c.name}</h3>
+                    <p className="muted">{c.role}</p>
+                </div>
+            </header>
+            <div className="skill-card__tier">
+                <Pips value={st.tier} max={MAX_TIER} label={`${c.name} tier`} />
+                <span className="muted">{st.unlocked ? `Tier ${ROMAN[st.tier]}` : 'Locked'}</span>
+                {st.unlocked && <span className="bond" role="img" aria-label={`Bond: ${hearts} of ${MAX_HEARTS} hearts`}>
+                    {Array.from({ length: MAX_HEARTS }, (_, i) => <span key={i} className={`bond__heart${i < hearts ? ' bond__heart--on' : ''}`}>{i < hearts ? '♥' : '♡'}</span>)}
+                </span>}
+            </div>
+            <dl className="companion-stats" aria-label="Level 1 stats">
+                {[['HP', stats.maxHp], ['ATK', stats.atk], ['DEF', stats.def], ['SPD', stats.spd], ['CRIT', `${stats.crit}%`]].map(([k, v]) => (
+                    <div key={k}><dt>{k}</dt><dd className="num">{v}</dd></div>
+                ))}
+            </dl>
+            <ul className="companion-abilities">
+                <li><strong>{c.passive.name}</strong> <span className="muted">Passive.</span> {c.passive.desc}</li>
+                <li><strong>{c.skill.name}</strong> <span className="muted">Skill.</span> {c.skill.desc}</li>
+                <li><strong>{c.ultimate.name}</strong> <span className="muted">Ultimate.</span> {c.ultimate.desc}</li>
+            </ul>
+            <p className="muted companion-card__food">Favourite food: {food ? `${food.icon} ${food.name}` : c.favouriteFood}</p>
+            <span id={descId} className="sr-only">{st.unlocked ? (st.tier >= MAX_TIER ? 'Fully upgraded' : `Upgrade to Tier ${ROMAN[st.tier + 1]}, ${cost} souls`) : `Unlock ${c.name}, ${cost} souls`}</span>
+            <div className="companion-card__actions">
+                <TierButton tier={st.tier} unlockCost={c.unlockCost} souls={meta.souls} descId={descId}
+                    attrs={{ unlock: { 'data-unlock': true }, upgrade: { 'data-upgrade-companion': true } }}
+                    onUnlock={() => engine.unlockCompanion(c.id)} onUpgrade={() => engine.upgradeCompanion(c.id)} />
+                {st.unlocked && (
+                    <button className={`btn ${inParty ? 'btn--gold' : 'btn--ghost'}`} data-party-toggle aria-pressed={inParty} aria-disabled={full}
+                        onClick={() => { if (full) return; engine.setParty(inParty ? party.filter(id => id !== c.id) : [...party, c.id]); }}>
+                        {inParty ? 'In party' : full ? 'Party full' : 'Add to party'}
+                    </button>
+                )}
+            </div>
+            <details className="companion-gear">
+                <summary>Gear&nbsp;<span className="muted">({gearFor(c.id).length} items)</span></summary>
+                <ul className="gear-list">{gearFor(c.id).map(item => <GearRow key={item.id} item={item} meta={meta} engine={engine} />)}</ul>
+            </details>
+        </article>
+    );
+}
+
+export default function HubMenagerie({ meta, engine }) {
+    const slots = meta.partySlots || 1;
+    const nextSlot = slots + 1;
+    const maxed = nextSlot > MAX_SLOTS;
+    const cost = maxed ? null : PARTY_SLOT_COSTS[nextSlot];
+    const affordable = !maxed && meta.souls >= cost;
+    return (
+        <section className="hub-menagerie" aria-labelledby="hub-menagerie-h">
+            <h2 id="hub-menagerie-h" className="hub-section__title">Menagerie</h2>
+            <div className="party-strip">
+                <span className="party-strip__count">Party <span className="num">{(meta.party || []).length}</span>/{MAX_SLOTS} <span className="muted">· {slots} slot{slots > 1 ? 's' : ''} open</span></span>
+                {maxed
+                    ? <span className="muted" data-slots-maxed>All slots open</span>
+                    : <button className="btn btn--gold" data-buy-slot aria-disabled={!affordable} onClick={() => { if (affordable) engine.buyPartySlot(); }}>
+                        {affordable ? `Buy slot ${nextSlot} · ${cost}` : `Slot ${nextSlot}: need ${cost}`}
+                    </button>}
+            </div>
+            <div className="menagerie-grid">
+                {Object.values(COMPANION_DB).map(c => <CompanionCard key={c.id} c={c} meta={meta} engine={engine} />)}
+            </div>
+        </section>
+    );
+}

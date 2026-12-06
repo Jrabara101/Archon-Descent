@@ -95,7 +95,7 @@ await check('#21 momentumReady is saved and restored across resumeRun (+50% stri
   window.__withRandom(0.99, () => g.combatRound(1));
   const dmgDealt = hpBefore - g.enemies[1].hp;
   return { readyBeforeResume, savedMomentum: saved.momentumReady, readyAfterResume, baseAtk, dmgDealt };
-}, r => r.readyBeforeResume === true && r.savedMomentum === true && r.readyAfterResume === true && r.dmgDealt === Math.ceil(r.baseAtk * 1.5));
+}, r => r.readyBeforeResume === true && r.savedMomentum === true && r.readyAfterResume === true && r.dmgDealt === Math.round(Math.ceil(r.baseAtk * 1.5) * (0.9 + 0.99 * 0.2))); // ±10% spread (v2.3 damage formula), Math.random pinned at 0.99
 
 // ---- #17 Burn and poison death attribution ----
 await check('#17 burn death credits burn source, not prior attacker', () => {

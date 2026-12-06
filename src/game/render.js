@@ -1,4 +1,5 @@
 import { itemIconKey } from './iconArt.js';
+import { COMPANION_DB, isEvolved } from './companionData.js';
 
 
 
@@ -44,6 +45,16 @@ export const renderMethods = {
                     }
                 } else if (tile === 0 || tile === 9 || tile === 10) { // Secret and class-locked walls look like ordinary rock
                     this.ctx.drawImage(this.textures.wallCanvas, (variant%3)*this.tileSize, 0, this.tileSize, this.tileSize, x*this.tileSize+ox, y*this.tileSize+oy, this.tileSize, this.tileSize);
+                    if (tile === 9 && this.secretWalls.some(w => w.x === x && w.y === y && w.revealed)) { // Lantern Wisp's flare shows the crack
+                        const px = x*this.tileSize+ox, py = y*this.tileSize+oy, T = this.tileSize;
+                        this.ctx.save();
+                        this.ctx.strokeStyle = '#f6c453'; this.ctx.lineWidth = 2; this.ctx.globalAlpha = 0.85;
+                        this.ctx.beginPath();
+                        this.ctx.moveTo(px + T*0.5, py + T*0.12); this.ctx.lineTo(px + T*0.4, py + T*0.38); this.ctx.lineTo(px + T*0.6, py + T*0.55);
+                        this.ctx.lineTo(px + T*0.45, py + T*0.88);
+                        this.ctx.stroke();
+                        this.ctx.restore();
+                    }
                 } else if (tile === 3) { // Stairs
                     this.ctx.fillStyle = '#1e293b'; this.ctx.fillRect(x*this.tileSize+ox, y*this.tileSize+oy, this.tileSize, this.tileSize);
                     this.ctx.strokeStyle = '#38bdf8'; this.ctx.strokeRect(x*this.tileSize+ox+4, y*this.tileSize+oy+4, this.tileSize-8, this.tileSize-8);
@@ -119,6 +130,9 @@ export const renderMethods = {
         }
 
         this.renderAmbientMotes(ox, oy, startX, endX, startY, endY);
+
+        this.renderFieldEffects(ox, oy);
+        this.renderRangerAim(ox, oy);
 
         // Telegraphs - pulsing fill with a shrinking border to count down the strike
         this.telegraphs.forEach(t => {
@@ -253,9 +267,17 @@ export const renderMethods = {
                 this.ctx.restore();
 
                 if (!enemy.dying) {
+                    const nowA = this.fxNow();
+                    if (enemy.aware !== false && enemy._wasAware === false && !(enemy.alertUntil > nowA)) enemy.alertUntil = nowA + 900;
+                    enemy._wasAware = enemy.aware !== false;
+                    if (enemy.aware !== false && enemy.alertUntil > nowA) {
+                        this.ctx.font = '12px serif';
+                        this.ctx.fillText('❗', ex+24, ey-2);
+                    }
                     if (enemy.aware === false) {
-                        this.ctx.font = '10px serif';
-                        this.ctx.fillText('💤', ex+24, ey-2);
+                        // Searching enemies show ❓ (spec 5.12); idle ones sleep
+                        this.ctx.font = enemy.search ? '12px serif' : '10px serif';
+                        this.ctx.fillText(enemy.search ? '❓' : '💤', ex+24, ey-2);
                     }
 
                     // Status visuals: circling stars for stun, icons for DOTs/chill
@@ -269,7 +291,8 @@ export const renderMethods = {
                                     this.ctx.fillText('⭐', ex+16+Math.cos(ang)*14, ey-6+Math.sin(ang)*6);
                                 }
                             } else {
-                                const icon = st.type === 'burn' ? '🔥' : st.type === 'poison' ? '☠️' : st.type === 'chill' ? '❄️' : '';
+                                const icon = st.type === 'burn' ? '🔥' : st.type === 'poison' ? '☠️' : st.type === 'bleed' ? '🩸' : st.type === 'chill' ? '❄️' : st.type === 'cursed' ? '🕸️'
+                                    : st.type === 'blind' ? '🌫️' : st.type === 'marked' ? '🎯' : st.type === 'taunted' ? '😤' : '';
                                 if (icon) {
                                     this.ctx.font = '10px serif';
                                     this.ctx.fillText(icon, ex+10+iconOffset, ey-8);
@@ -299,20 +322,49 @@ export const renderMethods = {
                 const bob = distMoving > 0.02 ? -Math.sin(Math.PI*(1-Math.min(1,distMoving)))*4 : 0;
                 const breathe = distMoving <= 0.02 ? 1 + Math.sin(Date.now()*0.0018 + a.x*3+a.y*5)*0.05 : 1;
 
+                const isComp = a.type === 'companion';
+                const compDown = isComp && a.down;
+                const isRisen = !isComp && !!a.risen;
+                const isMini = isRisen && /Mini$/i.test(a.name || '');
+                const scale = isMini ? 0.7 : 1;
+                const evolved = isComp && (a.wyrmTurns > 0 || isEvolved(this.companionState(a.cid).tier || 1));
+                const glyph = isComp && evolved ? (COMPANION_DB[a.cid].evolvedIcon || a.icon) : a.icon;
+                const discColor = compDown ? '#6b7280' : isRisen ? '#4ade80' : a.color;
                 this.ctx.save();
                 this.ctx.translate(ax+16, ay+16+bob);
-                this.ctx.scale(1, breathe);
-                this.ctx.shadowBlur = 8; this.ctx.shadowColor = a.color;
-                this.ctx.fillStyle = a.color; this.ctx.globalAlpha = 0.85;
+                this.ctx.scale(scale, scale * breathe);
+                this.ctx.shadowBlur = compDown ? 0 : 8; this.ctx.shadowColor = discColor;
+                this.ctx.fillStyle = discColor; this.ctx.globalAlpha = compDown ? 0.4 : 0.85;
                 this.ctx.beginPath(); this.ctx.arc(0, 0, 9, 0, Math.PI*2); this.ctx.fill();
+                if (evolved && !compDown) {
+                    this.ctx.globalAlpha = 0.9; this.ctx.shadowBlur = 0;
+                    this.ctx.strokeStyle = '#facc15'; this.ctx.lineWidth = 1.5;
+                    this.ctx.beginPath(); this.ctx.arc(0, 0, 10.5, 0, Math.PI*2); this.ctx.stroke();
+                }
                 this.ctx.globalAlpha = 1; this.ctx.shadowBlur = 0;
                 if (a.hitFlash > 0) {
                     this.ctx.fillStyle = `rgba(255,255,255,${a.hitFlash})`;
                     this.ctx.beginPath(); this.ctx.arc(0, 0, 9, 0, Math.PI*2); this.ctx.fill();
                 }
-                this.ctx.font = '13px "Outfit"'; this.ctx.textAlign = 'center'; this.ctx.fillText(a.icon, 0, 4);
+                if (compDown) this.ctx.globalAlpha = 0.4;
+                this.ctx.font = '13px "Outfit"'; this.ctx.textAlign = 'center'; this.ctx.fillText(glyph, 0, 4);
+                if (isRisen) {
+                    this.ctx.fillStyle = 'rgba(74, 222, 128, 0.28)';
+                    this.ctx.beginPath(); this.ctx.arc(0, 0, 9, 0, Math.PI*2); this.ctx.fill();
+                }
                 this.ctx.textAlign = 'left';
                 this.ctx.restore();
+                if (isComp) {
+                    // 20px HP bar under the sprite; downed companions get a sleeping glyph instead of a full bar
+                    const bx = ax + 6, by = ay + 28 + bob;
+                    this.ctx.save();
+                    this.ctx.globalAlpha = compDown ? 0.4 : 1;
+                    this.ctx.fillStyle = 'rgba(0,0,0,0.6)'; this.ctx.fillRect(bx, by, 20, 4);
+                    this.ctx.fillStyle = compDown ? '#9ca3af' : '#4ade80';
+                    this.ctx.fillRect(bx, by, 20 * Math.max(0, Math.min(1, a.hp / (a.maxHp || 1))), 4);
+                    this.ctx.restore();
+                    if (compDown) { this.ctx.font = '11px serif'; this.ctx.textAlign = 'center'; this.ctx.fillText('💤', ax+16, ay+2+bob); this.ctx.textAlign = 'left'; }
+                }
             }
         });
 
@@ -343,7 +395,9 @@ export const renderMethods = {
         const frame = sheet[this.player.facing || 'down'][frameIdx];
         this.ctx.save();
         this.ctx.translate(px+16, py+16+bobP);
-        this.ctx.scale(1, breatheP);
+        this.ctx.globalAlpha = this.heroAlpha(); // half-visible inside smoke
+        const squash = this.player.squashUntil > this.fxNow() ? 0.82 : 1;
+        this.ctx.scale(2 - squash, breatheP * squash);
         const dyingFlash = !!this.playerDeathAnim;
         this.ctx.drawImage(dyingFlash || this.player.hitFlash > 0.3 ? this.playerSprites.getFlashFrame(frame) : frame, -16, -16);
         this.ctx.restore();
@@ -352,11 +406,12 @@ export const renderMethods = {
         if (this.player.statuses && this.player.statuses.length > 0) {
             let iconOffset = 0;
             this.player.statuses.forEach(st => {
-                const icon = st.type === 'burn' ? '🔥' : st.type === 'poison' ? '☠️' : st.type === 'chill' ? '❄️' : '';
+                const icon = st.type === 'burn' ? '🔥' : st.type === 'poison' ? '☠️' : st.type === 'bleed' ? '🩸' : st.type === 'chill' ? '❄️' : st.type === 'cursed' ? '🕸️' : '';
                 if (icon) { this.ctx.font = '10px serif'; this.ctx.fillText(icon, px+10+iconOffset, py-8); iconOffset += 10; }
             });
         }
         if (this.player.hasteTurns > 0) { this.ctx.font = '10px serif'; this.ctx.fillText('⚡', px+16, py-18); }
+        this.renderHeroShields(px + 16, py + 16 + bobP);
 
         this.renderLightingOverlay(ox, oy, startX, endX, startY, endY, step60);
 
@@ -390,6 +445,11 @@ export const renderMethods = {
             } else if (p.type === 'flash') {
                 this.ctx.fillStyle = p.color; this.ctx.globalAlpha = p.life * 0.7;
                 this.ctx.beginPath(); this.ctx.arc(rx, ry, p.r * (1.2 - p.life * 0.2), 0, Math.PI * 2); this.ctx.fill();
+            } else if (p.type === 'bone') {
+                this.ctx.save(); this.ctx.translate(rx, ry); this.ctx.rotate(p.rot || 0);
+                this.ctx.fillStyle = p.color; this.ctx.globalAlpha = Math.min(1, p.life * 1.5);
+                this.ctx.fillRect(-3, -1, 6, 2); this.ctx.beginPath(); this.ctx.arc(-3, 0, 1.5, 0, Math.PI * 2); this.ctx.arc(3, 0, 1.5, 0, Math.PI * 2); this.ctx.fill();
+                this.ctx.restore();
             } else if (p.type === 'dust' || p.type === 'trail' || p.type === 'sparkle') {
                 this.ctx.fillStyle = p.color; this.ctx.globalAlpha = p.life;
                 if (p.rot !== undefined) {
@@ -402,6 +462,17 @@ export const renderMethods = {
             } else if (p.type === 'projectile') {
                 this.ctx.fillStyle = p.color; this.ctx.globalAlpha = p.life;
                 this.ctx.beginPath(); this.ctx.arc(rx, ry, 6, 0, Math.PI*2); this.ctx.fill();
+            } else if (p.type === 'arrow') {
+                const ang = Math.atan2(p.ty - p.sy, p.tx - p.sx), len = 14;
+                this.ctx.strokeStyle = p.color; this.ctx.globalAlpha = 1; this.ctx.lineWidth = 2.5;
+                this.ctx.beginPath(); this.ctx.moveTo(rx - Math.cos(ang) * len, ry - Math.sin(ang) * len); this.ctx.lineTo(rx, ry); this.ctx.stroke();
+                this.ctx.fillStyle = '#ccfbf1';
+                this.ctx.beginPath(); this.ctx.moveTo(rx + Math.cos(ang) * 4, ry + Math.sin(ang) * 4);
+                this.ctx.lineTo(rx + Math.cos(ang + 2.5) * 5, ry + Math.sin(ang + 2.5) * 5); this.ctx.lineTo(rx + Math.cos(ang - 2.5) * 5, ry + Math.sin(ang - 2.5) * 5);
+                this.ctx.closePath(); this.ctx.fill(); this.ctx.lineWidth = 1;
+            } else if (p.type === 'puff') {
+                this.ctx.fillStyle = p.color; this.ctx.globalAlpha = Math.max(0, p.life) * 0.45;
+                this.ctx.beginPath(); this.ctx.arc(rx, ry, p.r, 0, Math.PI * 2); this.ctx.fill();
             } else if (p.type === 'converge') {
                 this.ctx.fillStyle = p.color; this.ctx.globalAlpha = p.life;
                 this.ctx.beginPath(); this.ctx.arc(rx, ry, 3, 0, Math.PI*2); this.ctx.fill();
@@ -536,22 +607,112 @@ export const renderMethods = {
     },
 
     // [old] 
+    // Divine Shield: a slowly turning gold bubble. Bone Armor: six orbiting bones and a bone-white bar.
+    renderHeroShields(cx, cy) {
+        const p = this.player, ctx = this.ctx, t = performance.now();
+        if (p.immuneTurns > 0) {
+            ctx.save();
+            ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 2; ctx.globalAlpha = 0.55;
+            ctx.beginPath(); ctx.arc(cx, cy, 19, 0, Math.PI * 2); ctx.stroke();
+            ctx.globalAlpha = 0.9; ctx.setLineDash([6, 8]); ctx.lineDashOffset = -t * 0.02;
+            ctx.beginPath(); ctx.arc(cx, cy, 19, 0, Math.PI * 2); ctx.stroke();
+            ctx.restore();
+        }
+        if (p.boneShield > 0) {
+            ctx.save(); ctx.fillStyle = '#e7e5e4';
+            for (let i = 0; i < 6; i++) {
+                const a = t * 0.002 + i * Math.PI / 3;
+                ctx.save(); ctx.translate(cx + Math.cos(a) * 18, cy + Math.sin(a) * 18 * 0.8); ctx.rotate(a);
+                ctx.fillRect(-3, -1, 6, 2); ctx.beginPath(); ctx.arc(-3, 0, 1.6, 0, Math.PI * 2); ctx.arc(3, 0, 1.6, 0, Math.PI * 2); ctx.fill();
+                ctx.restore();
+            }
+            const w = 24, frac = Math.max(0, Math.min(1, p.boneShield / (p.boneShieldMax || p.boneShield)));
+            ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(cx - w / 2, cy - 22, w, 3);
+            ctx.fillStyle = '#e7e5e4'; ctx.fillRect(cx - w / 2, cy - 22, w * frac, 3);
+            ctx.restore();
+        }
+    },
+
     triggerCameraShake(intensity, duration) {
         const scale = this.settings ? this.settings.shake : 1;
-        if (scale <= 0) return;
-        this.cameraShake.intensity = intensity * scale;
+        if (scale <= 0 || this.calmMotion()) return; // Reduce Motion: no screen shake (spec 5.11)
+        this.cameraShake.intensity = intensity * scale * ((this.fxMods && this.fxMods.shakeMul) || 1); // Tier IV+: harder
         this.cameraShake.duration = duration;
     },
 
-    // [old] 
-    triggerHitFlash(entity) { entity.hitFlash = 1; if (entity.aware === false) entity.aware = true; },
+    // Ranger aim overlay (spec 5.11): while hovering the map (or just after a tap shot), a faint teal
+    // outline on tiles in range with a clear line, and a crosshair on every enemy you can hit.
+    // Smoke clouds (grey haze) and holy zones, drawn over the floor
+    renderFieldEffects(ox, oy) {
+        const T = this.tileSize, ctx = this.ctx;
+        const clouds = this.smokeClouds || [], zones = this.zones || [];
+        if (!clouds.length && !zones.length) return;
+        ctx.save();
+        const t = Date.now() * 0.002;
+        zones.forEach(z => {
+            if (z.sanctuary) {
+                // Sanctuary: a soft gold circle over its radius
+                const cx = (z.x + 0.5) * T + ox, cy = (z.y + 0.5) * T + oy, rad = (z.r + 0.5) * T;
+                ctx.fillStyle = `rgba(253, 224, 71, ${0.1 + 0.04 * Math.sin(t * 2)})`; ctx.strokeStyle = 'rgba(253, 230, 138, 0.55)';
+                ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                return;
+            }
+            ctx.fillStyle = z.burnFloor ? `rgba(249, 115, 22, ${0.3 + 0.1 * Math.sin(t * 3)})` : `rgba(250, 204, 21, ${0.12 + 0.05 * Math.sin(t * 2)})`; ctx.strokeStyle = z.burnFloor ? 'rgba(251, 146, 60, 0.7)' : 'rgba(253, 230, 138, 0.45)';
+            for (let y = z.y - z.r; y <= z.y + z.r; y++) for (let x = z.x - z.r; x <= z.x + z.r; x++) {
+                if (!this.fog[y] || this.fog[y][x] !== 2) continue;
+                ctx.fillRect(x * T + ox, y * T + oy, T, T);
+            }
+            ctx.strokeRect((z.x - z.r) * T + ox + 0.5, (z.y - z.r) * T + oy + 0.5, (z.r * 2 + 1) * T - 1, (z.r * 2 + 1) * T - 1);
+        });
+        clouds.forEach(c => {
+            for (let y = c.y - 1; y <= c.y + 1; y++) for (let x = c.x - 1; x <= c.x + 1; x++) {
+                if (!this.fog[y] || this.fog[y][x] !== 2) continue;
+                const a = 0.28 + 0.08 * Math.sin(t + x * 1.7 + y * 2.3);
+                ctx.fillStyle = `rgba(156, 163, 175, ${a})`;
+                ctx.beginPath(); ctx.arc((x + 0.5) * T + ox, (y + 0.5) * T + oy, T * 0.62, 0, Math.PI * 2); ctx.fill();
+            }
+        });
+        ctx.restore();
+    },
+
+    renderRangerAim(ox, oy) {
+        const p = this.player;
+        if (!p || p.classType !== 'ranger' || p.hp <= 0) return;
+        if (!this.hoverTile && !(this.aimFlashUntil && Date.now() < this.aimFlashUntil)) return;
+        const T = this.tileSize, R = this.getShotRange(), ctx = this.ctx;
+        ctx.save();
+        ctx.fillStyle = 'rgba(45, 212, 191, 0.12)'; ctx.strokeStyle = 'rgba(45, 212, 191, 0.35)'; ctx.lineWidth = 1;
+        for (let y = p.y - R; y <= p.y + R; y++) {
+            for (let x = p.x - R; x <= p.x + R; x++) {
+                if (y < 0 || y >= this.mapHeight || x < 0 || x >= this.mapWidth) continue;
+                if (x === p.x && y === p.y) continue;
+                if (this.map[y][x] === 0 || this.fog[y][x] !== 2) continue;
+                if (!this.hasClearLine(p.x, p.y, x, y)) continue;
+                ctx.fillRect(x * T + ox, y * T + oy, T, T);
+                ctx.strokeRect(x * T + ox + 0.5, y * T + oy + 0.5, T - 1, T - 1);
+            }
+        }
+        ctx.strokeStyle = '#5eead4'; ctx.lineWidth = 2;
+        for (const e of this.getShootTargets()) {
+            const cx = (e.visualX + 0.5) * T + ox, cy = (e.visualY + 0.5) * T + oy, r = T * 0.35;
+            ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(cx - r - 4, cy); ctx.lineTo(cx - r + 3, cy); ctx.moveTo(cx + r - 3, cy); ctx.lineTo(cx + r + 4, cy);
+            ctx.moveTo(cx, cy - r - 4); ctx.lineTo(cx, cy - r + 3); ctx.moveTo(cx, cy + r - 3); ctx.lineTo(cx, cy + r + 4);
+            ctx.stroke();
+        }
+        ctx.restore();
+    },
 
     // [old] 
-    triggerKnockback(entity, fromX, fromY) {
+    triggerHitFlash(entity) { entity.hitFlash = 1; if (entity.aware === false) { entity.aware = true; if (entity !== this.player) entity.alertUntil = this.fxNow() + 900; } if (entity.search) delete entity.search; },
+
+    // [old] 
+    triggerKnockback(entity, fromX, fromY, strength = 5) {
         const dx = entity.x - fromX, dy = entity.y - fromY;
         const dist = Math.hypot(dx, dy) || 1;
-        entity.knockX = (dx / dist) * 5;
-        entity.knockY = (dy / dist) * 5;
+        entity.knockX = (dx / dist) * strength;
+        entity.knockY = (dy / dist) * strength;
     },
 
     // [old] 
@@ -583,7 +744,7 @@ export const renderMethods = {
     spawnLevelUpParticles() { for(let i=0;i<40;i++) this.particles.push({x:(this.player.x+0.5)*this.tileSize,y:(this.player.y+0.5)*this.tileSize,vx:(Math.random()-0.5)*6,vy:-Math.random()*5-2,life:1.2,decay:0.03,color:'#eab308',size:Math.random()*4+2,type:'dust'}); },
 
     // [old] 
-    spawnDamageNumber(x, y, text, color) { this.particles.push({x:(x+0.5)*this.tileSize+(Math.random()-0.5)*10,y:y*this.tileSize,vx:(Math.random()-0.5)*1.4,vy:-1.4,life:1,decay:0.025,color,text,type:'text',scale:1.8}); },
+    spawnDamageNumber(x, y, text, color) { if (text === '-0') return; /* a fully blocked hit shows IMMUNE or nothing */ this.particles.push({x:(x+0.5)*this.tileSize+(Math.random()-0.5)*10,y:y*this.tileSize,vx:(Math.random()-0.5)*1.4,vy:-1.4,life:1,decay:0.025,color,text,type:'text',scale:1.8}); },
 
     // [old] 
     spawnSparks(x, y) {
@@ -609,6 +770,19 @@ export const renderMethods = {
             const angle = Math.random() * Math.PI * 2; const spd = 1 + Math.random() * 4;
             this.particles.push({ x: cx, y: cy, vx: Math.cos(angle)*spd, vy: Math.sin(angle)*spd, z: 0, vz: Math.random()*3+1, gravity: 0.15, bounce: 0.4, friction: 0.9, life: 1, decay: 0.02+Math.random()*0.02, color: enemy.color, size: Math.random()*3+2, type: 'dust' });
         }
+    },
+
+    // Ranger shot (spec 5.11): a teal streak at ~25 ms per tile with a fading trail; sparks on arrival.
+    // Visual only: the hit was already resolved when the shot was taken.
+    spawnArrowShot(fromX, fromY, toX, toY) {
+        const T = this.tileSize, tiles = Math.max(1, Math.max(Math.abs(toX - fromX), Math.abs(toY - fromY)));
+        this.particles.push({ type: 'arrow', x: (fromX + 0.5) * T, y: (fromY + 0.5) * T, sx: (fromX + 0.5) * T, sy: (fromY + 0.5) * T,
+            tx: (toX + 0.5) * T, ty: (toY + 0.5) * T, hitX: toX, hitY: toY, t: 0, dur: 25 * tiles, life: 1, color: '#2dd4bf' });
+    },
+
+    // Point-blank shot: a short puff at the target, no flight
+    spawnPointBlankPuff(x, y) {
+        this.particles.push({ type: 'puff', x: (x + 0.5) * this.tileSize, y: (y + 0.5) * this.tileSize, r: 4, vr: 1.6, life: 0.8, decay: 0.08, color: '#99f6e4' });
     },
 
     // [old] 
@@ -801,6 +975,14 @@ export const renderMethods = {
                 const step = 8 * s;
                 if (dist < Math.max(5, step)) { p.life = 0; if(p.cb) p.cb(); }
                 else { p.x += (dx/dist)*step; p.y += (dy/dist)*step; }
+            } else if (p.type === 'arrow') {
+                p.t += dt;
+                const k = Math.min(1, p.t / p.dur);
+                p.x = p.sx + (p.tx - p.sx) * k; p.y = p.sy + (p.ty - p.sy) * k;
+                this.particles.push({ x: p.x, y: p.y, vx: 0, vy: 0, life: 0.5, decay: 0.09, color: p.color, size: 2, type: 'trail' });
+                if (k >= 1) { p.life = 0; this.spawnSparks(p.hitX, p.hitY); }
+            } else if (p.type === 'puff') {
+                p.r += p.vr * s; p.vr *= Math.pow(0.9, s); p.life -= p.decay * s;
             } else if (p.type === 'converge') {
                 const dx = p.tx - p.x, dy = p.ty - p.y;
                 const dist = Math.hypot(dx, dy);
