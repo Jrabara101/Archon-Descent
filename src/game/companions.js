@@ -9,8 +9,8 @@ const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
 const sum = (list, key) => list.reduce((s, e) => s + (e[key] || 0), 0);
 
 // Skill / ultimate id -> engine method. An id with no entry fires nothing (data-only companions are safe).
-const SKILL_HANDLERS = { pounce: 'companionPounce', cinder_breath: 'companionCinderBreath' };
-const ULT_HANDLERS = { alpha_howl: 'ultAlphaHowl', wyrmfire: 'ultWyrmfire' };
+const SKILL_HANDLERS = { pounce: 'companionPounce', cinder_breath: 'companionCinderBreath', intercept: 'companionIntercept', flare: 'companionFlare', mending_dust: 'companionMendingDust' };
+const ULT_HANDLERS = { alpha_howl: 'ultAlphaHowl', wyrmfire: 'ultWyrmfire', titan_wall: 'ultTitanWall', soulbloom: 'ultSoulbloom', sanctuary: 'ultSanctuary' };
 
 export const companionMethods = {
     companionsAllowed() { return !this.trialMode; },
@@ -85,6 +85,7 @@ export const companionMethods = {
             c.barked = {};
             this.refreshCompanionStats(c);
             if (!c.down) c.hp = c.maxHp; // a new floor patches up everyone still standing
+            this.companionKitFloorStart(c);
         });
         this.placeCompanionsNearPlayer(list);
     },
@@ -131,6 +132,7 @@ export const companionMethods = {
     companionTurn(c) {
         if (c.down) { this.companionFollow(c); return; }
         if (c.skillCd > 0) c.skillCd--;
+        this.tickCompanionKit(c);
         if (c.wyrmTurns > 0 && --c.wyrmTurns === 0) c.icon = COMPANION_DB[c.cid].icon;
         const stunned = this.processStatuses(c);
         if (c.hp <= 0) { this.knockDownCompanion(c, 'its wounds'); return; }
@@ -145,7 +147,7 @@ export const companionMethods = {
         if (stunned) return;
         const n = companionActions(c.spd, Math.max(1, this.player.turnNo || 0));
         for (let i = 0; i < n && !c.down && this.player.hp > 0; i++) this.companionAct(c);
-        if (!c.down && !this.settings.manualCompanionUlt && c.gauge >= GAUGE_MAX && this.ultimateTargets(c, 4).length > 0) this.fireCompanionUltimate(c);
+        if (!c.down && !this.settings.manualCompanionUlt && c.gauge >= GAUGE_MAX && this.companionAutoUlt(c)) this.fireCompanionUltimate(c);
     },
 
     companionAct(c) {
@@ -261,6 +263,13 @@ export const companionMethods = {
                 if (e.slot === 'armor' && e.kind === 'onHitStatus' && attacker.hp > 0 && Math.random() < e.chance) this.applyStatus(attacker, e.status, e.turns, { source: c.name });
             }
         }
+        // Titan Wall: the golem hands back a share of what it took
+        if (c.reflect > 0 && attacker && !attacker.dying && attacker.hp > 0 && dmg > 0) {
+            const ret = this.applyDamageToEnemy(attacker, Math.max(1, Math.floor(dmg * c.reflect / 100)));
+            attacker.hp -= ret;
+            this.triggerHitFlash(attacker);
+            this.spawnDamageNumber(attacker.x, attacker.y, `-${ret}`, '#a8b59a');
+        }
         for (const e of effs) if (e.slot === 'armor' && e.kind === 'goldOnHit') this.player.gold += e.amount;
         if (c.hp <= 0) this.knockDownCompanion(c, sourceName);
         return dmg;
@@ -335,7 +344,7 @@ export const companionMethods = {
 
     companionSkillMods(c) {
         const mods = this.companionEffects(c, null, 'skillMod');
-        return { mult: 1 + sum(mods, 'dmgPct') / 100, statuses: mods.filter(m => m.addStatus).map(m => m.addStatus) };
+        return { mult: 1 + sum(mods, 'dmgPct') / 100, dmgPct: sum(mods, 'dmgPct'), extra: sum(mods, 'extraTurns'), statuses: mods.filter(m => m.addStatus).map(m => m.addStatus) };
     },
 
     // Enemies within range (Chebyshev) with a clear line from the companion, nearest first.

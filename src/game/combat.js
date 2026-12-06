@@ -27,7 +27,8 @@ export const combatMethods = {
         if (this.player.immuneTurns > 0) { this.spawnDamageNumber(this.player.x, this.player.y, 'IMMUNE', '#fde68a'); this.fxShieldRipple(this.player.x, this.player.y); return 0; }
         // Titan Wall (Bulwark Golem): immune first, so nothing below is consumed by a blocked hit
         if (this.isPlayerImmune()) { this.spawnDamageNumber(this.player.x, this.player.y, 'IMMUNE', '#a8b59a'); return 0; }
-        // (Task 3: the Stoneskin block goes here, after immunity and before the Sanctuary clamp)
+        // Stoneskin (Bulwark Golem): the first hit of the floor is blocked outright
+        if (this.stoneskinBlock()) { this.spawnDamageNumber(this.player.x, this.player.y, 'Stoneskin!', '#a8b59a'); return 0; }
         let dmg = rawDmg * this.getIncomingDamageMultiplier() * this.companionGuardMult();
         if (this.relics.includes('glass_cannon')) dmg *= 1.15;
         if (this.activeMutators && this.activeMutators.includes('glass')) dmg *= 1.3;

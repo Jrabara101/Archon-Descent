@@ -72,8 +72,8 @@ export const COMPANION_DB = {
         base: { hp: 110, atk: 5, def: 10, spd: 70, crit: 3 },
         favouriteFood: 'iron_ore', unlockCost: 150,
         passive: { id: 'stoneskin', name: 'Stoneskin', desc: 'Blocks the first 1 hit on you each floor (2 hits at Tier IV).', value: 1, t4Value: 2 },
-        skill: { id: 'intercept', name: 'Intercept', desc: 'Taunts foes in view for 2 turns, drawing their attacks.', cooldown: 6 },
-        ultimate: { id: 'titan_wall', name: 'Titan Wall', desc: 'You are immune for 3 turns while the Golem reflects 50% of damage.', t5Desc: 'The wall ends with a stunning shockwave.' },
+        skill: { id: 'intercept', name: 'Intercept', desc: 'Taunts aware foes within 3 tiles for 2 turns; nearby foes in melee turn on the Golem. Needs a foe next to you.', cooldown: 6 },
+        ultimate: { id: 'titan_wall', name: 'Titan Wall', desc: 'You are immune for 3 turns while the Golem reflects 50% of the damage it takes.', t5Desc: 'The wall ends with a shockwave that stuns foes within 2 tiles of the Golem for 1 turn.' },
         barks: {
             boss: 'The golem plants its feet and grinds its jaw.',
             lowHp: 'Cracks spider across the golem.',
@@ -89,8 +89,8 @@ export const COMPANION_DB = {
         base: { hp: 35, atk: 4, def: 1, spd: 130, crit: 5 },
         favouriteFood: 'candle_wax', unlockCost: 120,
         passive: { id: 'glimmer', name: 'Glimmer', desc: '+1 MP every 3 turns (every 2 turns at Tier IV).', value: 3, t4Value: 2 },
-        skill: { id: 'flare', name: 'Flare', desc: 'Reveals traps and secrets in a wide radius.', cooldown: 8 },
-        ultimate: { id: 'soulbloom', name: 'Soulbloom', desc: 'Reveals the whole floor and restores 50% of your MP.', t5Desc: 'Also reveals treasure and stuns foes in view for 1 turn.' },
+        skill: { id: 'flare', name: 'Flare', desc: 'Reveals the map and any secret walls within 6 tiles of the Wisp.', cooldown: 8 },
+        ultimate: { id: 'soulbloom', name: 'Soulbloom', desc: 'Reveals the whole floor and restores 50% of your MP.', t5Desc: 'Also stuns foes in view for 1 turn.' },
         barks: {
             boss: 'The wisp flickers and shrinks behind you.',
             lowHp: 'The wisp gutters, its light thin.',
@@ -123,8 +123,8 @@ export const COMPANION_DB = {
         base: { hp: 40, atk: 3, def: 2, spd: 110, crit: 5 },
         favouriteFood: 'nectar', unlockCost: 180,
         passive: { id: 'purify', name: 'Purify', desc: 'Removes 1 debuff from you every 5 turns (every 3 at Tier IV).', value: 5, t4Value: 3 },
-        skill: { id: 'mending_dust', name: 'Mending Dust', desc: 'Heals you for 20% of your max HP.', cooldown: 6 },
-        ultimate: { id: 'sanctuary', name: 'Sanctuary', desc: 'A 3-tile zone for 5 turns: you heal 10% per turn and shrug off debuffs.', t5Desc: 'Inside the zone you cannot fall below 1 HP.' },
+        skill: { id: 'mending_dust', name: 'Mending Dust', desc: 'Heals you for 20% of your max HP when you are below 60% HP.', cooldown: 6 },
+        ultimate: { id: 'sanctuary', name: 'Sanctuary', desc: 'A 3-tile zone for 5 turns: you heal 10% per turn and shrug off debuffs.', t5Desc: 'Inside the zone you cannot fall below 1 HP (lasts 5 turns).' },
         barks: {
             boss: 'The moth trembles and tucks behind your shoulder.',
             lowHp: 'The moth flutters weakly, wings torn.',

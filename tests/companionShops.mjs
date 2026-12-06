@@ -216,8 +216,8 @@ check('Chompers: Venison gives FAVOURITE_AFFECTION (30), Gold Coins 45', r.after
 
 r = await run(async () => {
     const g = window.game;
-    g.meta.companions = { ...g.meta.companions, golem: { unlocked: true, tier: 1, bondXp: 0 } };
-    window.__setup(['golem']);
+    g.meta.companions = { ...g.meta.companions, nyx: { unlocked: true, tier: 1, bondXp: 0 } };
+    window.__setup(['nyx']);
     const c = g.companions()[0];
     c.level = 6; c.gauge = 100; c.skillCd = 0; g.refreshCompanionStats(c);
     const e = window.__foe(g.player.x + 2, g.player.y); e.aware = true;
@@ -228,7 +228,7 @@ r = await run(async () => {
         return { err, fired, gauge: c.gauge, cd: c.skillCd };
     } catch (x) { return { err: String(x) }; }
 });
-check('golem party plays 5 turns beside an aware foe, no errors; ultimate/skill do nothing', !r.err && r.fired === false && r.gauge === 100 && r.cd === 0, JSON.stringify(r));
+check('nyx party (kit not built yet) plays 5 turns beside an aware foe, no errors; ultimate/skill do nothing', !r.err && r.fired === false && r.gauge === 100 && r.cd === 0, JSON.stringify(r));
 
 check('no page errors', errors.length === 0, errors.join(' | '));
 await browser.close();

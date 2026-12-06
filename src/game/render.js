@@ -45,6 +45,16 @@ export const renderMethods = {
                     }
                 } else if (tile === 0 || tile === 9 || tile === 10) { // Secret and class-locked walls look like ordinary rock
                     this.ctx.drawImage(this.textures.wallCanvas, (variant%3)*this.tileSize, 0, this.tileSize, this.tileSize, x*this.tileSize+ox, y*this.tileSize+oy, this.tileSize, this.tileSize);
+                    if (tile === 9 && this.secretWalls.some(w => w.x === x && w.y === y && w.revealed)) { // Lantern Wisp's flare shows the crack
+                        const px = x*this.tileSize+ox, py = y*this.tileSize+oy, T = this.tileSize;
+                        this.ctx.save();
+                        this.ctx.strokeStyle = '#f6c453'; this.ctx.lineWidth = 2; this.ctx.globalAlpha = 0.85;
+                        this.ctx.beginPath();
+                        this.ctx.moveTo(px + T*0.5, py + T*0.12); this.ctx.lineTo(px + T*0.4, py + T*0.38); this.ctx.lineTo(px + T*0.6, py + T*0.55);
+                        this.ctx.lineTo(px + T*0.45, py + T*0.88);
+                        this.ctx.stroke();
+                        this.ctx.restore();
+                    }
                 } else if (tile === 3) { // Stairs
                     this.ctx.fillStyle = '#1e293b'; this.ctx.fillRect(x*this.tileSize+ox, y*this.tileSize+oy, this.tileSize, this.tileSize);
                     this.ctx.strokeStyle = '#38bdf8'; this.ctx.strokeRect(x*this.tileSize+ox+4, y*this.tileSize+oy+4, this.tileSize-8, this.tileSize-8);

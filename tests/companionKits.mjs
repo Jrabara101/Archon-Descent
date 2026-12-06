@@ -271,6 +271,281 @@ r = await run(() => {
 check('skittish companion at 45% HP steps away from an adjacent foe', r.wisp.moved && !r.wisp.adj, JSON.stringify(r));
 check('a wolf at 45% HP stands and fights (contrast)', !r.wolf.moved && r.wolf.lost > 0, JSON.stringify(r));
 
+
+// ---------- Task 3: Batch A kits ----------
+await run(() => {
+    const g = window.game;
+    window.__tier = (cid, tier) => { g.meta.companions[cid] = { ...g.meta.companions[cid], unlocked: true, tier }; };
+    window.__one = (cid, { level = 6, tier = 1 } = {}) => {
+        const o = window.__arena([cid]); window.__tier(cid, tier);
+        const c = g.companions()[0]; c.level = level; g.refreshCompanionStats(c); c.hp = c.maxHp; c.skillCd = 0;
+        g.updateFOV();
+        return { ...o, c };
+    };
+});
+
+r = await run(() => {
+    const g = window.game; const out = {};
+    for (const tier of [1, 4]) {
+        const { c } = window.__one('golem', { tier });
+        g.companionFloorStart();
+        out['t' + tier] = c.stoneskin;
+    }
+    const { cx, cy, c } = window.__one('golem', { tier: 1 });
+    g.companionFloorStart();
+    g.player.hp = g.player.maxHp = 1000;
+    const a = g.damagePlayer(40), b = g.damagePlayer(40);
+    out.first = a; out.second = b; out.left = c.stoneskin;
+    // immunity does not burn a charge
+    g.companionFloorStart(); g.player.titanWall = 2; g.damagePlayer(40); out.afterImm = c.stoneskin; g.player.titanWall = 0;
+    // a downed golem blocks nothing
+    g.knockDownCompanion(c, 'test'); c.stoneskin = 1; out.down = g.damagePlayer(40);
+    return out;
+});
+check('golem stoneskin: 1 block (2 at Tier IV), blocks the first hit then hits land', r.t1 === 1 && r.t4 === 2 && r.first === 0 && r.second > 0 && r.left === 0, JSON.stringify(r));
+check('golem stoneskin: titan wall immunity does not burn a charge; downed golem blocks nothing', r.afterImm === 1 && r.down > 0, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const { cx, cy, c } = window.__one('golem');
+    window.__put(c, cx - 1, cy);
+    const near = window.__foe(cx + 1, cy, { statuses: [{ type: 'stun', turns: 99 }] });          // adjacent to the player
+    const mid = window.__foe(cx - 3, cy + 1, { statuses: [{ type: 'stun', turns: 99 }] });        // within 3 of the golem
+    const far = window.__foe(cx + 6, cy, { statuses: [{ type: 'stun', turns: 99 }] });            // 7 from the golem
+    const asleep = window.__foe(cx - 2, cy - 2, { aware: false, statuses: [{ type: 'stun', turns: 99 }] });
+    const used = g.useCompanionSkill(c);
+    const t = (e) => e.statuses.find(s => s.type === 'taunted');
+    const res = { used, cd: c.skillCd, near: t(near) && t(near).by, nearTurns: t(near) && t(near).turns, mid: !!t(mid), far: !!t(far), asleep: !!t(asleep) };
+    // no foe next to the player: not used
+    near.hp = 0; near.dying = true; g.enemies = g.enemies.filter(e => e !== near); c.skillCd = 0;
+    res.noAdj = g.useCompanionSkill(c);
+    return res;
+});
+check('golem intercept taunts aware foes within 3 of the golem, 3 turns (2 enemy actions), sets cooldown', r.used && r.cd === 6 && r.near === 'golem' && r.nearTurns === 3 && r.mid && !r.far && !r.asleep, JSON.stringify(r));
+check('golem intercept needs a foe adjacent to the player', r.noAdj === false, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const { cx, cy, c } = window.__one('golem', { level: 6, tier: 5 });
+    const undo = window.__noAvoid();
+    try {
+        window.__put(c, cx - 1, cy);
+        const foe = window.__foe(cx - 2, cy, { atk: 10 });       // next to the golem, 2 from the player
+        const far = window.__foe(cx + 7, cy, { atk: 10 });       // far from the golem (stays > 2 even after walking 3 tiles)
+        const flank = window.__foe(cx - 1, cy + 2, { atk: 10 });
+        c.gauge = 1000;
+        g.fireCompanionUltimate(c);
+        const out = { wall: g.player.titanWall, reflect: c.reflect };
+        // reflect: an enemy hitting the golem takes 50% of the damage the golem took
+        const hp0 = foe.hp; c.maxHp = c.hp = 100000;
+        const dealt = g.damageCompanion(c, 400, 'Dummy', foe);
+        out.dealt = dealt; out.back = hp0 - foe.hp;
+        const hpArr = [];
+        out.imm = [];
+        for (let i = 0; i < 3; i++) { out.imm.push(g.isPlayerImmune()); g.waitTurn(); }
+        out.afterWall = g.player.titanWall; out.reflectAfter = c.reflect;
+        const stunned = (e) => g.hasStatus(e, 'stun');
+        out.foeStunned = stunned(foe); out.flankStunned = stunned(flank); out.farStunned = stunned(far);
+        return out;
+    } finally { undo(); }
+});
+check('golem titan wall: 3 turns immune, reflect 50% while up, cleared after', r.wall === 3 && r.reflect === 50 && r.imm.join() === 'true,true,true' && r.afterWall === 0 && !r.reflectAfter, JSON.stringify(r));
+check('golem titan wall reflects 50% of damage taken', r.dealt > 0 && r.back >= Math.floor(r.dealt * 0.5) && r.back < r.dealt, JSON.stringify(r));
+check('golem titan wall T5 shockwave stuns foes within 2 of the golem only', r.foeStunned && r.flankStunned && !r.farStunned, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const { cx, cy, c } = window.__one('golem', { level: 6, tier: 1 });
+    const foe = window.__foe(cx - 2, cy, { atk: 1 }); window.__put(c, cx - 1, cy);
+    c.gauge = 1000; g.fireCompanionUltimate(c);
+    const noStun = (() => { for (let i = 0; i < 3; i++) g.waitTurn(); return !g.hasStatus(foe, 'stun'); })();
+    // auto-fire predicate
+    g.enemies = g.enemies.filter(e => e !== foe);
+    const e2 = window.__foe(cx + 1, cy, { statuses: [{ type: 'stun', turns: 99 }] });
+    c.gauge = 1000; g.player.hp = g.player.maxHp;
+    const healthy = g.companionAutoUlt(c);
+    g.player.hp = Math.floor(g.player.maxHp * 0.4);
+    const hurt = g.companionAutoUlt(c);
+    e2.x = cx + 5;
+    const hurtFar = g.companionAutoUlt(c);
+    return { noStun, healthy, hurt, hurtFar };
+});
+check('golem titan wall below T5: no shockwave', r.noStun, JSON.stringify(r));
+check('golem auto-ult: only when player < 50% HP and a foe within 2 of the player', r.healthy === false && r.hurt === true && r.hurtFar === false, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const { cx, cy, c } = window.__one('golem', { level: 6 });
+    c.gauge = 1000; g.fireCompanionUltimate(c);
+    g.waitTurn();
+    g.saveAutosave();
+    const before = g.player.titanWall;
+    g.player.titanWall = 0; g.companions()[0].reflect = 0;
+    const ok = g.resumeRun();
+    const gm = g.companions().find(x => x.cid === 'golem');
+    const out = { ok, before, after: g.player.titanWall, imm: g.isPlayerImmune(), reflect: gm && gm.reflect };
+    g.waitTurn(); g.waitTurn();
+    out.end = g.player.titanWall; out.reflectEnd = gm && gm.reflect;
+    return out;
+});
+check('titan wall survives resume', r.ok && r.before === 2 && r.after === 2 && r.imm && r.reflect === 50 && r.end === 0 && !r.reflectEnd, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const { cx, cy, c } = window.__one('golem', { level: 6 });
+    const undo = window.__noAvoid();
+    try {
+        const e = window.__foe(cx + 1, cy, { atk: 10 });
+        g.applyStatus(e, 'taunted', 99, { by: 'golem' });
+        g.knockDownCompanion(c, 'test');
+        const hp0 = g.player.hp;
+        g.waitTurn(); g.waitTurn();
+        return { lost: hp0 - g.player.hp };
+    } finally { undo(); }
+});
+check('taunt with golem down: the enemy hits the player', r.lost > 0, JSON.stringify(r));
+
+// HUD status label
+r = await run(() => {
+    const g = window.game; window.__one('golem');
+    g.player.titanWall = 2;
+    let payload = null; const oh = g.ui.hud; g.ui.hud = (p) => { payload = p; };
+    g.emitHud(); g.ui.hud = oh;
+    const st = payload && payload.statuses.find(s => s.type === 'titan_wall');
+    return { st };
+});
+check('HUD lists Titan Wall (N)', r.st && r.st.text === '(2)', JSON.stringify(r));
+
+// ---------- wisp ----------
+r = await run(() => {
+    const g = window.game; const out = {};
+    for (const tier of [1, 4]) {
+        const { c } = window.__one('wisp', { tier });
+        g.player.mp = 0; g.player.maxMp = 50;
+        const seq = [];
+        for (let i = 0; i < 6; i++) { g.companionTurn(c); seq.push(g.player.mp); }
+        out['t' + tier] = seq;
+    }
+    const { c } = window.__one('wisp', { tier: 1 });
+    g.player.maxMp = 50; g.player.mp = 50; for (let i = 0; i < 6; i++) g.companionTurn(c);
+    out.cap = g.player.mp;
+    g.player.mp = 0; g.knockDownCompanion(c, 'test'); for (let i = 0; i < 6; i++) g.companionTurn(c);
+    out.down = g.player.mp;
+    return out;
+});
+check('wisp glimmer: +1 MP every 3 turns (2 at Tier IV), capped, none when down',
+    r.t1.join() === '0,0,1,1,1,2' && r.t4.join() === '0,1,1,2,2,3' && r.cap === 50 && r.down === 0, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const { cx, cy, c } = window.__one('wisp', { level: 3 });
+    window.__put(c, cx, cy);
+    const logs = []; const ol = g.logMessage; g.logMessage = (m, k) => { logs.push(m); return ol.call(g, m, k); };
+    try {
+        // an unexplored pocket and a secret wall within 6; another secret wall 9 away
+        for (let y = 0; y < g.mapHeight; y++) for (let x = 0; x < g.mapWidth; x++) g.fog[y][x] = 0;
+        g.fog[cy][cx] = 2;
+        g.map[cy][cx + 4] = 9; g.map[cy][cx + 7 + 2] = 9;
+        g.secretWalls.push({ x: cx + 4, y: cy }, { x: cx + 9, y: cy });
+        const used = g.useCompanionSkill(c);
+        const res = {
+            used, cd: c.skillCd, near: g.fog[cy + 6][cx - 6] > 0, edge: g.fog[cy][cx + 6] > 0, beyond: g.fog[cy][cx + 7] === 0,
+            s1: g.secretWalls.find(w => w.x === cx + 4).revealed === true, s2: !g.secretWalls.find(w => w.x === cx + 9).revealed,
+            log: logs.filter(m => /flare shows a hidden passage/.test(m)).length
+        };
+        // fully explored with nothing hidden: not used
+        c.skillCd = 0; g.secretWalls.forEach(w => { w.revealed = true; });
+        for (let y = 0; y < g.mapHeight; y++) for (let x = 0; x < g.mapWidth; x++) g.fog[y][x] = 1;
+        res.nothing = g.useCompanionSkill(c);
+        res.saved = JSON.parse(JSON.stringify(g.serializeRun())).secretWalls.some(w => w.revealed);
+        return res;
+    } finally { g.logMessage = ol; }
+});
+check('wisp flare reveals secret: fog within 6, secret walls revealed, log, cooldown', r.used && r.cd === 8 && r.near && r.edge && r.beyond && r.s1 && r.s2 && r.log === 1, JSON.stringify(r));
+check('wisp flare is not used when nothing is hidden; reveal saves', r.nothing === false && r.saved, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const out = {};
+    for (const tier of [1, 5]) {
+        const { cx, cy, c } = window.__one('wisp', { level: 6, tier });
+        g.player.maxMp = 80; g.player.mp = 10;
+        const foe = window.__foe(cx + 2, cy, { statuses: [] });
+        g.updateFOV();
+        let zeros = 0; for (let y = 0; y < g.mapHeight; y++) for (let x = 0; x < g.mapWidth; x++) if (g.fog[y][x] === 0) zeros++;
+        out['z' + tier] = zeros > 0;
+        c.gauge = 1000; g.fireCompanionUltimate(c);
+        let after = 0; for (let y = 0; y < g.mapHeight; y++) for (let x = 0; x < g.mapWidth; x++) if (g.fog[y][x] === 0) after++;
+        out['after' + tier] = after; out['mp' + tier] = g.player.mp;
+        out['stun' + tier] = g.hasStatus(foe, 'stun'); out['stunTurns' + tier] = (foe.statuses.find(s => s.type === 'stun') || {}).turns;
+    }
+    const { cx, cy, c } = window.__one('wisp', { level: 6 });
+    g.player.maxMp = 100; g.player.mp = 100;
+    // explored >= 60% and MP healthy: no auto fire
+    for (let y = 0; y < g.mapHeight; y++) for (let x = 0; x < g.mapWidth; x++) if (g.fog[y][x] === 0) g.fog[y][x] = 1;
+    out.autoFull = g.companionAutoUlt(c);
+    g.player.mp = 20; out.autoLowMp = g.companionAutoUlt(c);
+    g.player.mp = 100;
+    for (let y = 0; y < g.mapHeight; y++) for (let x = 0; x < g.mapWidth; x++) g.fog[y][x] = 0;
+    out.autoUnexplored = g.companionAutoUlt(c);
+    return out;
+});
+check('wisp soulbloom: whole floor explored, +50% max MP', r.z1 && r.after1 === 0 && r.mp1 === 50, JSON.stringify(r));
+check('wisp soulbloom: only Tier V stuns foes in view (1 turn = 2 ticks)', !r.stun1 && r.stun5 && r.stunTurns5 === 2 && r.after5 === 0, JSON.stringify(r));
+check('wisp auto-ult: < 60% explored or < 30% MP only', r.autoFull === false && r.autoLowMp === true && r.autoUnexplored === true, JSON.stringify(r));
+
+// ---------- moth ----------
+r = await run(() => {
+    const g = window.game; const out = {};
+    for (const tier of [1, 4]) {
+        const { c } = window.__one('moth', { tier });
+        g.player.statuses = [{ type: 'poison', turns: 9 }, { type: 'burn', turns: 9 }, { type: 'haste', turns: 9 }, { type: 'bleed', turns: 9 }, { type: 'chill', turns: 9 }];
+        const seq = [];
+        for (let i = 0; i < 10; i++) { g.companionTurn(c); seq.push(g.player.statuses.map(s => s.type).join('/')); }
+        out['t' + tier] = seq;
+    }
+    return out;
+});
+check('moth purify: oldest debuff every 5 turns (3 at Tier IV), buffs untouched',
+    r.t1[3] === 'poison/burn/haste/bleed/chill' && r.t1[4] === 'burn/haste/bleed/chill' && r.t1[9] === 'haste/bleed/chill'
+    && r.t4[1] === 'poison/burn/haste/bleed/chill' && r.t4[2] === 'burn/haste/bleed/chill' && r.t4[5] === 'haste/bleed/chill' && r.t4[8] === 'haste/chill', JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const { c } = window.__one('moth', { level: 3 });
+    g.player.maxHp = 200; g.player.hp = 190;
+    const healthy = g.useCompanionSkill(c);
+    g.player.hp = 100; c.skillCd = 0;
+    const used = g.useCompanionSkill(c); const hp1 = g.player.hp;
+    g.player.hp = 100; c.skillCd = 0;
+    g.player.hp = 100;
+    const old = g.companionSkillMods; g.companionSkillMods = function (x) { return { ...old.call(this, x), dmgPct: 10 }; };
+    g.useCompanionSkill(c); const hp2 = g.player.hp; g.companionSkillMods = old;
+    return { healthy, used, cd: c.skillCd, hp1, hp2 };
+});
+check('moth mending dust: below 60% HP only, heals 20% max HP (+skill-mod %)', r.healthy === false && r.used && r.cd === 6 && r.hp1 === 140 && r.hp2 === 160, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const out = {};
+    for (const tier of [1, 5]) {
+        const { cx, cy, c } = window.__one('moth', { level: 6, tier });
+        g.zones = [];
+        c.gauge = 1000; g.fireCompanionUltimate(c);
+        const z = g.zones.find(x => x.sanctuary);
+        out['z' + tier] = z && { x: z.x - cx, y: z.y - cy, turns: z.turns, floorOne: z.floorOne };
+        g.player.maxHp = 1000; g.player.hp = 50;
+        out['hit' + tier] = g.damagePlayer(100000); out['hp' + tier] = g.player.hp;
+    }
+    const { c } = window.__one('moth', { level: 6 });
+    g.player.maxHp = 100; g.player.hp = 100; c.gauge = 1000;
+    out.autoHealthy = g.companionAutoUlt(c);
+    g.player.hp = 40; out.autoHurt = g.companionAutoUlt(c);
+    return out;
+});
+check('moth sanctuary: 5 turns at the player, floorOne only at Tier V',
+    r.z1 && r.z1.turns === 5 && !r.z1.floorOne && r.hp1 === 0 && r.z5 && r.z5.turns === 5 && r.z5.floorOne && r.hp5 === 1, JSON.stringify(r));
+check('moth sanctuary auto-ult only below 50% HP', r.autoHealthy === false && r.autoHurt === true, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const { c } = window.__one('wolf', { level: 6 });
+    const foe = window.__foe(g.player.x + 3, g.player.y, { statuses: [{ type: 'stun', turns: 99 }] });
+    g.updateFOV();
+    return { wolfAuto: g.companionAutoUlt(c), };
+});
+check('default auto-ult rule (wolf): an aware foe in view within 4', r.wolfAuto === true, JSON.stringify(r));
+
 check('no page errors', errors.length === 0, errors.join(' | '));
 await browser.close();
 process.exit(failed ? 1 : 0);

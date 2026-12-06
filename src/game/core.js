@@ -418,6 +418,7 @@ export class DungeonEngine {
             statuses: [
                 ...(p.statuses || []).map(s => ({ type: s.type, turns: s.turns })),
                 ...(p.immuneTurns > 0 ? [{ type: 'immune', turns: p.immuneTurns }] : []),
+                ...(p.titanWall > 0 ? [{ type: 'titan_wall', text: `(${p.titanWall})` }] : []),
                 ...(p.boneShield > 0 ? [{ type: 'bone_armor', text: `${p.boneShield} HP` }] : []),
             ],
             talents: this.talents.map(id => TALENT_DEFS[id] || { id, name: id, icon: '⚡', desc: '' }),
