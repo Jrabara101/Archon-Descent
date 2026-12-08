@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pause, Backpack, X, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, ArrowUpLeft, ArrowUpRight, ArrowDownLeft, ArrowDownRight, Hourglass, Target } from 'lucide-react';
+import { Pause, Backpack, X, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, ArrowUpLeft, ArrowUpRight, ArrowDownLeft, ArrowDownRight, Hourglass, Target, Plus, Minus } from 'lucide-react';
 import { useStore } from '../bridge/store.js';
 import { getEngine, useMeta } from '../bridge/engine.js';
 import { Meter, ItemGlyph, GameIcon, itemStatLine, formatTime } from './ui.jsx';
@@ -239,11 +239,7 @@ function Vitals({ hud }) {
     // The C key fires the first ready companion (fireCompanionUltimate with no argument), so only that row/chip says (C)
     const cTarget = party.find(a => a.ultReady);
     return (
-        <section className="vitals" aria-label="Character status" style={{ '--cls': hud.color }}>
-            <div className="vitals__head">
-                <span className="vitals__class">{CLASS_INFO[hud.classType].name}</span>
-                <span className="vitals__lvl">Level {hud.lvl}</span>
-            </div>
+        <section className="vitals" aria-label={`${CLASS_INFO[hud.classType].name}, level ${hud.lvl} status`} style={{ '--cls': hud.color }}>
             <Meter label="HP" value={hud.hp} max={hud.maxHp} tone="hp" compact />
             <Meter label="MP" value={hud.mp} max={hud.maxMp} tone="mp" compact />
             <Meter label="XP" value={hud.xp} max={hud.xpNeeded} tone="xp" compact showText={false} />
@@ -273,15 +269,18 @@ function TopBar({ hud, onCharacter }) {
     const [where, kind] = (hud.depthLabel || '').split(' - ');
     return (
         <header className="topbar">
-            <div className="topbar__where">
-                <span className="topbar__depth">{where}</span>
-                {kind && <span className="topbar__biome">{kind.toLowerCase()}</span>}
-                <span className="topbar__time num" aria-label="Run time"><Hourglass size={13} aria-hidden="true" /> {formatTime(hud.timeMs)}</span>
-                {hud.bounty && (
-                    <span className={`topbar__bounty${hud.bounty.failed ? ' topbar__bounty--failed' : ''}`} title={hud.bounty.desc}>
-                        <Target size={13} aria-hidden="true" /> {hud.bounty.name}{hud.bounty.progress ? ` ${hud.bounty.progress}` : ''}{hud.bounty.failed ? ' · failed' : ''}
-                    </span>
-                )}
+            <div className="topbar__left">
+                <div className="topbar__where">
+                    <span className="topbar__depth">{where}</span>
+                    {kind && <span className="topbar__biome">{kind.toLowerCase()}</span>}
+                    <span className="topbar__time num" aria-label="Run time"><Hourglass size={13} aria-hidden="true" /> {formatTime(hud.timeMs)}</span>
+                    {hud.bounty && (
+                        <span className={`topbar__bounty${hud.bounty.failed ? ' topbar__bounty--failed' : ''}`} title={hud.bounty.desc}>
+                            <Target size={13} aria-hidden="true" /> {hud.bounty.name}{hud.bounty.progress ? ` ${hud.bounty.progress}` : ''}{hud.bounty.failed ? ' · failed' : ''}
+                        </span>
+                    )}
+                </div>
+                <Vitals hud={hud} />
             </div>
             <div className="topbar__actions">
                 <span className="topbar__gold num" aria-label={`${hud.gold} gold`}><GameIcon iconKey="coin" /> {hud.gold}</span>
@@ -289,6 +288,50 @@ function TopBar({ hud, onCharacter }) {
                 <button className="icon-btn" onClick={() => engine && engine.togglePause()} aria-label="Pause (Esc)" title="Pause (Esc)"><Pause size={20} /></button>
             </div>
         </header>
+    );
+}
+
+function ZoomControls({ hud }) {
+    const engine = getEngine();
+    const zoom = hud.zoom ?? 100;
+    const min = hud.zoomMin ?? 15;
+    const max = hud.zoomMax ?? 200;
+    const isFit = !!hud.zoomIsFit;
+    const toggleLabel = Math.abs(zoom - 100) <= 5
+        ? 'Zoom out to fit full dungeon floor'
+        : 'Reset dungeon zoom to 100%';
+    return (
+        <div className="zoom-controls" role="group" aria-label="Dungeon floor zoom">
+            <button
+                type="button"
+                className="zoom-btn zoom-btn--out"
+                onClick={() => engine && engine.zoomBy(1 / 1.2)}
+                disabled={zoom <= min}
+                aria-label="Zoom out dungeon floor (-)"
+                title="Zoom out (-)"
+            >
+                <Minus size={15} aria-hidden="true" />
+            </button>
+            <button
+                type="button"
+                className={`zoom-btn zoom-btn--reset num${isFit ? ' zoom-btn--active' : ''}`}
+                onClick={() => engine && engine.toggleFloorZoom()}
+                aria-label={toggleLabel}
+                title={toggleLabel}
+            >
+                {zoom}%
+            </button>
+            <button
+                type="button"
+                className="zoom-btn zoom-btn--in"
+                onClick={() => engine && engine.zoomBy(1.2)}
+                disabled={zoom >= max}
+                aria-label="Zoom in dungeon floor (+)"
+                title="Zoom in (+)"
+            >
+                <Plus size={15} aria-hidden="true" />
+            </button>
+        </div>
     );
 }
 
@@ -487,7 +530,7 @@ export default function Hud() {
     return (
         <div className={`hud${touch ? ' hud--touch' : ''}`}>
             <TopBar hud={hud} onCharacter={() => setDrawer(d => !d)} />
-            <Vitals hud={hud} />
+            <ZoomControls hud={hud} />
             <LogFeed />
             {touch && <TouchPad />}
             <PackStrip hud={hud} />

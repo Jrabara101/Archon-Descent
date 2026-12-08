@@ -154,8 +154,10 @@ export const skillMethods = {
     },
 
     // [new] 
-    syncSkillFXCamera(ox, oy) {
-        if (this.fxWorld) this.fxWorld.setAttribute('transform', `translate(${ox} ${oy})`);
+    syncSkillFXCamera(ox, oy, zoom = 1, shakeX = 0, shakeY = 0) {
+        if (this.fxWorld) {
+            this.fxWorld.setAttribute('transform', `translate(${shakeX} ${shakeY}) scale(${zoom}) translate(${ox} ${oy})`);
+        }
     },
 
     // [new] 

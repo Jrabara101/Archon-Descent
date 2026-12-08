@@ -4,6 +4,7 @@
 // the canvas, and the gamepad, and ignores all of them while a modal is open.
 // ============================================================================
 import { AStar } from './astar.js';
+import { screenToTile, pinchZoomValue } from './cameraZoom.js';
 
 // Keyed by KeyboardEvent.code (physical key), so Shift/CapsLock/NumLock don't matter.
 // Cardinal keys can be chorded (W+D = north-east); numpad corners are instant diagonals.
@@ -84,8 +85,13 @@ export const inputMethods = {
                 pending = { dx, dy, timer };
             }
         };
+        const pinch = { active: false, startDist: 0, startZoom: 1, suppressTap: false, lastEndAt: 0 };
         this._onKeyUp = e => { held.delete(e.code); };
-        this._onBlur = () => { this._clearPendingChord(); };
+        this._onBlur = () => {
+            this._clearPendingChord();
+            pinch.active = false;
+            pinch.suppressTap = false;
+        };
 
         this._onKeyDown = e => {
             // Let form fields and React-owned controls keep their keys, except Escape closing modals
@@ -93,6 +99,11 @@ export const inputMethods = {
             if (e.key === 'Escape' && tag !== 'SELECT') { if (this.handleEscape()) { e.preventDefault(); } return; }
             if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
             if (e.key === 'p' || e.key === 'P') { if (this.ui.getRoute && this.ui.getRoute() === 'play') this.togglePause(); return; }
+            if (this.player && !this.ui.isBlocking() && !(e.ctrlKey || e.metaKey || e.altKey)) {
+                if (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd') { e.preventDefault(); this.zoomBy(1.2); return; }
+                if (e.key === '-' || e.key === '_' || e.code === 'NumpadSubtract') { e.preventDefault(); this.zoomBy(1 / 1.2); return; }
+                if (e.key === '0' || e.code === 'Numpad0') { e.preventDefault(); this.resetZoom(); return; }
+            }
             if (!this.canAct()) return;
             const mv = MOVES[e.code];
             if (mv) { onMoveKey(e, mv); return; }
@@ -116,16 +127,19 @@ export const inputMethods = {
         window.addEventListener('blur', this._onBlur);
 
         // Canvas point -> map tile (null when off the map)
-        const tileAt = (clientX, clientY) => {
-            const rect = this.canvas.getBoundingClientRect();
-            const mouseX = (clientX - rect.left) * (this.canvas.width / rect.width);
-            const mouseY = (clientY - rect.top) * (this.canvas.height / rect.height);
-            const camX = this.camX === null ? 0 : this.camX;
-            const camY = this.camY === null ? 0 : this.camY;
-            const x = Math.floor(mouseX / this.tileSize + camX), y = Math.floor(mouseY / this.tileSize + camY);
-            if (x < 0 || x >= this.mapWidth || y < 0 || y >= this.mapHeight) return null;
-            return { x, y };
-        };
+        const tileAt = (clientX, clientY) => screenToTile({
+            clientX,
+            clientY,
+            rect: this.canvas.getBoundingClientRect(),
+            canvasW: this.canvas.width,
+            canvasH: this.canvas.height,
+            camX: this.camX,
+            camY: this.camY,
+            tileSize: this.tileSize,
+            zoom: this.zoom || 1,
+            mapWidth: this.mapWidth,
+            mapHeight: this.mapHeight,
+        });
         // Hover feeds the Ranger's aim overlay (tiles in range, crosshairs on targets)
         this.hoverTile = null;
         this._onMouseMove = e => { this.hoverTile = this.map ? tileAt(e.clientX, e.clientY) : null; };
@@ -134,14 +148,9 @@ export const inputMethods = {
         // Tap / click a visible tile to walk there along an A* path
         const handleTapMove = (clientX, clientY) => {
             if (!this.canAct()) return;
-            const rect = this.canvas.getBoundingClientRect();
-            const mouseX = (clientX - rect.left) * (this.canvas.width / rect.width);
-            const mouseY = (clientY - rect.top) * (this.canvas.height / rect.height);
-            const camX = this.camX === null ? 0 : this.camX;
-            const camY = this.camY === null ? 0 : this.camY;
-            const targetX = Math.floor(mouseX / this.tileSize + camX);
-            const targetY = Math.floor(mouseY / this.tileSize + camY);
-            if (targetX < 0 || targetX >= this.mapWidth || targetY < 0 || targetY >= this.mapHeight) return;
+            const pos = tileAt(clientX, clientY);
+            if (!pos) return;
+            const { x: targetX, y: targetY } = pos;
             if (this.map[targetY][targetX] === 0 || this.fog[targetY][targetX] === 0) return;
             // Ranger: clicking or tapping an enemy in range shoots it instead of walking over
             if (this.player.classType === 'ranger') {
@@ -158,15 +167,75 @@ export const inputMethods = {
             const path = AStar.findPath(this.map, this.mapWidth, this.mapHeight, this.player, { x: targetX, y: targetY }, [], (x, y) => this.blocksWalkThrough(x, y));
             if (path.length > 0) this.player.path = path;
         };
-        this._onClick = e => handleTapMove(e.clientX, e.clientY);
+
+        // Mouse wheel and two-finger pinch-to-zoom (canvas-scoped targetTouches so D-pad + tap never conflict)
+        const touchDist = touches => Math.hypot(
+            touches[0].clientX - touches[1].clientX,
+            touches[0].clientY - touches[1].clientY
+        );
+        this._onWheel = e => {
+            if (!this.player || this.ui.isBlocking()) return;
+            e.preventDefault();
+            if (e.deltaY === 0) return;
+            this.zoomBy(e.deltaY < 0 ? 1.12 : 1 / 1.12);
+        };
+        this._onTouchStart = e => {
+            if (!this.player || this.ui.isBlocking()) return;
+            const touches = e.targetTouches || e.touches;
+            if (touches.length >= 2) {
+                e.preventDefault();
+                pinch.active = true;
+                pinch.suppressTap = true;
+                pinch.startDist = touchDist(touches);
+                pinch.startZoom = this.targetZoom || 1;
+            } else if (touches.length === 1 && !pinch.active) {
+                pinch.suppressTap = false;
+            }
+        };
+        this._onTouchMove = e => {
+            if (!pinch.active) return;
+            if (!this.player || this.ui.isBlocking()) {
+                pinch.active = false;
+                return;
+            }
+            const touches = e.targetTouches || e.touches;
+            if (touches.length < 2) return;
+            e.preventDefault();
+            const dist = touchDist(touches);
+            this.setZoom(pinchZoomValue(pinch.startZoom, pinch.startDist, dist, this.getMinZoom(), this.maxZoom), { immediate: true });
+        };
         this._onTouchEnd = e => {
+            const remaining = (e.targetTouches || e.touches).length;
+            if (pinch.suppressTap) {
+                e.preventDefault();
+                pinch.active = false;
+                pinch.lastEndAt = Date.now();
+                if (remaining === 0) pinch.suppressTap = false;
+                return;
+            }
             if (e.changedTouches.length === 0) return;
             e.preventDefault();
             const t = e.changedTouches[0];
             handleTapMove(t.clientX, t.clientY);
         };
+        this._onTouchCancel = e => {
+            if (pinch.suppressTap || pinch.active) {
+                const remaining = e ? (e.targetTouches || e.touches || []).length : 0;
+                pinch.active = false;
+                pinch.lastEndAt = Date.now();
+                if (remaining === 0) pinch.suppressTap = false;
+            }
+        };
+        this._onClick = e => {
+            if (Date.now() - pinch.lastEndAt < 400) return;
+            handleTapMove(e.clientX, e.clientY);
+        };
         this.canvas.addEventListener('click', this._onClick);
+        this.canvas.addEventListener('wheel', this._onWheel, { passive: false });
+        this.canvas.addEventListener('touchstart', this._onTouchStart, { passive: false });
+        this.canvas.addEventListener('touchmove', this._onTouchMove, { passive: false });
         this.canvas.addEventListener('touchend', this._onTouchEnd, { passive: false });
+        this.canvas.addEventListener('touchcancel', this._onTouchCancel);
         this.canvas.addEventListener('mousemove', this._onMouseMove);
         this.canvas.addEventListener('mouseleave', this._onMouseLeave);
     },
@@ -187,7 +256,11 @@ export const inputMethods = {
         document.removeEventListener('keyup', this._onKeyUp);
         window.removeEventListener('blur', this._onBlur);
         this.canvas.removeEventListener('click', this._onClick);
+        this.canvas.removeEventListener('wheel', this._onWheel);
+        this.canvas.removeEventListener('touchstart', this._onTouchStart);
+        this.canvas.removeEventListener('touchmove', this._onTouchMove);
         this.canvas.removeEventListener('touchend', this._onTouchEnd);
+        this.canvas.removeEventListener('touchcancel', this._onTouchCancel);
         this.canvas.removeEventListener('mousemove', this._onMouseMove);
         this.canvas.removeEventListener('mouseleave', this._onMouseLeave);
     },

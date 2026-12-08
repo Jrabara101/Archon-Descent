@@ -1,5 +1,6 @@
 import { itemIconKey } from './iconArt.js';
 import { COMPANION_DB, isEvolved } from './companionData.js';
+import { computeViewTiles, computeCameraTarget } from './cameraZoom.js';
 
 
 
@@ -13,17 +14,35 @@ export const renderMethods = {
         if (this.cameraShake.duration > 0) {
             shakeX = (Math.random()-0.5)*this.cameraShake.intensity;
             shakeY = (Math.random()-0.5)*this.cameraShake.intensity;
-            this.ctx.translate(shakeX, shakeY);
             this.cameraShake.duration -= dt;
         }
-        const targetCamX = Math.max(0, Math.min(this.player.visualX - this.viewWidth / 2, this.mapWidth - this.viewWidth));
-        const targetCamY = Math.max(0, Math.min(this.player.visualY - this.viewHeight / 2, this.mapHeight - this.viewHeight));
+        const targetZoom = this.targetZoom || 1;
+        const prevZoom = this.zoom === undefined ? targetZoom : this.zoom;
+        if ((this.calmMotion && this.calmMotion()) || Math.abs(targetZoom - prevZoom) < 0.001 || (step60 === 0 && this.paused)) {
+            this.zoom = targetZoom;
+        } else if (step60 > 0) {
+            const zoomLerp = 1 - Math.pow(1 - 0.22, step60);
+            this.zoom = prevZoom + (targetZoom - prevZoom) * zoomLerp;
+        }
+        const zoom = this.zoom || 1;
+        const view = computeViewTiles(this.canvas.width, this.canvas.height, this.tileSize, zoom);
+        this.viewWidth = view.viewWidth;
+        this.viewHeight = view.viewHeight;
+        const { camX: targetCamX, camY: targetCamY } = computeCameraTarget(
+            this.player.visualX, this.player.visualY, this.viewWidth, this.viewHeight, this.mapWidth, this.mapHeight
+        );
         const camLerp = 1 - Math.pow(1 - 0.15, step60);
-        this.camX = this.camX === null ? targetCamX : this.camX + (targetCamX - this.camX) * camLerp;
-        this.camY = this.camY === null ? targetCamY : this.camY + (targetCamY - this.camY) * camLerp;
+        const zoomingNow = Math.abs(zoom - prevZoom) > 1e-4;
+        const snapCam = this.camX === null || this._snapCameraNextFrame || zoomingNow || (this.calmMotion && this.calmMotion()) || (step60 === 0 && this.paused);
+        this.camX = snapCam ? targetCamX : this.camX + (targetCamX - this.camX) * camLerp;
+        this.camY = snapCam ? targetCamY : this.camY + (targetCamY - this.camY) * camLerp;
+        this._snapCameraNextFrame = false;
         const camX = this.camX, camY = this.camY;
         const ox = -camX * this.tileSize; const oy = -camY * this.tileSize;
-        this.syncSkillFXCamera(ox + shakeX, oy + shakeY);
+        this.ctx.translate(shakeX, shakeY);
+        this.ctx.scale(zoom, zoom);
+        this.ctx.imageSmoothingEnabled = false;
+        this.syncSkillFXCamera(ox, oy, zoom, shakeX, shakeY);
         const startX = Math.max(0, Math.floor(camX)); const endX = Math.min(this.mapWidth, Math.ceil(camX + this.viewWidth));
         const startY = Math.max(0, Math.floor(camY)); const endY = Math.min(this.mapHeight, Math.ceil(camY + this.viewHeight));
 
@@ -413,11 +432,13 @@ export const renderMethods = {
         if (this.player.hasteTurns > 0) { this.ctx.font = '10px serif'; this.ctx.fillText('⚡', px+16, py-18); }
         this.renderHeroShields(px + 16, py + 16 + bobP);
 
-        this.renderLightingOverlay(ox, oy, startX, endX, startY, endY, step60);
+        this.renderLightingOverlay(ox, oy, startX, endX, startY, endY, step60, shakeX, shakeY);
 
+        const screenParticles = [];
         this.particles.forEach(p => {
-            const rx = p.screenSpace ? p.x : p.x + ox;
-            const ry = p.screenSpace ? p.y : (p.y - (p.z||0)) + oy;
+            if (p.screenSpace) { screenParticles.push(p); return; }
+            const rx = p.x + ox;
+            const ry = (p.y - (p.z||0)) + oy;
             if (p.type === 'screenflash') {
                 this.ctx.fillStyle = p.color; this.ctx.globalAlpha = p.life * 0.75;
                 this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
@@ -488,6 +509,21 @@ export const renderMethods = {
         });
         this.ctx.globalAlpha = 1.0; this.ctx.textAlign = 'left'; this.ctx.restore();
 
+        if (screenParticles.length > 0) {
+            this.ctx.save();
+            screenParticles.forEach(p => {
+                if (p.type === 'screenflash') {
+                    this.ctx.fillStyle = p.color; this.ctx.globalAlpha = p.life * 0.75;
+                    this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+                } else {
+                    this.ctx.fillStyle = p.color; this.ctx.globalAlpha = p.life;
+                    this.ctx.fillRect(p.x, p.y, p.size || 2, p.size || 2);
+                }
+            });
+            this.ctx.globalAlpha = 1.0;
+            this.ctx.restore();
+        }
+
         this.renderTransition();
         this.renderLevelUpCinematic();
     },
@@ -544,31 +580,37 @@ export const renderMethods = {
     },
 
     // [old] 
-    renderLightingOverlay(ox, oy, startX, endX, startY, endY, step60 = 1) {
+    renderLightingOverlay(ox, oy, startX, endX, startY, endY, step60 = 1, shakeX = 0, shakeY = 0) {
         const lctx = this.lightCanvas.getContext('2d');
+        const z = this.zoom || 1;
         lctx.fillStyle = 'rgba(7, 10, 18, 0.90)'; lctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
         lctx.globalCompositeOperation = 'destination-out';
         
-        const pVisualX = this.player.visualX * this.tileSize + this.tileSize / 2 + ox;
-        const pVisualY = this.player.visualY * this.tileSize + this.tileSize / 2 + oy;
+        const pVisualX = (this.player.visualX * this.tileSize + this.tileSize / 2 + ox) * z + shakeX;
+        const pVisualY = (this.player.visualY * this.tileSize + this.tileSize / 2 + oy) * z + shakeY;
         const flicker = 1.0 + Math.sin(Date.now() * 0.008) * 0.03;
-        const playerLightRadius = (this.getFovRadius() * this.tileSize) * flicker;
-        const radGrad = lctx.createRadialGradient(pVisualX, pVisualY, 10, pVisualX, pVisualY, playerLightRadius);
+        const playerLightRadius = Math.max(1, (this.getFovRadius() * this.tileSize) * flicker * z);
+        const radGrad = lctx.createRadialGradient(pVisualX, pVisualY, Math.min(playerLightRadius * 0.5, 10 * z), pVisualX, pVisualY, playerLightRadius);
         radGrad.addColorStop(0, 'rgba(0, 0, 0, 1.0)'); radGrad.addColorStop(0.3, 'rgba(0, 0, 0, 0.8)'); radGrad.addColorStop(1, 'rgba(0, 0, 0, 0.0)');
         lctx.fillStyle = radGrad; lctx.beginPath(); lctx.arc(pVisualX, pVisualY, playerLightRadius, 0, Math.PI * 2); lctx.fill();
 
         const emberChance = 1 - Math.pow(1 - 0.1, step60);
         this.torches.forEach(t => {
             if (t.x >= startX && t.x < endX && t.y >= startY && t.y < endY && this.fog[t.y][t.x] === 2) {
-                const tx = t.x * this.tileSize + 16 + ox; const ty = t.y * this.tileSize + 16 + oy;
+                const tx = (t.x * this.tileSize + 16 + ox) * z + shakeX;
+                const ty = (t.y * this.tileSize + 16 + oy) * z + shakeY;
                 if (Math.random() < emberChance) this.particles.push({x:t.x*this.tileSize+16+(Math.random()-0.5)*8,y:t.y*this.tileSize+16,vx:(Math.random()-0.5)*1.5,vy:-Math.random()*2-0.5,life:1,decay:0.05,color:'#fb923c',size:Math.random()*3+1,type:'dust'});
-                const torchGrad = lctx.createRadialGradient(tx, ty, 5, tx, ty, 90 * (1.0 + Math.sin(Date.now() * 0.012 + t.flickerPhase) * 0.05));
+                const torchR = Math.max(1, 90 * (1.0 + Math.sin(Date.now() * 0.012 + t.flickerPhase) * 0.05) * z);
+                const torchGrad = lctx.createRadialGradient(tx, ty, Math.min(torchR * 0.5, 5 * z), tx, ty, torchR);
                 torchGrad.addColorStop(0, 'rgba(0, 0, 0, 1.0)'); torchGrad.addColorStop(0.4, 'rgba(0, 0, 0, 0.7)'); torchGrad.addColorStop(1, 'rgba(0, 0, 0, 0.0)');
-                lctx.fillStyle = torchGrad; lctx.beginPath(); lctx.arc(tx, ty, 100, 0, Math.PI * 2); lctx.fill();
+                lctx.fillStyle = torchGrad; lctx.beginPath(); lctx.arc(tx, ty, Math.max(1, 100 * z), 0, Math.PI * 2); lctx.fill();
             }
         });
         
+        this.ctx.save();
+        this.ctx.setTransform(1, 0, 0, 1, 0, 0);
         this.ctx.drawImage(this.lightCanvas, 0, 0);
+        this.ctx.restore();
         this.ctx.fillStyle = 'rgba(7, 10, 18, 0.5)';
         for (let y = startY; y < endY; y++) {
             for (let x = startX; x < endX; x++) {

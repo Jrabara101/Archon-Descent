@@ -25,6 +25,7 @@ import { SKILL_DB } from './skillData.js';
 import { itemMethods } from './items.js';
 import { renderMethods } from './render.js';
 import { inputMethods } from './input.js';
+import { ZOOM_DEFAULT, ZOOM_MAX, computeMinZoom, clampZoom, computeViewTiles } from './cameraZoom.js';
 
 // Boss bomb death timeline (fraction of deathTimer remaining when it detonates)
 const BOSS_DEATH_MS = 1650;
@@ -72,6 +73,12 @@ export class DungeonEngine {
         this.ambientMotes = [];
         this.cameraShake = { duration: 0, intensity: 0 };
         this.camX = null; this.camY = null;
+        this.zoom = ZOOM_DEFAULT;
+        this.targetZoom = ZOOM_DEFAULT;
+        this.maxZoom = ZOOM_MAX;
+        this._snapCameraNextFrame = false;
+        this._lastHudZoomPct = Math.round(ZOOM_DEFAULT * 100);
+        this._lastHudZoomMinPct = 0;
         this.hitStopTimer = 0;
         this.levelUpAnim = null;
         this.transition = null;
@@ -131,12 +138,72 @@ export class DungeonEngine {
         this.canvas.width = w;
         this.canvas.height = h;
         this.ctx.imageSmoothingEnabled = false;
-        this.viewWidth = this.canvas.width / this.tileSize;
-        this.viewHeight = this.canvas.height / this.tileSize;
+        const minZ = this.getMinZoom();
+        this.zoom = clampZoom(this.zoom, minZ, this.maxZoom);
+        this.targetZoom = clampZoom(this.targetZoom, minZ, this.maxZoom);
+        this._snapCameraNextFrame = true;
+        const view = computeViewTiles(this.canvas.width, this.canvas.height, this.tileSize, this.zoom);
+        this.viewWidth = view.viewWidth;
+        this.viewHeight = view.viewHeight;
         if (!this.lightCanvas) this.lightCanvas = document.createElement('canvas');
         this.lightCanvas.width = this.canvas.width;
         this.lightCanvas.height = this.canvas.height;
+        // Re-initializing canvas dimensions resets composite mode to 'source-over'; keep 'destination-out' so explored rooms never flash dark on resize.
+        this.lightCanvas.getContext('2d').globalCompositeOperation = 'destination-out';
         this.resizeSkillFXLayer();
+        const zoomPct = Math.round(this.targetZoom * 100);
+        const minPct = Math.round(minZ * 100);
+        if (this.player && (zoomPct !== this._lastHudZoomPct || minPct !== this._lastHudZoomMinPct)) {
+            this._lastHudZoomPct = zoomPct;
+            this._lastHudZoomMinPct = minPct;
+            this.emitHud();
+        }
+    }
+
+    getMinZoom() {
+        const w = this.canvas ? this.canvas.width : window.innerWidth;
+        const h = this.canvas ? this.canvas.height : window.innerHeight;
+        return computeMinZoom(w, h, this.mapWidth, this.mapHeight, this.tileSize);
+    }
+
+    setZoom(value, { immediate = false } = {}) {
+        const minZ = this.getMinZoom();
+        const clamped = clampZoom(value, minZ, this.maxZoom);
+        this.targetZoom = clamped;
+        if (immediate || (this.calmMotion && this.calmMotion())) {
+            this.zoom = clamped;
+            this._snapCameraNextFrame = true;
+            if (this.canvas) {
+                const view = computeViewTiles(this.canvas.width, this.canvas.height, this.tileSize, this.zoom);
+                this.viewWidth = view.viewWidth;
+                this.viewHeight = view.viewHeight;
+            }
+        }
+        const zoomPct = Math.round(this.targetZoom * 100);
+        const minPct = Math.round(minZ * 100);
+        if (this.player && (zoomPct !== this._lastHudZoomPct || minPct !== this._lastHudZoomMinPct)) {
+            this._lastHudZoomPct = zoomPct;
+            this._lastHudZoomMinPct = minPct;
+            this.emitHud();
+        }
+        return this.targetZoom;
+    }
+
+    zoomBy(factor, opts = {}) {
+        const base = Number.isFinite(this.targetZoom) ? this.targetZoom : ZOOM_DEFAULT;
+        return this.setZoom(base * factor, opts);
+    }
+
+    resetZoom(opts = {}) {
+        return this.setZoom(ZOOM_DEFAULT, opts);
+    }
+
+    toggleFloorZoom(opts = {}) {
+        const cur = Number.isFinite(this.targetZoom) ? this.targetZoom : ZOOM_DEFAULT;
+        if (Math.abs(cur - ZOOM_DEFAULT) <= 0.05) {
+            return this.setZoom(this.getMinZoom(), opts);
+        }
+        return this.setZoom(ZOOM_DEFAULT, opts);
     }
 
     gameLoop() {
@@ -399,6 +466,12 @@ export class DungeonEngine {
                 bounty = { name: def.name, desc: def.desc, progress, failed: !!b.failed };
             }
         }
+        const minZ = this.getMinZoom();
+        const zoomPct = Math.round((this.targetZoom || ZOOM_DEFAULT) * 100);
+        const zoomMinPct = Math.round(minZ * 100);
+        const zoomMaxPct = Math.round((this.maxZoom || ZOOM_MAX) * 100);
+        this._lastHudZoomPct = zoomPct;
+        this._lastHudZoomMinPct = zoomMinPct;
         this.ui.hud({
             classType: p.classType,
             color: this.getPlayerRenderColor(),
@@ -448,6 +521,10 @@ export class DungeonEngine {
             mutators: (this.activeMutators || []).map(id => MUTATOR_POOL.find(m => m.id === id)).filter(Boolean),
             trial: this.trialMode ? (TRIALS_DB.find(t => t.id === this.trialId) || null) : null,
             mode: this.trialMode ? 'trial' : this.endlessMode ? 'endless' : this.bossRushMode ? 'bossrush' : this.dailyMode ? 'daily' : 'normal',
+            zoom: zoomPct,
+            zoomMin: zoomMinPct,
+            zoomMax: zoomMaxPct,
+            zoomIsFit: Math.abs((this.targetZoom || ZOOM_DEFAULT) - minZ) <= 0.02,
         });
     }
 }

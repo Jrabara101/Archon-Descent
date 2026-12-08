@@ -28,6 +28,7 @@ export const runMethods = {
         this._deferredEndlessToast = null;
         // A stairs/chasm transition from the previous run must not fire into this one
         this.transition = null; this.chasmFalling = false;
+        if (this.resetZoom) this.resetZoom({ immediate: true });
         this.ui.clearLog();
 
         this.inventory = Array(12).fill(null);
@@ -440,6 +441,7 @@ export const runMethods = {
         music.stop();
         if (this.player && this.player.hp > 0 && !this.gameOverHandled) this.saveAutosave();
         this.transition = null; this.chasmFalling = false;
+        if (this.resetZoom) this.resetZoom({ immediate: true });
         this.player = null;
         this.emitHud();
         this.ui.navigate('title');
@@ -615,6 +617,7 @@ export const runMethods = {
             this.ambientMotes.push({ x: Math.random() * this.mapWidth * this.tileSize, y: Math.random() * this.mapHeight * this.tileSize, vx: (Math.random() - 0.5) * 0.15, vy: (Math.random() - 0.5) * 0.15, phase: Math.random() * Math.PI * 2, size: Math.random() * 2 + 1 });
         }
         this.camX = null; this.camY = null;
+        if (this.resetZoom) this.resetZoom({ immediate: true });
 
         let biomeName = this.textures.currentBiome.toUpperCase();
         if (this.darknessFloor) biomeName += ' · DARK';
