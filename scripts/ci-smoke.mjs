@@ -16,6 +16,7 @@ export const SMOKE_SUITES = [
     'tests/merchantV2.mjs',
     'tests/phase6Polish.mjs',
     'tests/menageriePage.mjs',
+    'tests/month1Launch.mjs',
 ];
 
 export function parseSmokeArgs(argv = []) {

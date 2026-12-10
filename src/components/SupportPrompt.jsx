@@ -33,12 +33,12 @@ function SupportModal({ links, onClose }) {
     }, [onClose]);
 
     return (
-        <div data-support-modal>
-            <Modal
-                title="Support the Archon"
-                tone="gold"
-                actions={<button type="button" className="btn btn--primary" data-autofocus onClick={onClose}>Close</button>}
-            >
+        <Modal
+            title="Support the Archon"
+            tone="gold"
+            actions={<button type="button" className="btn btn--primary" data-autofocus onClick={onClose}>Close</button>}
+        >
+            <div className="support-modal" data-support-modal>
                 <p className="modal__lede">{FAIR_PLAY_PITCH}</p>
                 <p className="muted small">Archon's Descent stays completely free to play. If you're enjoying the descent, tips and pay-what-you-want support help fund future updates.</p>
                 <div className="support-modal__links">
@@ -58,8 +58,8 @@ function SupportModal({ links, onClose }) {
                         </a>
                     ))}
                 </div>
-            </Modal>
-        </div>
+            </div>
+        </Modal>
     );
 }
 
