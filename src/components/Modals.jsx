@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { Camera, Home, RotateCcw, Flame, Play as PlayIcon, Settings as SettingsIcon, Star, LogOut, Skull, HelpCircle } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Camera, Home, RotateCcw, Flame, Play as PlayIcon, Settings as SettingsIcon, Star, LogOut, Skull, HelpCircle, Share2, Check } from 'lucide-react';
 import { useStore, ui } from '../bridge/store.js';
 import { getEngine } from '../bridge/engine.js';
 import { Modal, ItemGlyph, GameIcon, itemStatLine, formatTime, depthCode } from './ui.jsx';
@@ -7,6 +7,7 @@ import SkillGlyph from './SkillGlyph.jsx';
 import HowToPlayModal from './HowToPlayModal.jsx';
 import { SettingsBody } from '../pages/Settings.jsx';
 import { CLASS_INFO, LORE_DB } from '../game/data.js';
+import { formatDailyShare, copyShareText } from '../game/dailyShare.js';
 
 function TalentDraft({ choices, lvl }) {
     const engine = getEngine();
@@ -426,6 +427,23 @@ function PauseMenu({ depth, classType, lvl, timeMs, canSave }) {
 
 function Death({ headline, souls, timeMs, kills, killer, timesKilled, daily, bestDiff, classType, lvl }) {
     const engine = getEngine();
+    const [copied, setCopied] = useState(false);
+    const copyTimer = useRef(null);
+    useEffect(() => () => clearTimeout(copyTimer.current), []);
+
+    const onCopyDaily = async () => {
+        if (!daily || !daily.run) return;
+        const ok = await copyShareText(formatDailyShare(daily.run));
+        if (ok) {
+            setCopied(true);
+            clearTimeout(copyTimer.current);
+            copyTimer.current = setTimeout(() => setCopied(false), 2000);
+            ui.toast('Daily result copied to clipboard.');
+        } else {
+            ui.toast('Could not access clipboard.');
+        }
+    };
+
     const killLine = timesKilled > 1
         ? `${killer} has ended ${timesKilled} of your descents now. It is starting to recognize you.`
         : `Ended by ${killer}.`;
@@ -433,6 +451,11 @@ function Death({ headline, souls, timeMs, kills, killer, timesKilled, daily, bes
         <Modal title="Died in the dark" tone="red"
             actions={<>
                 <button className="btn btn--primary" onClick={() => ui.navigate('classes')}><RotateCcw size={16} aria-hidden="true" /> Descend again</button>
+                {daily && daily.run && (
+                    <button className="btn" data-copy-daily onClick={onCopyDaily}>
+                        {copied ? <Check size={16} aria-hidden="true" /> : <Share2 size={16} aria-hidden="true" />} {copied ? 'Copied!' : 'Copy daily result'}
+                    </button>
+                )}
                 <button className="btn" onClick={() => engine.exportBuildCard()}><Camera size={16} aria-hidden="true" /> Save build card</button>
                 <button className="btn btn--ghost" onClick={() => ui.navigate('title')}><Home size={16} aria-hidden="true" /> Title</button>
             </>}>

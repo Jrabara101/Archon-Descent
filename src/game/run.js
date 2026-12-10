@@ -400,8 +400,31 @@ export const runMethods = {
         if (this.dailyMode && this.dailyKey) {
             const prev = (this.meta.dailyBest && this.meta.dailyBest.date === this.dailyKey) ? this.meta.dailyBest : null;
             const isNew = !prev || this.level > prev.depth;
-            if (isNew) this.meta.dailyBest = { date: this.dailyKey, depth: this.level, ms: runMs };
-            daily = { isNew, depth: isNew ? this.level : prev.depth };
+            if (isNew) {
+                this.meta.dailyBest = {
+                    date: this.dailyKey, depth: this.level, ms: runMs,
+                    cls: this.player.classType, lvl: this.player.lvl, killer,
+                };
+            } else if (prev && this.level === prev.depth && !prev.killer) {
+                this.meta.dailyBest = {
+                    ...prev,
+                    cls: prev.cls || this.player.classType,
+                    lvl: prev.lvl || this.player.lvl,
+                    killer,
+                };
+            }
+            daily = {
+                isNew,
+                depth: isNew ? this.level : prev.depth,
+                run: {
+                    dateKey: this.dailyKey,
+                    classType: this.player.classType,
+                    lvl: this.player.lvl,
+                    depth: this.level,
+                    timeMs: runMs,
+                    killer,
+                },
+            };
         }
 
         // Personal-best diff for this class (normal descents only)
