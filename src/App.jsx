@@ -1,6 +1,7 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useStore, ui, getState } from './bridge/store.js';
 import { getEngine } from './bridge/engine.js';
+import { trackPageView } from './game/analytics.js';
 import GameStage from './components/GameStage.jsx';
 import Toasts from './components/Toasts.jsx';
 import GamepadNav from './components/GamepadNav.jsx';
@@ -38,6 +39,7 @@ function hashFor(route) {
 
 export default function App() {
     const route = useStore(s => s.route);
+    const lastTrackedRoute = useRef(null);
 
     // Deep links and the browser back button drive the route; the run screen can't be
     // entered from a URL because there is no run behind it.
@@ -69,6 +71,11 @@ export default function App() {
             else history.pushState(null, '', target);
         }
         document.documentElement.dataset.route = route.name;
+        if (lastTrackedRoute.current !== route.name) {
+            lastTrackedRoute.current = route.name;
+            const engine = getEngine();
+            trackPageView(route.name, engine && engine.settings);
+        }
     }, [route]);
 
     const Page = PAGES[route.name] || Title;

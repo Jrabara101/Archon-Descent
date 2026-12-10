@@ -7,6 +7,7 @@ import {
 } from './data.js';
 import { xpToNext, paceLevelAtDepth, MAX_LEVEL } from './progression.js';
 import { starterKit, sanitizeLoadout } from './skillData.js';
+import { trackRunStart, trackRunEnd, trackDepthReached } from './analytics.js';
 
 const AUTOSAVE_KEY = 'archonDescent_autosave';
 
@@ -123,6 +124,10 @@ export const runMethods = {
         return (this.loadout && this.loadout.tiers && this.loadout.tiers[id]) || 1;
     },
 
+    currentRunMode() {
+        return this.trialMode ? 'trial' : (this.endlessMode ? 'endless' : (this.bossRushMode ? 'bossrush' : (this.dailyMode ? 'daily' : 'normal')));
+    },
+
     launchRun() {
         this.ui.navigate('play');
         // Let the play screen lay out before sizing the canvas to it.
@@ -135,6 +140,7 @@ export const runMethods = {
         this.spawnParty();
         this.applyDeepPockets();
         this.checkAchievements();
+        if (this.player) trackRunStart({ mode: this.currentRunMode(), classType: this.player.classType }, this.settings);
         sfx.playVictory();
         music.start();
         music.setTarget(0);
@@ -259,6 +265,10 @@ export const runMethods = {
         this.recordRunHistory('trial', 0);
         this.saveMeta();
         this.checkAchievements();
+        if (this.player) {
+            trackRunEnd({ mode: 'trial', classType: this.player.classType, outcome: 'victory' }, this.settings);
+            trackDepthReached({ mode: 'trial', depth: this.level }, this.settings);
+        }
         this.ui.openModal('trialVictory', {
             name: trial ? trial.name : 'Trial',
             title: trial ? trial.title : '',
@@ -303,6 +313,10 @@ export const runMethods = {
         this.recordRunHistory('bossrush', 0);
         this.saveMeta();
         this.checkAchievements();
+        if (this.player) {
+            trackRunEnd({ mode: 'bossrush', classType: this.player.classType, outcome: 'victory' }, this.settings);
+            trackDepthReached({ mode: 'bossrush', depth: this.bossRushOrder.length }, this.settings);
+        }
 
         this.gameOverHandled = true;
         this.endRunCompanions();
@@ -406,6 +420,10 @@ export const runMethods = {
 
         this.saveMeta();
         this.checkAchievements();
+        if (this.player) {
+            trackRunEnd({ mode, classType: this.player.classType, outcome: 'death' }, this.settings);
+            trackDepthReached({ mode, depth: scoreDepth }, this.settings);
+        }
 
         let headline;
         if (isEndless) headline = `You fell on wave ${this.endlessWave}`;
