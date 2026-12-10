@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { ChevronLeft } from 'lucide-react';
 import { ui } from '../bridge/store.js';
 import { ICON_SVG, iconKeyFor, itemIconKey } from '../game/iconArt.js';
@@ -63,11 +63,13 @@ export function PageShell({ title, lede, back = 'title', backLabel = 'Back', chi
 
 export function Modal({ title, tone = 'default', children, actions, labelledBy, wide = false, className = '' }) {
     const ref = useRef(null);
+    const autoTitleId = useId();
+    const titleId = labelledBy || autoTitleId;
     useAutoFocus(ref);
     return (
         <div className="modal-backdrop">
-            <section ref={ref} className={`modal modal--${tone}${wide ? ' modal--wide' : ''} ${className}`} role="dialog" aria-modal="true" aria-labelledby={labelledBy || 'modal-title'}>
-                {title && <h2 id="modal-title" className="modal__title">{title}</h2>}
+            <section ref={ref} className={`modal modal--${tone}${wide ? ' modal--wide' : ''} ${className}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
+                {title && <h2 id={titleId} className="modal__title">{title}</h2>}
                 <div className="modal__body">{children}</div>
                 {actions && <div className="modal__actions">{actions}</div>}
             </section>

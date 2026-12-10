@@ -7,7 +7,8 @@ import { getState } from '../bridge/store.js';
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([type="hidden"]), select, [tabindex]:not([tabindex="-1"])';
 
 function moveFocus(dx, dy) {
-    const scope = document.querySelector('.modal-backdrop:last-of-type .modal') || document.querySelector('main.page') || document.body;
+    const modals = document.querySelectorAll('.modal-backdrop .modal');
+    const scope = (modals.length ? modals[modals.length - 1] : null) || document.querySelector('main.page') || document.body;
     const items = [...scope.querySelectorAll(FOCUSABLE)].filter(el => el.offsetParent !== null);
     if (items.length === 0) return;
     const current = document.activeElement;

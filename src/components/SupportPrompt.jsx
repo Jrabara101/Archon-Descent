@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Heart, X, ExternalLink } from 'lucide-react';
 import { Modal } from './ui.jsx';
 import { FAIR_PLAY_PITCH, getSupportLinks } from '../game/siteConfig.js';
@@ -32,7 +33,7 @@ function SupportModal({ links, onClose }) {
         return () => document.removeEventListener('keydown', onKey, true);
     }, [onClose]);
 
-    return (
+    const dialog = (
         <Modal
             title="Support the Archon"
             tone="gold"
@@ -61,12 +62,23 @@ function SupportModal({ links, onClose }) {
             </div>
         </Modal>
     );
+
+    return typeof document !== 'undefined' && document.body ? createPortal(dialog, document.body) : dialog;
 }
 
 export default function SupportPrompt({ variant = 'title', onDismissed }) {
     const [dismissed, setDismissed] = useState(() => isSupportDismissed());
     const [open, setOpen] = useState(false);
+    const triggerRef = useRef(null);
+    const wasOpenRef = useRef(false);
     const links = getSupportLinks();
+
+    useEffect(() => {
+        if (wasOpenRef.current && !open && triggerRef.current) {
+            triggerRef.current.focus();
+        }
+        wasOpenRef.current = open;
+    }, [open]);
 
     if (!links.length || dismissed) return null;
 
@@ -84,6 +96,7 @@ export default function SupportPrompt({ variant = 'title', onDismissed }) {
             <span className={`support-prompt support-prompt--${variant}`} data-support-prompt={variant}>
                 {single ? (
                     <a
+                        ref={triggerRef}
                         className="support-prompt__action"
                         href={single.url}
                         target="_blank"
@@ -93,6 +106,7 @@ export default function SupportPrompt({ variant = 'title', onDismissed }) {
                     </a>
                 ) : (
                     <button
+                        ref={triggerRef}
                         type="button"
                         className="support-prompt__action"
                         onClick={() => setOpen(true)}

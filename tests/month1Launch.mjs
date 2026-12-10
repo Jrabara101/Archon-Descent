@@ -151,7 +151,7 @@ try {
         await ctx.addInitScript(() => {
             window.__COPIED__ = '';
             window.__SITE_CONFIG_OVERRIDE__ = {
-                support: { kofi: 'https://ko-fi.com/example', itch: '', githubSponsors: '' },
+                support: { kofi: 'https://ko-fi.com/example', itch: 'https://example.itch.io/archon', githubSponsors: '' },
             };
             Object.defineProperty(navigator, 'clipboard', {
                 configurable: true,
@@ -202,6 +202,59 @@ try {
             deathCopy);
         check('Death Copy button confirms with Copied!', deathCopy.btnLabel.includes('Copied!'), deathCopy.btnLabel);
         check('Death modal shows dismissible Support prompt when configured', deathCopy.hasDeathSupport, deathCopy);
+
+        // 4a-ii. Death -> SupportModal portal, unique dialog IDs, non-nested aria-modal, focus restore, tight pill
+        const deathPillMetrics = await page.evaluate(() => {
+            const modal = document.querySelector('.modal');
+            const pill = document.querySelector('[data-support-prompt="death"]');
+            const action = pill?.querySelector('.support-prompt__action');
+            const dismiss = pill?.querySelector('.support-prompt__dismiss');
+            const mr = modal?.getBoundingClientRect();
+            const pr = pill?.getBoundingClientRect();
+            const ar = action?.getBoundingClientRect();
+            const dr = dismiss?.getBoundingClientRect();
+            return {
+                modalW: mr ? Math.round(mr.width) : 0,
+                pillW: pr ? Math.round(pr.width) : 0,
+                actionH: ar ? Math.round(ar.height) : 0,
+                dismissW: dr ? Math.round(dr.width) : 0,
+                dismissH: dr ? Math.round(dr.height) : 0,
+            };
+        });
+        check('Death SupportPrompt pill fits its content (not stretched across modal) with >=44px targets',
+            deathPillMetrics.pillW > 0 && deathPillMetrics.pillW < deathPillMetrics.modalW - 40
+            && deathPillMetrics.actionH >= 44 && deathPillMetrics.dismissW >= 44 && deathPillMetrics.dismissH >= 44,
+            deathPillMetrics);
+
+        await page.locator('[data-support-prompt="death"] .support-prompt__action').click();
+        await page.waitForSelector('[data-support-modal]', { timeout: 5000 });
+        const portalCheck = await page.evaluate(() => {
+            const supportBody = document.querySelector('[data-support-modal]');
+            const supportDialog = supportBody?.closest('[role="dialog"]');
+            const outerDialog = supportDialog?.parentElement?.closest('[role="dialog"]');
+            const dialogs = [...document.querySelectorAll('.modal-backdrop .modal')];
+            const topDialog = dialogs[dialogs.length - 1];
+            const titleIds = [...document.querySelectorAll('[role="dialog"] h2[id]')].map(h => h.id);
+            return {
+                nestedInDialog: !!outerDialog,
+                uniqueTitleIds: new Set(titleIds).size === titleIds.length && titleIds.length >= 2,
+                topIsSupport: !!(topDialog && topDialog.querySelector('[data-support-modal]')),
+                titleIds,
+            };
+        });
+        check('Death -> SupportModal renders via portal (not nested aria-modal), unique title IDs, topmost modal',
+            !portalCheck.nestedInDialog && portalCheck.uniqueTitleIds && portalCheck.topIsSupport,
+            portalCheck);
+
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('[data-support-modal]', { state: 'detached', timeout: 5000 });
+        const afterEsc = await page.evaluate(() => ({
+            deathStillOpen: !!document.querySelector('[data-copy-daily]'),
+            focusRestoredToTrigger: document.activeElement === document.querySelector('[data-support-prompt="death"] .support-prompt__action'),
+        }));
+        check('Closing SupportModal from Death keeps Death open and restores focus to trigger',
+            afterEsc.deathStillOpen && afterEsc.focusRestoredToTrigger,
+            afterEsc);
 
         // 4b. Modes page Copy today's best
         await page.goto(`${url}#/modes`);
@@ -301,10 +354,11 @@ try {
         await ctx.close();
     }
 
-    // ---- 5. Responsive layout checks (360x740 portrait & 800x360 short landscape with Support prompt) ----
+    // ---- 5. Responsive layout & touch target checks (360x740 portrait, 667x375 & 800x360 short landscape) ----
     for (const vp of [
-        { name: 'portrait-360x740', width: 360, height: 740, checkLandscapeFit: false },
-        { name: 'landscape-800x360', width: 800, height: 360, checkLandscapeFit: true },
+        { name: 'portrait-360x740', width: 360, height: 740, checkLandscapeFit: false, checkTitleTouch: true },
+        { name: 'landscape-667x375', width: 667, height: 375, checkLandscapeFit: true, checkTitleTouch: false },
+        { name: 'landscape-800x360', width: 800, height: 360, checkLandscapeFit: true, checkTitleTouch: false },
     ]) {
         const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, hasTouch: true, isMobile: true });
         await ctx.addInitScript(() => {
@@ -316,13 +370,32 @@ try {
         attachMonitors(page, vp.name);
 
         await page.goto(url);
-        await page.waitForSelector('h1.wordmark', { timeout: 20000 });
+        await page.waitForFunction(() => !!window.game, null, { timeout: 20000 });
         await dismissNewsIfShown(page);
+
+        // Seed a saved run (Continue button present — worst-case Title menu) + today's dailyBest for Modes check
+        await page.evaluate(() => {
+            const g = window.game;
+            g.settings.showHowToPlay = false;
+            g.settings.reduceMotion = true;
+            g.applySettings();
+            g.startDailyChallenge();
+            g.ui.closeAllModals();
+            g.saveAutosave();
+            g.returnToTitle();
+            const info = g.getDailyInfo();
+            g.meta.dailyBest = { date: info.key, depth: 4, ms: 90000, cls: info.cls, lvl: 3, killer: 'Goblin' };
+            g.saveMeta();
+        });
+        await page.waitForSelector('h1.wordmark', { timeout: 10000 });
+        await page.waitForTimeout(150);
 
         const layout = await page.evaluate(() => {
             const menu = document.querySelector('.menu')?.getBoundingClientRect();
             const foot = document.querySelector('.title-page__foot')?.getBoundingClientRect();
             const tag = document.querySelector('.title-page__tag')?.getBoundingClientRect();
+            const spAct = document.querySelector('[data-support-prompt="title"] .support-prompt__action')?.getBoundingClientRect();
+            const spDis = document.querySelector('[data-support-prompt="title"] .support-prompt__dismiss')?.getBoundingClientRect();
             const overlap = (a, b) => a && b && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
             return {
                 overflowX: document.documentElement.scrollWidth - window.innerWidth,
@@ -330,15 +403,74 @@ try {
                 footBottom: foot ? Math.round(foot.bottom) : 0,
                 footMenuOverlap: overlap(foot, menu),
                 tagMenuOverlap: overlap(tag, menu),
+                spActH: spAct ? Math.round(spAct.height) : 0,
+                spDisW: spDis ? Math.round(spDis.width) : 0,
+                spDisH: spDis ? Math.round(spDis.height) : 0,
                 vh: window.innerHeight,
             };
         });
-        check(`${vp.name}: zero horizontal overflow on Title`, layout.overflowX <= 1, layout);
+        check(`${vp.name}: zero horizontal overflow on Title (with Continue + Support)`, layout.overflowX <= 1, layout);
         if (vp.checkLandscapeFit) {
             check(`${vp.name}: landscape Title keeps menu & footer inside viewport with zero overlap`,
                 layout.menuBottom <= layout.vh + 2 && layout.footBottom <= layout.vh + 2 && !layout.footMenuOverlap && !layout.tagMenuOverlap,
                 layout);
         }
+        if (vp.checkTitleTouch) {
+            check(`${vp.name}: Title SupportPrompt controls meet >=44x44px touch target`,
+                layout.spActH >= 44 && layout.spDisW >= 44 && layout.spDisH >= 44,
+                layout);
+        }
+
+        // Modes page check: zero overflow and >=44px Copy today's best button
+        await page.goto(`${url}#/modes`);
+        await page.waitForSelector('[data-copy-daily-best]', { timeout: 10000 });
+        const modesLayout = await page.evaluate(() => {
+            const btn = document.querySelector('[data-copy-daily-best]')?.getBoundingClientRect();
+            return {
+                overflowX: document.documentElement.scrollWidth - window.innerWidth,
+                btnH: btn ? Math.round(btn.height) : 0,
+            };
+        });
+        check(`${vp.name}: Modes page has zero overflow and >=44px Copy today's best button`,
+            modesLayout.overflowX <= 1 && modesLayout.btnH >= 44,
+            modesLayout);
+
+        // Death modal check: zero overflow, >=44px Copy daily & SupportPrompt buttons, non-stretched pill
+        await page.evaluate(() => {
+            const g = window.game;
+            g.startDailyChallenge();
+            g.ui.closeAllModals();
+            g.level = 3; g.player.lvl = 4; g.runStats.activeMs = 65000; g.lastAttacker = 'Lich';
+            g.player.hp = 0; g.handleGameOver();
+            if (g.playerDeathAnim && g.playerDeathAnim.payload) {
+                const payload = g.playerDeathAnim.payload;
+                g.playerDeathAnim = null;
+                g.ui.openModal('death', payload);
+            }
+        });
+        await page.waitForSelector('[data-copy-daily]', { timeout: 5000 });
+        const deathLayout = await page.evaluate(() => {
+            const copy = document.querySelector('[data-copy-daily]')?.getBoundingClientRect();
+            const pill = document.querySelector('[data-support-prompt="death"]')?.getBoundingClientRect();
+            const modal = document.querySelector('.modal')?.getBoundingClientRect();
+            const act = document.querySelector('[data-support-prompt="death"] .support-prompt__action')?.getBoundingClientRect();
+            const dis = document.querySelector('[data-support-prompt="death"] .support-prompt__dismiss')?.getBoundingClientRect();
+            return {
+                overflowX: document.documentElement.scrollWidth - window.innerWidth,
+                copyH: copy ? Math.round(copy.height) : 0,
+                pillW: pill ? Math.round(pill.width) : 0,
+                modalW: modal ? Math.round(modal.width) : 0,
+                actH: act ? Math.round(act.height) : 0,
+                disW: dis ? Math.round(dis.width) : 0,
+                disH: dis ? Math.round(dis.height) : 0,
+            };
+        });
+        check(`${vp.name}: Death modal has zero overflow, >=44px Copy & Support targets, tight pill`,
+            deathLayout.overflowX <= 1 && deathLayout.copyH >= 44
+            && deathLayout.actH >= 44 && deathLayout.disW >= 44 && deathLayout.disH >= 44
+            && deathLayout.pillW > 0 && deathLayout.pillW < deathLayout.modalW - 32,
+            deathLayout);
+
         await ctx.close();
     }
 
