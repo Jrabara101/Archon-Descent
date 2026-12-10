@@ -46,6 +46,39 @@
 .link-btn:hover { color: var(--text); text-decoration-color: currentColor; }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--gold); display: inline-block; margin-left: 2px; }
 
+/* ---------- Support prompt & modal ---------- */
+.support-prompt {
+    display: inline-flex; align-items: center; gap: 0.15rem;
+    border: 1px solid rgba(234, 179, 8, 0.4); border-radius: 999px;
+    background: rgba(234, 179, 8, 0.08);
+    padding: 0 0.2rem 0 0.65rem;
+}
+.support-prompt--death { margin-top: var(--space-2); }
+.support-prompt__action {
+    display: inline-flex; align-items: center; gap: 0.35rem;
+    background: none; border: 0; padding: 0.35rem 0.2rem; min-height: 32px;
+    color: var(--gold-soft, #fde68a); font-size: var(--fs-sm); font-weight: 600;
+    text-decoration: none; cursor: pointer;
+}
+.support-prompt__action:hover { color: var(--text-strong); }
+.support-prompt__dismiss {
+    display: inline-grid; place-items: center;
+    background: none; border: 0; border-radius: 999px;
+    width: 28px; height: 28px; color: var(--muted); cursor: pointer;
+}
+.support-prompt__dismiss:hover { color: var(--text-strong); background: rgba(255, 255, 255, 0.08); }
+.support-modal__links { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
+.support-modal__link {
+    justify-content: space-between; text-align: left; width: 100%;
+    padding: 0.7rem 0.9rem; min-height: 48px; text-decoration: none;
+}
+.support-modal__link > span { display: grid; gap: 0.1rem; }
+.support-modal__desc { font-size: var(--fs-xs); font-weight: 400; color: var(--muted); }
+@media (max-height: 540px) and (orientation: landscape) {
+    .title-page__foot .support-prompt__action { font-size: 0.74rem; padding: 0.15rem 0.15rem; min-height: 26px; }
+    .title-page__foot .support-prompt__dismiss { width: 24px; height: 24px; }
+}
+
 /* ---------- Chips ---------- */
 .chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .chip {

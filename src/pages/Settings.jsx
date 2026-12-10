@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react';
-import { Download, Upload } from 'lucide-react';
+import { Download, Upload, ExternalLink } from 'lucide-react';
 import { useMeta } from '../bridge/engine.js';
 import { PageShell } from '../components/ui.jsx';
+import { GAME_VERSION } from '../game/data.js';
+import { FAIR_PLAY_PITCH, SITE_CONFIG, getSupportLinks, getCommunityLinks } from '../game/siteConfig.js';
 
 function Range({ id, label, value, onChange, min = 0, max = 100, step = 5, format = v => `${v}%` }) {
     return (
@@ -38,6 +40,8 @@ export function SettingsBody({ inRun = false }) {
     const [status, setStatus] = useState(null);
     if (!engine) return null;
     const set = patch => engine.updateSettings(patch);
+    const supportLinks = getSupportLinks();
+    const communityLinks = getCommunityLinks();
 
     const onImport = async e => {
         const file = e.target.files && e.target.files[0];
@@ -87,6 +91,22 @@ export function SettingsBody({ inRun = false }) {
                         <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={onImport} />
                     </div>
                     {status && <p className={status.ok ? 'ok' : 'warn'} role="status">{status.message}</p>}
+                </section>}
+
+                {!inRun && <section className="panel" data-about-panel>
+                    <h2 className="panel__title">About &amp; privacy</h2>
+                    <p className="panel__text"><strong>Archon's Descent v{GAME_VERSION}</strong> — {FAIR_PLAY_PITCH}</p>
+                    <p className="panel__text">Zero cookies, zero tracking profiles, zero ads. When enabled on the web, the game sends only anonymous counters (page visits, runs started or ended, and depth brackets) to GoatCounter. Never sent offline or in the Android app.</p>
+                    <Toggle id="set-analytics" label="Anonymous usage stats" hint="Counts page visits, runs and depth reached with zero cookies. Off automatically offline and in the Android app." checked={settings.analytics !== false} onChange={v => set({ analytics: v })} />
+                    <div className="about-links">
+                        {supportLinks.map(l => (
+                            <a key={l.id} className="btn" href={l.url} target="_blank" rel="noopener noreferrer">{l.label} <ExternalLink size={14} aria-hidden="true" /></a>
+                        ))}
+                        {communityLinks.map(l => (
+                            <a key={l.id} className="btn" href={l.url} target="_blank" rel="noopener noreferrer">{l.label} <ExternalLink size={14} aria-hidden="true" /></a>
+                        ))}
+                        <a className="btn btn--ghost" href={SITE_CONFIG.repoUrl} target="_blank" rel="noopener noreferrer">GitHub <ExternalLink size={14} aria-hidden="true" /></a>
+                    </div>
                 </section>}
 
                 <section className="panel panel--wide">

@@ -4,7 +4,9 @@ import { ui } from '../bridge/store.js';
 import { useMeta } from '../bridge/engine.js';
 import { CLASS_ART, Modal, depthCode, useAutoFocus } from '../components/ui.jsx';
 import HowToPlayModal from '../components/HowToPlayModal.jsx';
+import SupportPrompt from '../components/SupportPrompt.jsx';
 import { CLASS_INFO, GAME_VERSION, CHANGELOG_ENTRIES } from '../game/data.js';
+import { FAIR_PLAY_PITCH } from '../game/siteConfig.js';
 
 const SEEN_KEY = 'archonDescent_lastSeenVersion';
 
@@ -66,7 +68,10 @@ export default function Title() {
 
             <div className="title-page__inner">
                 <Wordmark />
-                <p className="title-page__tag">Six classes, four biomes, one way down. Nothing you carry survives the trip, except what the Archon Hub remembers.</p>
+                <p className="title-page__tag">
+                    Six classes, four biomes, one way down. Nothing you carry survives the trip, except what the Archon Hub remembers.
+                    <span className="title-page__pitch">{FAIR_PLAY_PITCH}</span>
+                </p>
 
                 <nav className="menu" aria-label="Main menu">
                     {save && (
@@ -114,6 +119,7 @@ export default function Title() {
                     <button className="link-btn" onClick={() => ui.navigate('forge')}>
                         <Hammer size={14} aria-hidden="true" /> Sprite Forge
                     </button>
+                    <SupportPrompt variant="title" />
                 </footer>
             </div>
 

@@ -5,6 +5,7 @@ import { getEngine } from '../bridge/engine.js';
 import { Modal, ItemGlyph, GameIcon, itemStatLine, formatTime, depthCode } from './ui.jsx';
 import SkillGlyph from './SkillGlyph.jsx';
 import HowToPlayModal from './HowToPlayModal.jsx';
+import SupportPrompt from './SupportPrompt.jsx';
 import { SettingsBody } from '../pages/Settings.jsx';
 import { CLASS_INFO, LORE_DB } from '../game/data.js';
 import { formatDailyShare, copyShareText } from '../game/dailyShare.js';
@@ -476,6 +477,7 @@ function Death({ headline, souls, timeMs, kills, killer, timesKilled, daily, bes
                 </p>
             )}
             {daily && <p className="ok">{daily.isNew ? `New daily best: ${depthCode(daily.depth)}.` : `Today's best stands at ${depthCode(daily.depth)}.`}</p>}
+            <SupportPrompt variant="death" />
         </Modal>
     );
 }

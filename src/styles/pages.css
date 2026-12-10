@@ -48,6 +48,7 @@
 }
 @keyframes letter-drop { from { opacity: 0; transform: translateY(calc(var(--i) * 0.16em - 0.9em)); } }
 .title-page__tag { color: var(--muted); max-width: 34rem; font-size: var(--fs-md); }
+.title-page__pitch { display: block; margin-top: 0.35rem; color: var(--cyan); font-size: var(--fs-sm); font-weight: 600; letter-spacing: 0.01em; }
 
 .menu { display: grid; gap: var(--space-2); max-width: 30rem; }
 .menu__row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
@@ -109,6 +110,7 @@
     .wordmark__fall { font-size: clamp(1.25rem, 7.8dvh, 2.2rem); padding-bottom: calc(6 * 0.13em); }
     .wordmark__fall span { transform: translateY(calc(var(--i) * 0.13em)); }
     .title-page__tag { grid-column: 1; grid-row: 2; font-size: var(--fs-xs); line-height: 1.4; max-width: 38ch; }
+    .title-page__pitch { margin-top: 0.2rem; font-size: 0.72rem; line-height: 1.25; }
     .title-page__foot {
         grid-column: 1; grid-row: 3; align-self: end;
         gap: 0.15rem 0.85rem; font-size: 0.74rem;
@@ -211,6 +213,8 @@
 .mode-card h2 { font-size: var(--fs-lg); color: var(--text-strong); }
 .mode-card p { color: var(--muted); font-size: var(--fs-sm); }
 .mode-card .btn { justify-self: start; margin-top: auto; }
+.mode-card__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: auto; }
+.mode-card__actions .btn { margin-top: 0; }
 .mode-card__icon { color: var(--tone); }
 .mode-card__stat { color: var(--text) !important; font-weight: 600; }
 .mode-card--daily { --tone: var(--gold); }
@@ -353,6 +357,7 @@
 .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: var(--space-2) var(--space-5); }
 .controls div { display: grid; grid-template-columns: 9rem 1fr; gap: var(--space-3); font-size: var(--fs-sm); }
 .controls dt { color: var(--muted); }
+.about-links { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
 @media (max-width: 520px) { .setting { grid-template-columns: 1fr 3rem; } .setting input[type="range"] { grid-column: 1 / -1; grid-row: 2; } .setting select { grid-column: 1 / -1; } }
 
 /* ================= Sprite Forge ================= */
