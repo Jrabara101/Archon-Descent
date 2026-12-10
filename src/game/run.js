@@ -604,6 +604,7 @@ export const runMethods = {
         const migratedStats = (data.v || 2) < 3 && this.migrateV2Player();
         // Saves from before Phase 3 carry no loadout: resume with the class's free kit at Tier I
         this.loadout = data.loadout || this.buildLoadout(this.player.classType, starterKit(this.player.classType), () => 1);
+        if (!migratedStats && this.refreshPlayerStats) this.refreshPlayerStats();
         // Field effects belong to this run only; one-turn skill flags never survive a reload
         this.zones = Array.isArray(data.zones) ? data.zones : [];
         this.smokeClouds = Array.isArray(data.smokeClouds) ? data.smokeClouds : [];

@@ -175,9 +175,9 @@ export const metaMethods = {
             const gold = 40 + this.level * 6;
             const xp = 15 + this.level * 3;
             this.dropGoldAt(this.player.x, this.player.y, gold);
-            this.grantXp(xp);
+            const gainedXp = this.grantXp(xp);
             this.bumpStat('bountiesCompleted', 1);
-            this.logMessage(`Bounty complete: ${def.name}! +${gold} gold, +${xp} XP.`, 'log-loot');
+            this.logMessage(`Bounty complete: ${def.name}! +${gold} gold, +${gainedXp} XP.`, 'log-loot');
             this.checkLevelUp();
         } else if (def) {
             this.logMessage(`Bounty failed: ${def.name}.`, 'log-system');
@@ -333,7 +333,7 @@ export const metaMethods = {
 
     getHubTier() {
         const totalRank = HUB_UPGRADES.reduce((s, u) => s + (this.meta[u.id] || 0), 0);
-        return { totalRank, tier: Math.min(3, Math.floor(totalRank / 8)) };
+        return { totalRank, tier: Math.min(3, Math.floor(totalRank / 18)) };
     },
 
     // --- Mutators & daily ---

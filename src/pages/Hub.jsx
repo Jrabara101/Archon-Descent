@@ -84,13 +84,16 @@ function SkillShop({ meta, engine }) {
     const pTier = ownedTier(meta, shown);
     const pCost = engine.skillShopCost(shown);
 
-    // Arrow keys move between class tabs (WAI-ARIA tabs pattern)
+    // Arrow/Home/End keys move between class tabs (WAI-ARIA tabs pattern)
     const onTabKey = e => {
         const i = ALL_CLASSES.indexOf(cls);
-        const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-        if (!step) return;
+        let next = null;
+        if (e.key === 'ArrowRight') next = ALL_CLASSES[(i + 1) % ALL_CLASSES.length];
+        else if (e.key === 'ArrowLeft') next = ALL_CLASSES[(i - 1 + ALL_CLASSES.length) % ALL_CLASSES.length];
+        else if (e.key === 'Home') next = ALL_CLASSES[0];
+        else if (e.key === 'End') next = ALL_CLASSES[ALL_CLASSES.length - 1];
+        if (!next) return;
         e.preventDefault();
-        const next = ALL_CLASSES[(i + step + ALL_CLASSES.length) % ALL_CLASSES.length];
         setCls(next); setPreviewId(null);
         tabs.current[next] && tabs.current[next].focus();
     };
@@ -140,7 +143,7 @@ export default function Hub() {
         <PageShell title="Archon Hub" className={`hub-page hub-tier-${tier}`}
             lede={TIER_COPY[tier]}
             aside={<div className="soul-count" aria-label={`${meta.souls} Archon Souls`}><span className="soul-count__n num">{meta.souls}</span><span className="soul-count__l">souls</span></div>}>
-            <div className="hub-banners" aria-hidden="true">{Array.from({ length: Math.min(6, Math.floor(totalRank / 4)) }, (_, i) => <span key={i} className="hub-banner" style={{ '--i': i }} />)}</div>
+            <div className="hub-banners" aria-hidden="true">{Array.from({ length: Math.min(6, Math.floor(totalRank / 10)) }, (_, i) => <span key={i} className="hub-banner" style={{ '--i': i }} />)}</div>
             <StatUpgrades meta={meta} engine={engine} />
             <SkillShop meta={meta} engine={engine} />
             <HubMenagerie meta={meta} engine={engine} />
