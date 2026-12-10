@@ -62,7 +62,7 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
-      - name: Stage versioned APK & SHA-256 checksum
+      - name: Stage versioned & canonical APKs with SHA-256 checksums
         run: |
           PKG_VERSION=$(node -p "require('./package.json').version")
           APK_SRC="android/app/build/outputs/apk/debug/app-debug.apk"
@@ -71,9 +71,11 @@ jobs:
             exit 1
           fi
           mkdir -p release-artifacts
-          APK_NAME="archons-descent-v${PKG_VERSION}-debug.apk"
-          cp "$APK_SRC" "release-artifacts/${APK_NAME}"
-          (cd release-artifacts && sha256sum "${APK_NAME}" > "${APK_NAME}.sha256")
+          APK_VERSIONED="archons-descent-v${PKG_VERSION}-debug.apk"
+          APK_CANONICAL="archons-descent.apk"
+          cp "$APK_SRC" "release-artifacts/${APK_VERSIONED}"
+          cp "$APK_SRC" "release-artifacts/${APK_CANONICAL}"
+          (cd release-artifacts && sha256sum "${APK_VERSIONED}" > "${APK_VERSIONED}.sha256" && sha256sum "${APK_CANONICAL}" > "${APK_CANONICAL}.sha256")
           ls -lh release-artifacts
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

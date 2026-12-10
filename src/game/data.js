@@ -2,15 +2,15 @@
 // --- ARCHON'S DESCENT - GAME DATA & CONFIGURATION ---
 // ============================================================================
 
-export const GAME_VERSION = '2.4.0';
+export const GAME_VERSION = '2.4.1';
 export const CHANGELOG_ENTRIES = [
+    'Transparent click-through vitals HUD & Whole-Floor Dungeon Zoom: zoom from full-floor overview up to 2× close-up with pinch-to-zoom, mouse wheel, +/-/0 keys, or minimap zoom controls.',
+    'Daily Challenge Share Code & Privacy: copy a Wordle-style Daily Challenge summary from Game Over or Modes, plus a new Settings About & privacy panel with zero-cookie opt-out stats.',
     'New skill belt with 12 new skills and 18 passives across all six classes (Tiers I–V), plus the Ranger longbow (range 4; 70% point-blank).',
     'Companions & Menagerie: nine companions across five party slots (Spirit Wolf is free), Lv 50 scaling, Endless breather recovery, Tier III evolutions, Bond Gauge ultimates, 90 Beastmaster gear items, and 1–5♥ Bond Heart perks with 5♥ custom nicknames.',
-    'Class Arsenals: 30 tiered items across all six classes (3 main-hand + 2 off-hand each) unlocked in the Archon Hub and bought on the Merchant Armory shelf (scaling cleanly past B04).',
-    'Arcane Anvil rework: upgrade weapons +1 to +5, enchant weapons or companion collars with 8 elements, trigger 4 cross-character Element Reactions (Shatter, Superconduct, Toxic Flare, Hemorrhage), Fuse, Skill Swap mid-run, and Revive.',
-    'Merchant Camp v2 & Wandering Black Market: 6 seeded rotating Supplies with Gold Reroll, Bomb (B), Teleport Scroll (T), Revive Token (R), Elixir of Luck, Beastmaster Collars, Treats, and rare Black Market cursed pacts with real downsides.',
-    'Expanded Codex & Guide: browse Companions, Arsenal & Forge (enchants & reactions), and Black Market tabs alongside 5 new achievements and an updated How-to-Play guide.',
-    'Rebalanced ratio-based defence and Archon Hub upgrades: every descent earns souls (5 per floor plus level and gold; Archon Trials earn none).',
+    'Class Arsenals & Arcane Anvil rework: 30 tiered class items across six classes, +1 to +5 weapon upgrades, 8 elements (on weapons or companion collars), 4 Element Reactions (Shatter, Superconduct, Toxic Flare, Hemorrhage), Fuse, Skill Swap, and Revive.',
+    'Merchant Camp v2 & Wandering Black Market: seeded rotating Supplies with Gold Reroll, Bomb (B), Teleport Scroll (T), Revive Token (R), Elixir of Luck, Beastmaster Collars, Treats, and rare Black Market cursed pacts.',
+    'Rebalanced Archon Hub upgrades & expanded Codex: every descent earns souls (5 per floor plus level and gold; Archon Trials earn none), with scaled Hub tiers, WAI-ARIA tabs, and refreshed Continue stats.',
     'Per-tier skill visuals, mobile-ready HUD, and Reduce motion support (skips screen shake, hit-stop and ultimate zoom).'
 ];
 

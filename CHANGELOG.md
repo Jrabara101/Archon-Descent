@@ -4,6 +4,19 @@ All notable changes to Archon's Descent are documented in this file.
 
 ## [Unreleased]
 
+## [2.4.1] - 2026-12-10
+
+### Added
+
+- **Transparent click-through vitals HUD & Whole-Floor Dungeon Zoom.** Stripped the opaque card frame around `.vitals` so slim HP/MP/XP bars float click-through over the dungeon while keeping companion ultimate buttons tappable. Added smooth camera zoom from full-floor fit (auto-centered) up to 2.0× close-up via touch pinch-to-zoom, scroll wheel, `+`/`-`/`0` keys, and compact minimap zoom controls (`−`, `100%`, `+`) synced across web and Android.
+- **Wordle-style Daily Challenge share code.** Added a one-tap **Copy daily result** button on the Daily Game Over modal and **Copy today's best** on the Modes Daily card (`Archon's Descent Daily #NNN (YYYY-MM-DD)` with class, level, depth, killer, duration, and live play link), while preserving compatibility with legacy `dailyBest` saves.
+- **Fair-play tagline, About & privacy settings, and optional Support hooks.** Surfaced *"Free. Fair. No energy. No ads. Works offline."* on Title and Settings, added a centralized `src/game/siteConfig.js` config with dismissible Support prompts (hidden until URLs are configured), and added an opt-out, zero-cookie GoatCounter event beacon (`page_view`, `run_start`, `run_end`, `depth_reached` — disabled offline, on localhost, and inside the Android APK).
+- **Portfolio `README.md` & canonical `archons-descent.apk` CI asset.** Added a complete `README.md` with fresh `v2.4.1` screenshots and updated `.github/workflows/android.yml` to publish `archons-descent.apk` (+ `.sha256`) alongside `archons-descent-v<version>-debug.apk` on every `v*` release tag.
+
+### Fixed
+
+- **Bounty XP log, Archon Hub scaling, keyboard tabs & Continue stats.** `resolveBounty()` now logs actual Scholar-scaled XP returned by `grantXp()`; `getHubTier()` and Hub banners scale cleanly across all 66 Hub ranks (`/ 18` and `/ 10`); Hub Skill Shop class tabs support WAI-ARIA `Home`/`End` keys; and `resumeRun()` refreshes derived stats on v3 saves when Hub stat upgrades were purchased between sessions (without free healing).
+
 ## [2.4.0] - 2026-12-06
 
 ### Added
