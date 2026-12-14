@@ -30,6 +30,7 @@ const CONTROLS = [
     ['Wait a turn', 'Space'],
     ['Class abilities', '1, 4 and 5 (ultimate)'],
     ['Health / mana potion', '2 or Q / 3 or E'],
+    ['Camera & zoom', 'Z focus/unfocus (drag to pan) · + / - / 0 or wheel to zoom'],
     ['Pause', 'Esc or P, Start on a gamepad'],
     ['Gamepad', 'A ability · Y second ability · RB ultimate · B/X potions'],
 ];

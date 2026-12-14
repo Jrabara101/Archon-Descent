@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pause, Backpack, X, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, ArrowUpLeft, ArrowUpRight, ArrowDownLeft, ArrowDownRight, Hourglass, Target, Plus, Minus } from 'lucide-react';
+import { Pause, Backpack, X, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, ArrowUpLeft, ArrowUpRight, ArrowDownLeft, ArrowDownRight, Hourglass, Target, Plus, Minus, Crosshair, Move } from 'lucide-react';
 import { useStore } from '../bridge/store.js';
 import { getEngine, useMeta } from '../bridge/engine.js';
 import { Meter, ItemGlyph, GameIcon, itemStatLine, formatTime } from './ui.jsx';
@@ -8,6 +8,7 @@ import { CLASS_INFO } from '../game/data.js';
 import { ENCHANT_MAP } from '../game/anvilData.js';
 
 const CD_RING = 2 * Math.PI * 19.5;
+const HUD_COLLAPSED_KEY = 'archonDescent_hudCollapsed';
 const STATUS_LABEL = { burn: '🔥 Burning', poison: '☠️ Poisoned', chill: '❄️ Chilled', stun: '💫 Stunned', immune: '✨ Immune', titan_wall: '🗿 Titan Wall', bone_armor: '🦴 Bone Armor', cursed: '🕸️ Cursed', bleed: '🩸 Bleeding' };
 
 function LockGlyph() {
@@ -233,32 +234,59 @@ function PartyRow({ c, cKey }) {
 }
 
 function Vitals({ hud }) {
+    const [collapsed, setCollapsed] = useState(() => {
+        try { return localStorage.getItem(HUD_COLLAPSED_KEY) === '1'; } catch { return false; }
+    });
+    const toggleCollapsed = () => setCollapsed(prev => {
+        const next = !prev;
+        try { localStorage.setItem(HUD_COLLAPSED_KEY, next ? '1' : '0'); } catch { /* private mode */ }
+        return next;
+    });
     const party = hud.allies.filter(a => a.type === 'companion');
     const narrow = useNarrowViewport();
     const useChips = narrow && party.length >= 3;
     // The C key fires the first ready companion (fireCompanionUltimate with no argument), so only that row/chip says (C)
     const cTarget = party.find(a => a.ultReady);
     return (
-        <section className="vitals" aria-label={`${CLASS_INFO[hud.classType].name}, level ${hud.lvl} status`} style={{ '--cls': hud.color }}>
-            <Meter label="HP" value={hud.hp} max={hud.maxHp} tone="hp" compact />
-            <Meter label="MP" value={hud.mp} max={hud.maxMp} tone="mp" compact />
-            <Meter label="XP" value={hud.xp} max={hud.xpNeeded} tone="xp" compact showText={false} />
-            {(hud.statuses.length > 0 || hud.haste > 0 || hud.battleCry > 0 || hud.keys > 0 || hud.luck > 0 || hud.noHealing) && (
-                <div className="vitals__chips">
-                    {hud.statuses.map(s => <span key={s.type} className={`chip chip--${s.type}`}>{STATUS_LABEL[s.type] || s.type} {s.text ?? s.turns}</span>)}
-                    {hud.haste > 0 && <span className="chip chip--haste">⚡ Haste {hud.haste}</span>}
-                    {hud.battleCry > 0 && <span className="chip chip--buff">📯 Battle Cry {hud.battleCry}</span>}
-                    {hud.keys > 0 && <span className="chip chip--gold">🗝️ ×{hud.keys}</span>}
-                    {hud.luck > 0 && <span className="chip chip--luck" data-chip="luck">🍀 Luck {hud.luck}</span>}
-                    {hud.noHealing && <span className="chip chip--curse" data-chip="no-healing" title="Blood Oath: you cannot heal HP">🩸 No Healing</span>}
+        <section className={`vitals${collapsed ? ' vitals--collapsed' : ''}`} aria-label={`${CLASS_INFO[hud.classType].name}, level ${hud.lvl} status`} style={{ '--cls': hud.color }}>
+            <button
+                type="button"
+                className="vitals__toggle"
+                data-vitals-toggle
+                aria-expanded={!collapsed}
+                aria-label={collapsed ? 'Expand health hub' : 'Collapse health hub'}
+                title={collapsed ? 'Expand XP, effects and party' : 'Collapse to minimal HP and MP'}
+                onClick={toggleCollapsed}
+            >
+                <div className="vitals__bars">
+                    <Meter label="HP" value={hud.hp} max={hud.maxHp} tone="hp" compact />
+                    <Meter label="MP" value={hud.mp} max={hud.maxMp} tone="mp" compact />
                 </div>
-            )}
-            {party.length > 0 && (
-                <ul className={`party${useChips ? ' party--chips' : ''}`} aria-label="Party">
-                    {party.map(c => useChips
-                        ? <PartyChip key={c.cid} c={c} cKey={c === cTarget} />
-                        : <PartyRow key={c.cid} c={c} cKey={c === cTarget} />)}
-                </ul>
+                <span className="vitals__chevron" aria-hidden="true">
+                    {collapsed ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
+                </span>
+            </button>
+            {!collapsed && (
+                <>
+                    <Meter label="XP" value={hud.xp} max={hud.xpNeeded} tone="xp" compact showText={false} />
+                    {(hud.statuses.length > 0 || hud.haste > 0 || hud.battleCry > 0 || hud.keys > 0 || hud.luck > 0 || hud.noHealing) && (
+                        <div className="vitals__chips">
+                            {hud.statuses.map(s => <span key={s.type} className={`chip chip--${s.type}`}>{STATUS_LABEL[s.type] || s.type} {s.text ?? s.turns}</span>)}
+                            {hud.haste > 0 && <span className="chip chip--haste">⚡ Haste {hud.haste}</span>}
+                            {hud.battleCry > 0 && <span className="chip chip--buff">📯 Battle Cry {hud.battleCry}</span>}
+                            {hud.keys > 0 && <span className="chip chip--gold">🗝️ ×{hud.keys}</span>}
+                            {hud.luck > 0 && <span className="chip chip--luck" data-chip="luck">🍀 Luck {hud.luck}</span>}
+                            {hud.noHealing && <span className="chip chip--curse" data-chip="no-healing" title="Blood Oath: you cannot heal HP">🩸 No Healing</span>}
+                        </div>
+                    )}
+                    {party.length > 0 && (
+                        <ul className={`party${useChips ? ' party--chips' : ''}`} aria-label="Party">
+                            {party.map(c => useChips
+                                ? <PartyChip key={c.cid} c={c} cKey={c === cTarget} />
+                                : <PartyRow key={c.cid} c={c} cKey={c === cTarget} />)}
+                        </ul>
+                    )}
+                </>
             )}
         </section>
     );
@@ -293,15 +321,27 @@ function TopBar({ hud, onCharacter }) {
 
 function ZoomControls({ hud }) {
     const engine = getEngine();
+    const focused = hud.cameraFocused !== false;
     const zoom = hud.zoom ?? 100;
     const min = hud.zoomMin ?? 15;
     const max = hud.zoomMax ?? 200;
     const isFit = !!hud.zoomIsFit;
     const toggleLabel = Math.abs(zoom - 100) <= 5
         ? 'Zoom out to fit full dungeon floor'
-        : 'Reset dungeon zoom to 100%';
+        : 'Reset dungeon zoom to 100% and focus hero';
     return (
-        <div className="zoom-controls" role="group" aria-label="Dungeon floor zoom">
+        <div className="zoom-controls" role="group" aria-label="Dungeon camera and zoom">
+            <button
+                type="button"
+                className={`zoom-btn zoom-btn--focus${focused ? ' zoom-btn--active' : ''}`}
+                data-camera-focus
+                aria-pressed={focused}
+                onClick={() => engine && engine.toggleCameraFocus()}
+                aria-label={focused ? 'Camera focused on hero — click to unfocus and pan (Z)' : 'Camera unfocused — click to focus on hero (Z)'}
+                title={focused ? 'Unfocus camera to pan (Z)' : 'Focus camera on hero (Z)'}
+            >
+                {focused ? <Crosshair size={15} aria-hidden="true" /> : <Move size={15} aria-hidden="true" />}
+            </button>
             <button
                 type="button"
                 className="zoom-btn zoom-btn--out"

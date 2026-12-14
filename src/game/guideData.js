@@ -31,6 +31,8 @@ export const GUIDE_CONTROLS = {
         { action: 'Carried supplies', keys: ['B', 'T', 'R'], note: 'Bomb and Teleport Scroll take a turn; Revive Token is a free action' },
         { action: 'Companion ultimate (manual)', keys: ['C', '7'], note: 'When "Let me call companion ultimates" is on in Settings' },
         { action: 'Inventory & stats', keys: ['I', 'Tab'], note: 'Also click the Backpack button (top-right)' },
+        { action: 'Camera focus / pan', keys: ['Z', 'Drag'], note: 'Z toggles Focus (hero centered) and Unfocus; drag the dungeon to pan while unfocused' },
+        { action: 'Zoom & collapse HUD', keys: ['+', '-', '0', 'Wheel'], note: 'Zoom in/out anytime, click % for full-floor view, or click HP/MP to collapse the health hub' },
         { action: 'Pause menu', keys: ['Esc', 'P'], note: 'Closes open menus or pauses the run' },
     ],
     android: [
@@ -43,6 +45,8 @@ export const GUIDE_CONTROLS = {
         { action: 'Carried supplies', keys: ['💣 📜 🕊️'], note: 'Strip above the belt appears once you carry a Bomb, Teleport Scroll or Revive Token' },
         { action: 'Companion ultimate (manual)', keys: ['Tap Ready Chip'], note: 'Tap a glowing companion row/chip when manual companion ultimates are enabled' },
         { action: 'Inventory & gear', keys: ['Backpack'], note: 'Top-right Backpack button opens equipped gear, bag, relics & talents' },
+        { action: 'Camera focus & pan', keys: ['Focus Button', 'Drag'], note: 'Tap Focus next to zoom to unfocus, then drag with one finger to pan the dungeon' },
+        { action: 'Zoom & collapse HUD', keys: ['Pinch', 'Tap HP/MP'], note: 'Pinch the dungeon to zoom; tap your HP/MP bars to collapse or expand the health hub' },
         { action: 'Pause & settings', keys: ['Pause'], note: 'Top-right Pause button pauses the run, opens settings, or returns to title' },
     ],
     gamepad: [
