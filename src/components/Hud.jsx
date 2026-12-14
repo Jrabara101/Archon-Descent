@@ -482,7 +482,7 @@ function PartyControls({ hud }) {
         <div className="party-controls" role="group" aria-label="Party leader and search mode">
             <button
                 type="button"
-                className={`zoom-btn party-ctrl-btn party-ctrl-btn--lead${hud.leaderKit ? ' zoom-btn--active' : ''}`}
+                className={`party-ctrl-btn party-ctrl-btn--lead${hud.leaderKit ? ' party-ctrl-btn--active' : ''}`}
                 data-leader-cycle
                 disabled={standing === 0}
                 onClick={() => engine && engine.cycleLeader()}
@@ -494,7 +494,7 @@ function PartyControls({ hud }) {
             </button>
             <button
                 type="button"
-                className={`zoom-btn party-ctrl-btn party-ctrl-btn--mode${isSearch ? ' party-ctrl-btn--search' : ' zoom-btn--active'}`}
+                className={`party-ctrl-btn party-ctrl-btn--mode${isSearch ? ' party-ctrl-btn--search' : ' party-ctrl-btn--active'}`}
                 data-party-mode={hud.partyMode || 'follow'}
                 aria-pressed={isSearch}
                 disabled={standing === 0}

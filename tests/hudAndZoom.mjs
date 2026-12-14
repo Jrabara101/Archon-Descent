@@ -742,14 +742,18 @@ try {
         const vw = window.innerWidth, vh = window.innerHeight;
         const rect = s => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height) }; };
         const hit = (a, b) => !!(a && b && a.l < b.r - 1 && a.r > b.l + 1 && a.t < b.b - 1 && a.b > b.t + 1);
-        const vitals = rect('.vitals'), toggle = rect('[data-vitals-toggle]'), minimap = rect('.stage__minimap'), zoom = rect('.zoom-controls'), pad = rect('.pad'), belt = rect('.belt'), pack = rect('.pack-strip'), top = rect('.topbar__where'), topAct = rect('.topbar__actions');
+        const vitals = rect('.vitals'), toggle = rect('[data-vitals-toggle]'), minimap = rect('.stage__minimap'), zoom = rect('.zoom-controls'), partyCtrl = rect('.party-controls'), pad = rect('.pad'), belt = rect('.belt'), pack = rect('.pack-strip'), top = rect('.topbar__where'), topAct = rect('.topbar__actions');
         const hpLabel = document.querySelector('.vitals .meter--hp .meter__label');
         const hpLabelSize = hpLabel ? parseFloat(getComputedStyle(hpLabel).fontSize) : 0;
         const zBtns = [...document.querySelectorAll('.zoom-btn')].map(b => { const r = b.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; });
+        const pBtns = [...document.querySelectorAll('.party-ctrl-btn')].map(b => { const r = b.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; });
         return {
-            vitals, toggle, minimap, zoom, pad, belt, pack, top, topAct, zBtns, hpLabelSize,
+            vitals, toggle, minimap, zoom, partyCtrl, pad, belt, pack, top, topAct, zBtns, pBtns, hpLabelSize,
             vitalsPadGap: pad && vitals ? pad.t - vitals.b : null,
-            zoomClear: !hit(zoom, vitals) && !hit(zoom, minimap) && !hit(zoom, pad) && !hit(zoom, belt) && !hit(zoom, pack) && !hit(zoom, top) && !hit(zoom, topAct),
+            zoomClear: !hit(zoom, vitals) && !hit(zoom, minimap) && !hit(zoom, partyCtrl) && !hit(zoom, pad) && !hit(zoom, belt) && !hit(zoom, pack) && !hit(zoom, top) && !hit(zoom, topAct),
+            partyCtrlClear: !partyCtrl || (!hit(partyCtrl, vitals) && !hit(partyCtrl, minimap) && !hit(partyCtrl, zoom) && !hit(partyCtrl, pad) && !hit(partyCtrl, belt) && !hit(partyCtrl, pack) && !hit(partyCtrl, top) && !hit(partyCtrl, topAct)),
+            partyCtrlInView: !partyCtrl || (partyCtrl.l >= 0 && partyCtrl.t >= 0 && partyCtrl.r <= vw + 1 && partyCtrl.b <= vh + 1),
+            partyTouchOk: pBtns.length === 0 || (pBtns.length === 2 && pBtns.every(b => b.w >= 44 && b.h >= 44)),
             vitalsClear: !hit(vitals, top) && !hit(vitals, topAct) && !hit(vitals, minimap) && !hit(vitals, pad) && !hit(vitals, belt),
             zoomInView: zoom && zoom.l >= 0 && zoom.t >= 0 && zoom.r <= vw + 1 && zoom.b <= vh + 1,
             touchTargetsOk: zBtns.length === 4 && zBtns.every(b => b.w >= 44 && b.h >= 44),
@@ -761,10 +765,10 @@ try {
     await mobPage.waitForTimeout(120);
     const mobCollapsed = await measureTouchLayout(mobPage);
     check(
-        'Mobile 360x740 (5 companions + bounty + chips + pack): expanded & collapsed vitals (>=44px touch toggle both states) and 4x >=44px camera/zoom controls have zero overlaps',
-        mobExpanded.zoomClear && mobExpanded.vitalsClear && mobExpanded.zoomInView && mobExpanded.touchTargetsOk &&
+        'Mobile 360x740 (5 companions + bounty + chips + pack): expanded & collapsed vitals (>=44px touch toggle both states) and 4x >=44px camera/zoom + party controls have zero overlaps',
+        mobExpanded.zoomClear && mobExpanded.partyCtrlClear && mobExpanded.partyCtrlInView && mobExpanded.partyTouchOk && mobExpanded.vitalsClear && mobExpanded.zoomInView && mobExpanded.touchTargetsOk &&
             mobExpanded.toggle && mobExpanded.toggle.h >= 44 &&
-            mobCollapsed.zoomClear && mobCollapsed.vitalsClear && mobCollapsed.toggle && mobCollapsed.toggle.h >= 44 &&
+            mobCollapsed.zoomClear && mobCollapsed.partyCtrlClear && mobCollapsed.vitalsClear && mobCollapsed.toggle && mobCollapsed.toggle.h >= 44 &&
             mobCollapsed.vitals.h < mobExpanded.vitals.h && mobCollapsed.hpLabelSize < mobExpanded.hpLabelSize,
         { mobExpanded, mobCollapsed }
     );
@@ -790,10 +794,10 @@ try {
         await p.waitForTimeout(120);
         const landCollapsed = await measureTouchLayout(p);
         check(
-            `Landscape ${w}x${h} (${party.length} companions${withChips ? ' + chips' : ''} + bounty + pack): expanded (>=8px clear of pad) & collapsed (>=44px toggle, smaller label text) + 4x >=44px camera/zoom bar have zero overlaps`,
-            landExpanded.zoomClear && landExpanded.vitalsClear && landExpanded.zoomInView && landExpanded.touchTargetsOk &&
+            `Landscape ${w}x${h} (${party.length} companions${withChips ? ' + chips' : ''} + bounty + pack): expanded (>=8px clear of pad) & collapsed (>=44px toggle, smaller label text) + 4x >=44px camera/zoom + party controls have zero overlaps`,
+            landExpanded.zoomClear && landExpanded.partyCtrlClear && landExpanded.partyCtrlInView && landExpanded.partyTouchOk && landExpanded.vitalsClear && landExpanded.zoomInView && landExpanded.touchTargetsOk &&
                 (landExpanded.vitalsPadGap === null || landExpanded.vitalsPadGap >= 8) &&
-                landCollapsed.zoomClear && landCollapsed.vitalsClear && landCollapsed.toggle && landCollapsed.toggle.h >= 44 &&
+                landCollapsed.zoomClear && landCollapsed.partyCtrlClear && landCollapsed.vitalsClear && landCollapsed.toggle && landCollapsed.toggle.h >= 44 &&
                 landCollapsed.vitals.h < landExpanded.vitals.h && landCollapsed.hpLabelSize < landExpanded.hpLabelSize,
             { landExpanded, landCollapsed }
         );
