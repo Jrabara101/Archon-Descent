@@ -17,6 +17,7 @@ import { generationMethods } from './generation.js';
 import { combatMethods } from './combat.js';
 import { companionMethods } from './companions.js';
 import { companionKitMethods } from './companionKits.js';
+import { partyControlMethods } from './partyControl.js';
 import { COMPANION_DB, isEvolved, loyaltyState, GAUGE_MAX, ULT_UNLOCK_LEVEL } from './companionData.js';
 import { skillMethods } from './skills.js';
 import { passiveMethods } from './passives.js';
@@ -78,6 +79,13 @@ export class DungeonEngine {
         this.camX = null; this.camY = null;
         this.cameraFocused = true;
         this.freeCamX = null; this.freeCamY = null;
+        this.activeLeaderId = 'hero';
+        this.partyMode = 'follow';
+        this.partyAlert = null;
+        this.partyAlertQueue = [];
+        this._preAlertCamera = null;
+        this._alertMemory = {};
+        this._alertedPois = new Set();
         this.zoom = ZOOM_DEFAULT;
         this.targetZoom = ZOOM_DEFAULT;
         this.maxZoom = ZOOM_MAX;
@@ -256,7 +264,8 @@ export class DungeonEngine {
         } else if (Number.isFinite(this.camX) && Number.isFinite(this.camY)) {
             seed = { camX: this.camX, camY: this.camY };
         } else if (this.player) {
-            seed = computeCameraTarget(this.player.visualX, this.player.visualY, view.viewWidth, view.viewHeight);
+            const leader = this.getActiveLeader ? this.getActiveLeader() : this.player;
+            seed = computeCameraTarget(leader.visualX, leader.visualY, view.viewWidth, view.viewHeight);
         } else {
             seed = computeFloorCenterCamera(view.viewWidth, view.viewHeight, this.mapWidth, this.mapHeight);
         }
@@ -282,7 +291,8 @@ export class DungeonEngine {
             : { viewWidth: this.viewWidth || 0, viewHeight: this.viewHeight || 0 };
         this.viewWidth = view.viewWidth;
         this.viewHeight = view.viewHeight;
-        const fallback = computeCameraTarget(this.player.visualX, this.player.visualY, view.viewWidth, view.viewHeight);
+        const leader = this.getActiveLeader ? this.getActiveLeader() : this.player;
+        const fallback = computeCameraTarget(leader.visualX, leader.visualY, view.viewWidth, view.viewHeight);
         const baseX = Number.isFinite(this.freeCamX) ? this.freeCamX : (Number.isFinite(this.camX) ? this.camX : fallback.camX);
         const baseY = Number.isFinite(this.freeCamY) ? this.freeCamY : (Number.isFinite(this.camY) ? this.camY : fallback.camY);
         const next = panCameraByPixels(baseX, baseY, dxCanvasPx, dyCanvasPx, {
@@ -332,8 +342,8 @@ export class DungeonEngine {
         music.update(dt);
         if (this.player) this.pollGamepad(now);
 
-        // Run timer: frozen while paused, in a menu, or after death
-        if (this.runStats && this.player && this.player.hp > 0 && !this.paused && !this.gameOverHandled && !this.ui.isBlocking()) {
+        // Run timer: frozen while paused, in a menu, reading a party incident alert, or after death
+        if (this.runStats && this.player && this.player.hp > 0 && !this.paused && !this.gameOverHandled && !this.ui.isBlocking() && !this.partyAlert) {
             this.runStats.activeMs += dt;
             const secs = Math.floor(this.runStats.activeMs / 1000);
             if (secs !== this.lastTimerSecs) {
@@ -357,19 +367,21 @@ export class DungeonEngine {
 
         const step60 = dt / (1000 / 60);
 
-        if (this.player.path.length > 0 && !this.transition && !this.ui.isBlocking()) {
+        const activeLeader = this.getActiveLeader ? this.getActiveLeader() : this.player;
+        if (activeLeader && activeLeader.path && activeLeader.path.length > 0 && !this.transition && !this.ui.isBlocking() && !this.partyAlert) {
             if (!this.lastPathStepTime) this.lastPathStepTime = 0;
             const t = Date.now();
             if (t - this.lastPathStepTime > 130) {
-                const nextStep = this.player.path.shift();
-                if (Math.abs(nextStep.x - this.player.x) + Math.abs(nextStep.y - this.player.y) !== 1) {
-                    this.player.path = []; // the route no longer starts next to us; never jump
+                const nextStep = activeLeader.path.shift();
+                if (Math.max(Math.abs(nextStep.x - activeLeader.x), Math.abs(nextStep.y - activeLeader.y)) !== 1) {
+                    activeLeader.path = []; // the route no longer starts next to us; never jump
                 } else {
                     const collidesEnemy = this.enemies.some(e => e.x === nextStep.x && e.y === nextStep.y && !e.dying);
-                    if (collidesEnemy) this.player.path = [];
-                    this.processAction(nextStep.x, nextStep.y);
+                    if (collidesEnemy) activeLeader.path = [];
+                    if (activeLeader === this.player) this.processAction(nextStep.x, nextStep.y);
+                    else if (this.processCompanionAction) this.processCompanionAction(activeLeader, nextStep.x, nextStep.y);
                     // A step that didn't land on its tile (locked door, chest, shrine, attack) ends the walk
-                    if (this.player.x !== nextStep.x || this.player.y !== nextStep.y) this.player.path = [];
+                    if (activeLeader.x !== nextStep.x || activeLeader.y !== nextStep.y) activeLeader.path = [];
                 }
                 this.lastPathStepTime = t;
             }
@@ -641,12 +653,16 @@ export class DungeonEngine {
             zoomMax: zoomMaxPct,
             zoomIsFit: Math.abs((this.targetZoom || ZOOM_DEFAULT) - minZ) <= 0.02,
             cameraFocused: this.cameraFocused !== false,
+            activeLeaderId: this.getActiveLeader ? (this.getActiveLeader() === this.player ? 'hero' : this.getActiveLeader().cid) : 'hero',
+            partyMode: this.partyMode === 'search' ? 'search' : 'follow',
+            partyAlert: this.partyAlert ? { ...this.partyAlert } : null,
+            leaderKit: this.buildLeaderKitHud ? this.buildLeaderKitHud() : null,
         });
     }
 }
 
 Object.assign(
     DungeonEngine.prototype,
-    metaMethods, runMethods, generationMethods, combatMethods, companionMethods, companionKitMethods,
+    metaMethods, runMethods, generationMethods, combatMethods, companionMethods, companionKitMethods, partyControlMethods,
     skillMethods, passiveMethods, motionMethods, itemMethods, renderMethods, inputMethods
 );

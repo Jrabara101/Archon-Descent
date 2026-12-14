@@ -31,6 +31,7 @@ export const runMethods = {
         this.transition = null; this.chasmFalling = false;
         if (this.resetZoom) this.resetZoom({ immediate: true });
         if (this.focusCamera) this.focusCamera({ immediate: true, silent: true });
+        if (this.resetPartyControlState) this.resetPartyControlState({ keepLeader: false, silent: true });
         this.ui.clearLog();
 
         this.inventory = Array(12).fill(null);
@@ -485,6 +486,7 @@ export const runMethods = {
         this.transition = null; this.chasmFalling = false;
         if (this.resetZoom) this.resetZoom({ immediate: true });
         if (this.focusCamera) this.focusCamera({ immediate: true, silent: true });
+        if (this.resetPartyControlState) this.resetPartyControlState({ keepLeader: false, silent: true });
         this.player = null;
         this.emitHud();
         this.ui.navigate('title');
@@ -549,6 +551,8 @@ export const runMethods = {
             activeMutators: this.activeMutators, activeBounty: this.activeBounty,
             phoenixUsed: this.phoenixUsed, luckyCounter: this.luckyCounter || 0, momentumReady: !!this.momentumReady, seenRelicSynergies: this.seenRelicSynergies,
             skillSwapCount: this.skillSwapCount || 0,
+            activeLeaderId: this.activeLeaderId || 'hero',
+            partyMode: this.partyMode === 'search' ? 'search' : 'follow',
             runStats: this.runStats, biome: this.textures.currentBiome, depthLabel: this.depthLabel, savedAt: Date.now()
         };
     },
@@ -663,6 +667,14 @@ export const runMethods = {
         this.camX = null; this.camY = null;
         if (this.resetZoom) this.resetZoom({ immediate: true });
         if (this.focusCamera) this.focusCamera({ immediate: true, silent: true });
+        if (this.resetPartyControlState) this.resetPartyControlState({ keepLeader: false, silent: true });
+        const savedLeader = typeof data.activeLeaderId === 'string' ? data.activeLeaderId : 'hero';
+        if (savedLeader !== 'hero' && (this.companions ? this.companions() : []).some(c => c.cid === savedLeader && !c.down)) {
+            this.activeLeaderId = savedLeader;
+        }
+        if (data.partyMode === 'search' && (this.companions ? this.companions() : []).some(c => !c.down)) {
+            this.partyMode = 'search';
+        }
 
         let biomeName = this.textures.currentBiome.toUpperCase();
         if (this.darknessFloor) biomeName += ' · DARK';

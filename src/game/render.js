@@ -30,9 +30,10 @@ export const renderMethods = {
         this.viewWidth = view.viewWidth;
         this.viewHeight = view.viewHeight;
         const zoomingNow = Math.abs(zoom - prevZoom) > 1e-4;
+        const focusActor = (this.getActiveLeader && this.getActiveLeader()) || this.player;
         if (this.cameraFocused !== false) {
             const { camX: targetCamX, camY: targetCamY } = computeCameraTarget(
-                this.player.visualX, this.player.visualY, this.viewWidth, this.viewHeight
+                focusActor.visualX, focusActor.visualY, this.viewWidth, this.viewHeight
             );
             const camLerp = 1 - Math.pow(1 - 0.15, step60);
             const snapCam = this.camX === null || this._snapCameraNextFrame || zoomingNow || (this.calmMotion && this.calmMotion()) || (step60 === 0 && this.paused);
@@ -42,7 +43,7 @@ export const renderMethods = {
             if (this.freeCamX === null || this.freeCamY === null) {
                 const seed = (this.camX !== null && this.camY !== null)
                     ? { camX: this.camX, camY: this.camY }
-                    : computeCameraTarget(this.player.visualX, this.player.visualY, prevView.viewWidth, prevView.viewHeight);
+                    : computeCameraTarget(focusActor.visualX, focusActor.visualY, prevView.viewWidth, prevView.viewHeight);
                 this.freeCamX = seed.camX;
                 this.freeCamY = seed.camY;
             }
@@ -387,6 +388,11 @@ export const renderMethods = {
                     this.ctx.strokeStyle = '#facc15'; this.ctx.lineWidth = 1.5;
                     this.ctx.beginPath(); this.ctx.arc(0, 0, 10.5, 0, Math.PI*2); this.ctx.stroke();
                 }
+                if (isComp && !compDown && this.activeLeaderId === a.cid) {
+                    this.ctx.globalAlpha = 0.95; this.ctx.shadowBlur = 8; this.ctx.shadowColor = '#38bdf8';
+                    this.ctx.strokeStyle = '#38bdf8'; this.ctx.lineWidth = 2;
+                    this.ctx.beginPath(); this.ctx.arc(0, 0, 13, 0, Math.PI*2); this.ctx.stroke();
+                }
                 this.ctx.globalAlpha = 1; this.ctx.shadowBlur = 0;
                 if (a.hitFlash > 0) {
                     this.ctx.fillStyle = `rgba(255,255,255,${a.hitFlash})`;
@@ -420,6 +426,17 @@ export const renderMethods = {
         const px = this.player.visualX * this.tileSize + ox + (this.player.knockX||0);
         const py = this.player.visualY * this.tileSize + oy + (this.player.knockY||0);
         const playerColor = this.getPlayerRenderColor();
+        const hasStandingParty = this.companions && this.companions().some(c => !c.down);
+        if (hasStandingParty && (!this.activeLeaderId || this.activeLeaderId === 'hero')) {
+            this.ctx.save();
+            this.ctx.globalAlpha = 0.65;
+            this.ctx.strokeStyle = '#38bdf8';
+            this.ctx.lineWidth = 1.75;
+            this.ctx.beginPath();
+            this.ctx.arc(px + 16, py + 16 + bobP, 14, 0, Math.PI * 2);
+            this.ctx.stroke();
+            this.ctx.restore();
+        }
         // Power-state tell: 6+ relics wraps the player in a layered aura
         if (this.relics.length >= 6) {
             const t = Date.now() * 0.003;
@@ -613,13 +630,44 @@ export const renderMethods = {
         lctx.fillStyle = 'rgba(7, 10, 18, 0.90)'; lctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
         lctx.globalCompositeOperation = 'destination-out';
         
-        const pVisualX = (this.player.visualX * this.tileSize + this.tileSize / 2 + ox) * z + shakeX;
-        const pVisualY = (this.player.visualY * this.tileSize + this.tileSize / 2 + oy) * z + shakeY;
+        const leader = (this.getActiveLeader && this.getActiveLeader()) || this.player;
+        const pVisualX = (leader.visualX * this.tileSize + this.tileSize / 2 + ox) * z + shakeX;
+        const pVisualY = (leader.visualY * this.tileSize + this.tileSize / 2 + oy) * z + shakeY;
         const flicker = 1.0 + Math.sin(Date.now() * 0.008) * 0.03;
-        const playerLightRadius = Math.max(1, (this.getFovRadius() * this.tileSize) * flicker * z);
-        const radGrad = lctx.createRadialGradient(pVisualX, pVisualY, Math.min(playerLightRadius * 0.5, 10 * z), pVisualX, pVisualY, playerLightRadius);
-        radGrad.addColorStop(0, 'rgba(0, 0, 0, 1.0)'); radGrad.addColorStop(0.3, 'rgba(0, 0, 0, 0.8)'); radGrad.addColorStop(1, 'rgba(0, 0, 0, 0.0)');
-        lctx.fillStyle = radGrad; lctx.beginPath(); lctx.arc(pVisualX, pVisualY, playerLightRadius, 0, Math.PI * 2); lctx.fill();
+        const baseFov = this.getFovRadius();
+        const playerLightRadius = Math.max(1, (baseFov * this.tileSize) * flicker * z);
+        const punchLight = (cx, cy, radiusPx) => {
+            const grad = lctx.createRadialGradient(cx, cy, Math.min(radiusPx * 0.5, 10 * z), cx, cy, radiusPx);
+            grad.addColorStop(0, 'rgba(0, 0, 0, 1.0)');
+            grad.addColorStop(0.3, 'rgba(0, 0, 0, 0.8)');
+            grad.addColorStop(1, 'rgba(0, 0, 0, 0.0)');
+            lctx.fillStyle = grad;
+            lctx.beginPath();
+            lctx.arc(cx, cy, radiusPx, 0, Math.PI * 2);
+            lctx.fill();
+        };
+        punchLight(pVisualX, pVisualY, playerLightRadius);
+
+        // Secondary lights for separated standing party members & any active incident alert (keeps dark-floor roam/alerts legible)
+        const secRadius = Math.max(1, (Math.max(3, Math.min(5, baseFov)) * this.tileSize) * flicker * z);
+        const litPoints = [{ x: leader.x, y: leader.y }];
+        const standing = this.getStandingParty ? this.getStandingParty() : [];
+        for (const m of standing) {
+            if (m === leader) continue;
+            if (Math.max(Math.abs(m.x - leader.x), Math.abs(m.y - leader.y)) <= 2) continue;
+            const mx = (m.visualX * this.tileSize + this.tileSize / 2 + ox) * z + shakeX;
+            const my = (m.visualY * this.tileSize + this.tileSize / 2 + oy) * z + shakeY;
+            punchLight(mx, my, secRadius);
+            litPoints.push({ x: m.x, y: m.y });
+        }
+        if (this.partyAlert && Number.isFinite(this.partyAlert.x) && Number.isFinite(this.partyAlert.y)) {
+            const ax = this.partyAlert.x, ay = this.partyAlert.y;
+            if (!litPoints.some(pt => Math.max(Math.abs(pt.x - ax), Math.abs(pt.y - ay)) <= 2)) {
+                const lx = (ax * this.tileSize + this.tileSize / 2 + ox) * z + shakeX;
+                const ly = (ay * this.tileSize + this.tileSize / 2 + oy) * z + shakeY;
+                punchLight(lx, ly, secRadius);
+            }
+        }
 
         const emberChance = 1 - Math.pow(1 - 0.1, step60);
         this.torches.forEach(t => {

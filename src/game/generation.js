@@ -59,6 +59,7 @@ export const generationMethods = {
         this.player.path = [];
         this.camX = null; this.camY = null;
         if (this.focusCamera) this.focusCamera({ immediate: true, silent: true });
+        if (this.resetPartyControlState) this.resetPartyControlState({ keepLeader: true, silent: true });
 
         this.ambientMotes = [];
         for (let i = 0; i < 50; i++) {
