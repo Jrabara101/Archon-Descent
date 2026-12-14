@@ -9,6 +9,10 @@ import {
     clampZoom,
     computeViewTiles,
     computeCameraTarget,
+    computeFloorCenterCamera,
+    clampFreeCamera,
+    panCameraByPixels,
+    zoomAnchoredCamera,
     screenToTile,
     pinchZoomValue,
 } from '../src/game/cameraZoom.js';
@@ -19,7 +23,6 @@ test('computeMinZoom fits a 60x60 floor with margin and stays within [0.15, 0.5]
     assert.equal(ZOOM_MIN_FLOOR, 0.15);
     assert.equal(ZOOM_MIN_CAP, 0.5);
 
-    // 60 * 32 = 1920px floor
     const desk = computeMinZoom(1280, 800, 60, 60, 32);
     assert.ok(Math.abs(desk - (800 / 1920) * 0.94) < 1e-6, `desktop minZoom=${desk}`);
 
@@ -29,13 +32,8 @@ test('computeMinZoom fits a 60x60 floor with margin and stays within [0.15, 0.5]
     const phoneLandscape = computeMinZoom(800, 360, 60, 60, 32);
     assert.ok(Math.abs(phoneLandscape - (360 / 1920) * 0.94) < 1e-6, `landscape minZoom=${phoneLandscape}`);
 
-    // Tiny canvas floors at ZOOM_MIN_FLOOR
     assert.equal(computeMinZoom(100, 100, 60, 60, 32), ZOOM_MIN_FLOOR);
-
-    // Huge 4K canvas caps at ZOOM_MIN_CAP
     assert.equal(computeMinZoom(3840, 2160, 60, 60, 32), ZOOM_MIN_CAP);
-
-    // Invalid dimensions fall back safely
     assert.equal(computeMinZoom(0, 0, 60, 60, 32), ZOOM_MIN_FLOOR);
 });
 
@@ -53,41 +51,76 @@ test('computeViewTiles scales visible tile span inversely with zoom', () => {
     assert.deepEqual(computeViewTiles(1280, 800, 32, 0.5), { viewWidth: 80, viewHeight: 50 });
 });
 
-test('computeCameraTarget centers the map when view exceeds map bounds and clamps otherwise', () => {
-    // Normal zoomed view (40x25 inside 60x60)
-    assert.deepEqual(computeCameraTarget(30, 30, 40, 25, 60, 60), { camX: 10, camY: 17.5 });
-    // Clamped to top-left corner
-    assert.deepEqual(computeCameraTarget(2, 2, 40, 25, 60, 60), { camX: 0, camY: 0 });
-    // Clamped to bottom-right corner
-    assert.deepEqual(computeCameraTarget(59, 59, 40, 25, 60, 60), { camX: 20, camY: 35 });
-    // Zoomed out so full 60x60 floor fits inside 80x65 tile view: both axes center cleanly
-    assert.deepEqual(computeCameraTarget(5, 55, 80, 65, 60, 60), { camX: -10, camY: -2.5 });
-    // Mixed axis: X fits entire map (centered), Y still scrolls around hero
-    assert.deepEqual(computeCameraTarget(5, 30, 80, 40, 60, 60), { camX: -10, camY: 10 });
+test('computeCameraTarget always dead-centers the hero tile (unclamped across corners and 1080p+/4K screens)', () => {
+    // Center of 60x60 floor on 1280x800 (40x25 view): hero tile center (30.5, 30.5)
+    assert.deepEqual(computeCameraTarget(30, 30, 40, 25), { camX: 10.5, camY: 18 });
+    // Top-left corner room (1, 1): unclamped negative cam keeps hero dead-center clear of left HUD
+    assert.deepEqual(computeCameraTarget(1, 1, 40, 25), { camX: -18.5, camY: -11 });
+    // Bottom-right corner (58, 58): unclamped keeps hero dead-center clear of minimap/belt
+    assert.deepEqual(computeCameraTarget(58, 58, 40, 25), { camX: 38.5, camY: 46 });
+    // 1440p monitor (viewWidth=80 > mapWidth=60): still dead-centers hero with zero mid-zoom jump
+    assert.deepEqual(computeCameraTarget(2, 2, 80, 45), { camX: -37.5, camY: -20 });
+});
+
+test('computeFloorCenterCamera centers the entire map cleanly for full-floor overview', () => {
+    assert.deepEqual(computeFloorCenterCamera(80, 65, 60, 60), { camX: -10, camY: -2.5 });
+    assert.deepEqual(computeFloorCenterCamera(40, 25, 60, 60), { camX: 10, camY: 17.5 });
+});
+
+test('clampFreeCamera bounds pan so every floor tile can reach viewport center without locking wide screens', () => {
+    // Normal 40x25 viewport on 60x60 map -> camX in [-20, 40], camY in [-12.5, 47.5]
+    assert.deepEqual(clampFreeCamera(-50, -50, 40, 25, 60, 60), { camX: -20, camY: -12.5 });
+    assert.deepEqual(clampFreeCamera(99, 99, 40, 25, 60, 60), { camX: 40, camY: 47.5 });
+    assert.deepEqual(clampFreeCamera(5, 10, 40, 25, 60, 60), { camX: 5, camY: 10 });
+
+    // Wide 1440p/4K viewport (80x65 > 60x60): camX in [-40, 20], camY in [-32.5, 27.5] — both map center & corners stay valid
+    assert.deepEqual(clampFreeCamera(-10, -2.5, 80, 65, 60, 60), { camX: -10, camY: -2.5 });
+    assert.deepEqual(clampFreeCamera(-37.5, -20, 80, 65, 60, 60), { camX: -37.5, camY: -20 });
+    assert.deepEqual(clampFreeCamera(-100, 100, 80, 65, 60, 60), { camX: -40, camY: 27.5 });
+});
+
+test('panCameraByPixels converts grab-and-drag pixel deltas at any zoom and clamps to floor bounds', () => {
+    // Dragging +64px right, -32px up at zoom=2 (64px/tile) pulls cam left by 1 tile and down by 0.5 tile
+    assert.deepEqual(
+        panCameraByPixels(10, 10, 64, -32, { tileSize: 32, zoom: 2, viewWidth: 20, viewHeight: 12.5, mapWidth: 60, mapHeight: 60 }),
+        { camX: 9, camY: 10.5 }
+    );
+    // Extreme drag clamps cleanly
+    assert.deepEqual(
+        panCameraByPixels(10, 10, 99999, 99999, { tileSize: 32, zoom: 1, viewWidth: 40, viewHeight: 25, mapWidth: 60, mapHeight: 60 }),
+        { camX: -20, camY: -12.5 }
+    );
+});
+
+test('zoomAnchoredCamera preserves inspected world center across zoom changes while Unfocused', () => {
+    // Old view: cam (10, 15) + half(40, 25) = center (30, 27.5)
+    // New 2x view (20, 12.5) -> cam = (30 - 10, 27.5 - 6.25) = (20, 21.25)
+    assert.deepEqual(
+        zoomAnchoredCamera(10, 15, 40, 25, 20, 12.5, 60, 60),
+        { camX: 20, camY: 21.25 }
+    );
+    // Clamps safely if zooming out from far corner
+    assert.deepEqual(
+        zoomAnchoredCamera(-20, -12.5, 40, 25, 80, 50, 60, 60),
+        { camX: -40, camY: -25 }
+    );
 });
 
 test('screenToTile maps pointer coordinates accurately across zoom levels and centered cameras', () => {
     const rect = { left: 0, top: 0, width: 1280, height: 800 };
 
-    // 1x zoom, cam at (10, 17.5): pixel (320, 160) -> tile (10 + 10, 17.5 + 5) = (20, 22)
     assert.deepEqual(
         screenToTile({ clientX: 320, clientY: 160, rect, canvasW: 1280, canvasH: 800, camX: 10, camY: 17.5, tileSize: 32, zoom: 1, mapWidth: 60, mapHeight: 60 }),
         { x: 20, y: 22 }
     );
-
-    // 2x zoom, cam at (20, 20): pixel (64, 128) -> world px (32, 64) -> +1, +2 tiles = (21, 22)
     assert.deepEqual(
         screenToTile({ clientX: 64, clientY: 128, rect, canvasW: 1280, canvasH: 800, camX: 20, camY: 20, tileSize: 32, zoom: 2, mapWidth: 60, mapHeight: 60 }),
         { x: 21, y: 22 }
     );
-
-    // Zoomed out 0.4x with centered negative camX (-20, -1.25): center of screen (640, 400) -> world px (1600, 1000) -> tiles (50 - 20, 31.25 - 1.25) = (30, 30)
     assert.deepEqual(
         screenToTile({ clientX: 640, clientY: 400, rect, canvasW: 1280, canvasH: 800, camX: -20, camY: -1.25, tileSize: 32, zoom: 0.4, mapWidth: 60, mapHeight: 60 }),
         { x: 30, y: 30 }
     );
-
-    // Click in dark margin outside centered map returns null
     assert.equal(
         screenToTile({ clientX: 10, clientY: 400, rect, canvasW: 1280, canvasH: 800, camX: -20, camY: -1.25, tileSize: 32, zoom: 0.4, mapWidth: 60, mapHeight: 60 }),
         null
