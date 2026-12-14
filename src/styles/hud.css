@@ -174,8 +174,12 @@
     border-color: var(--gold);
     color: #fef08a;
 }
-.hud--touch .party-controls { width: auto; }
+.hud--touch .party-controls {
+    top: calc(4.25rem + 120px + 0.45rem + 50px + 0.4rem + var(--safe-top));
+    width: auto;
+}
 .hud--touch .party-ctrl-btn { min-width: 44px; min-height: 44px; width: 44px; height: 44px; padding: 0; }
+.hud--touch .party-ctrl__txt { display: none; }
 
 /* ================= Companion leader belt & quick Hero return ================= */
 .belt--companion { border-color: color-mix(in srgb, var(--cls, var(--cyan)) 55%, var(--line-strong)); }
@@ -211,7 +215,7 @@
 .vitals__return-hero:hover { background: rgba(12, 74, 110, 0.78); border-color: var(--cyan); }
 .vitals__return-hero:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .vitals__return-key { font-size: 0.6rem; opacity: 0.78; padding: 0 0.25rem; border: 1px solid currentColor; border-radius: 4px; }
-.hud--touch .vitals__return-hero { min-height: 36px; padding: 0.25rem 0.6rem; }
+.hud--touch .vitals__return-hero { min-height: 44px; padding: 0.25rem 0.65rem; }
 
 .party__lead-btn {
     display: inline-flex; align-items: center; gap: 0.25rem;

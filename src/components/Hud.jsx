@@ -78,12 +78,12 @@ function SkillSlot({ id, hotkey, art, accent, cd, onUse }) {
             onClick={onUse} aria-label={label} title={label} disabled={cd.locked}>
             <span className="hotkey" aria-hidden="true">{hotkey}</span>
             <span className="icon svg-icon-host"><SkillIcon art={art} accent={accent} /></span>
-            <div className="cd-ring-wrap" aria-hidden="true">
+            <span className="cd-ring-wrap" aria-hidden="true">
                 <svg className="cd-ring" viewBox="0 0 44 44">
                     <circle className="cd-ring-track" cx="22" cy="22" r="19.5" />
                     <circle className="cd-ring-fill" cx="22" cy="22" r="19.5" style={{ strokeDasharray: CD_RING, strokeDashoffset: CD_RING * (1 - frac) }} />
                 </svg>
-            </div>
+            </span>
             <span className="cooldown-overlay" aria-hidden="true">{cd.locked ? <><LockGlyph />Lv {cd.unlock}</> : cooling ? cd.cd : ''}</span>
         </button>
     );
@@ -117,12 +117,12 @@ function CompanionActionSlot({ id, hotkey, glyph, tag, accent, locked, unlockLev
             <span className="hotkey" aria-hidden="true">{hotkey}</span>
             <span className="comp-slot__glyph" aria-hidden="true">{glyph}</span>
             <span className="comp-slot__tag" aria-hidden="true">{tag}</span>
-            <div className="cd-ring-wrap" aria-hidden="true">
+            <span className="cd-ring-wrap" aria-hidden="true">
                 <svg className="cd-ring" viewBox="0 0 44 44">
                     <circle className="cd-ring-track" cx="22" cy="22" r="19.5" />
                     <circle className="cd-ring-fill" cx="22" cy="22" r="19.5" style={{ strokeDasharray: CD_RING, strokeDashoffset: CD_RING * (1 - frac) }} />
                 </svg>
-            </div>
+            </span>
             <span className="cooldown-overlay" aria-hidden="true">
                 {locked ? <><LockGlyph />Lv {unlockLevel}</> : isUlt ? (ready ? '' : `${Math.round(gaugePct)}%`) : (cooling ? cd : '')}
             </span>
@@ -498,7 +498,7 @@ function PartyControls({ hud }) {
                 data-party-mode={hud.partyMode || 'follow'}
                 aria-pressed={isSearch}
                 disabled={standing === 0}
-                onClick={() => engine && engine.togglePartyMode()}
+                onClick={() => engine && (hud.partyAlert ? engine.recallPartyFromAlert() : engine.togglePartyMode())}
                 aria-label={isSearch ? 'Party mode: Search dungeon — click to Follow leader (G)' : 'Party mode: Follow leader — click to Search dungeon (G)'}
                 title={isSearch ? 'Searching dungeon — click to Follow leader (G)' : 'Following leader — click to Search dungeon (G)'}
             >
@@ -592,7 +592,15 @@ function ZoomControls({ hud }) {
                 className={`zoom-btn zoom-btn--focus${focused ? ' zoom-btn--active' : ''}`}
                 data-camera-focus
                 aria-pressed={focused}
-                onClick={() => engine && engine.toggleCameraFocus()}
+                onClick={() => {
+                    if (!engine) return;
+                    if (hud.partyAlert) {
+                        engine.dismissPartyAlert();
+                        if (!engine.partyAlert) engine.focusCamera();
+                    } else {
+                        engine.toggleCameraFocus();
+                    }
+                }}
                 aria-label={focused ? `Camera focused on ${targetName} — click to unfocus and pan (Z)` : `Camera unfocused — click to focus on ${targetName} (Z)`}
                 title={focused ? 'Unfocus camera to pan (Z)' : `Focus camera on ${targetName} (Z)`}
             >

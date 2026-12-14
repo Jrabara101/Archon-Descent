@@ -363,6 +363,45 @@ try {
         afterAlertFollow
     );
 
+    // Review fix #1: clicking HUD [data-party-mode] & [data-camera-focus] while partyAlert is open matches G & Z cleanly
+    await page.evaluate(() => {
+        const g = window.game;
+        g.setLeader('wolf', { immediate: true });
+        g.setPartyMode('search');
+        g._alertMemory = {};
+        g.recordPartyIncident('hero', 'attacked', { reason: 'Warrior hit!', x: g.player.x, y: g.player.y });
+        g.surfaceNextPartyAlert();
+    });
+    await page.waitForTimeout(100);
+    await page.locator('[data-party-mode]').click();
+    await page.waitForTimeout(100);
+    const afterHudModeBtn = await page.evaluate(() => ({
+        partyMode: window.game.partyMode,
+        alertCleared: window.game.partyAlert === null,
+        cameraFocused: window.game.cameraFocused,
+    }));
+    await page.evaluate(() => {
+        const g = window.game;
+        g.setPartyMode('search');
+        g._alertMemory = {};
+        g.recordPartyIncident('hero', 'attacked', { reason: 'Warrior hit again!', x: g.player.x, y: g.player.y });
+        g.surfaceNextPartyAlert();
+    });
+    await page.waitForTimeout(100);
+    await page.locator('[data-camera-focus]').click();
+    await page.waitForTimeout(100);
+    const afterHudFocusBtn = await page.evaluate(() => ({
+        alertCleared: window.game.partyAlert === null,
+        cameraFocused: window.game.cameraFocused,
+        canAct: window.game.canAct(),
+    }));
+    check(
+        'Desktop: clicking [data-party-mode] and [data-camera-focus] during partyAlert dismisses alert and restores camera cleanly',
+        afterHudModeBtn.partyMode === 'follow' && afterHudModeBtn.alertCleared && afterHudModeBtn.cameraFocused &&
+            afterHudFocusBtn.alertCleared && afterHudFocusBtn.cameraFocused && afterHudFocusBtn.canAct,
+        { afterHudModeBtn, afterHudFocusBtn }
+    );
+
     await deskCtx.close();
 
     // =========================================================================
@@ -370,23 +409,23 @@ try {
     //    5 Companions, Companion Belt, .party-controls, and open .party-alert
     //    have >= 44x44px touch targets and ZERO overlap with all HUD chrome!
     // =========================================================================
-    const checkResponsiveViewport = async (label, w, h, shotName = '') => {
-        const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true });
+    const checkResponsiveViewport = async (label, w, h, shotName = '', companions = ['wolf', 'drake', 'golem', 'wisp', 'nyx']) => {
+        const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: w <= 820 });
         const p = await ctx.newPage();
         p.on('pageerror', e => errors.push(`${label} pageerror: ` + e.message));
         p.on('console', m => { if (m.type() === 'error') errors.push(`${label} console: ` + m.text()); });
 
         await startPartyRun(p, {
             cls: 'warrior',
-            companions: ['wolf', 'drake', 'golem', 'wisp', 'nyx'],
+            companions,
             touch: 'on',
             manualUlt: true,
             withPack: true,
         });
 
-        // Verify PartyChip behavior on 360x740: ready chip fires ult, non-ready chip swaps Leader, [data-leader-cycle] swaps Leader
+        // Verify PartyChip behavior on 360x740 with 5 companions: ready chip fires ult, non-ready chip swaps Leader, [data-leader-cycle] swaps Leader
         let chipResult = { ok: true };
-        if (w === 360) {
+        if (w === 360 && companions.length >= 3) {
             await p.evaluate(() => {
                 const g = window.game;
                 const drake = g.companions().find(c => c.cid === 'drake');
@@ -463,6 +502,8 @@ try {
     };
 
     await checkResponsiveViewport('Mobile Portrait', 360, 740, 'party-portrait-alert-360.png');
+    await checkResponsiveViewport('Mobile Portrait 2-PartyRow', 360, 740, '', ['wolf', 'drake']);
+    await checkResponsiveViewport('Wide Touch Tablet', 1024, 768);
     await checkResponsiveViewport('Short Landscape', 800, 360, 'party-landscape-alert-800.png');
     await checkResponsiveViewport('Compact Landscape', 667, 375);
 

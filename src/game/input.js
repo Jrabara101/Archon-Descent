@@ -118,7 +118,7 @@ export const inputMethods = {
                     e.preventDefault();
                     if (this.partyAlert && this.dismissPartyAlert) {
                         this.dismissPartyAlert();
-                        if (this.focusCamera) this.focusCamera();
+                        if (!this.partyAlert && this.focusCamera) this.focusCamera();
                     } else {
                         this.toggleCameraFocus();
                     }

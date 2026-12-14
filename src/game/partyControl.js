@@ -335,11 +335,6 @@ export const partyControlMethods = {
         if (c.skillCd > 0) c.skillCd--;
         if (this.tickCompanionKit) this.tickCompanionKit(c);
         if (c.wyrmTurns > 0 && --c.wyrmTurns === 0) c.icon = COMPANION_DB[c.cid].icon;
-        if (c._titanWallFresh) {
-            delete c._titanWallFresh;
-        } else if (c.titanWall > 0) {
-            c.titanWall--;
-        }
         this.processStatuses(c);
         if (c.hp <= 0) { this.knockDownCompanion(c, 'its wounds'); return; }
         const regen = (this.companionEffects ? this.companionEffects(c, null, 'regen') : [])
@@ -353,7 +348,8 @@ export const partyControlMethods = {
     },
 
     useActiveLeaderSkill() {
-        if (!this.player || this.player.hp <= 0) return false;
+        if (!this.player || this.player.hp <= 0 || this.paused || this.transition || this.gameOverHandled || this.partyAlert) return false;
+        if (this.ui && this.ui.isBlocking && this.ui.isBlocking()) return false;
         if (!this.isCompanionLeading()) {
             this.useSkill();
             return true;
@@ -380,7 +376,8 @@ export const partyControlMethods = {
     },
 
     useActiveLeaderUltimate() {
-        if (!this.player || this.player.hp <= 0) return false;
+        if (!this.player || this.player.hp <= 0 || this.paused || this.transition || this.gameOverHandled || this.partyAlert) return false;
+        if (this.ui && this.ui.isBlocking && this.ui.isBlocking()) return false;
         if (!this.isCompanionLeading()) {
             this.useUltimate();
             return true;
@@ -515,12 +512,27 @@ export const partyControlMethods = {
         const blockers = (this.enemies || []).filter(e => !e.dying)
             .concat((this.allies || []).filter(a => a !== actor));
         if (!isHero && this.player) blockers.push(this.player);
-        const path = AStar.findPath(
+        const cornerOpts = { allowDiagonal: true, isCornerSolid: (x, y) => this.isDiagonalCornerSolid(x, y) };
+        const avoidVisibleHazards = (x, y) => {
+            const t = this.map[y]?.[x];
+            if (!isRoamerPassableTile(t)) return true;
+            if ((this.fog[y]?.[x] || 0) > 0 && (t === 5 || t === 7 || t === 8)) return true;
+            return false;
+        };
+        let path = AStar.findPath(
             this.map, this.mapWidth, this.mapHeight, actor, goal, blockers,
-            (x, y) => !isRoamerPassableTile(this.map[y]?.[x]),
+            avoidVisibleHazards,
             undefined,
-            { allowDiagonal: true, isCornerSolid: (x, y) => this.isDiagonalCornerSolid(x, y) }
+            cornerOpts
         );
+        if (path.length === 0) {
+            path = AStar.findPath(
+                this.map, this.mapWidth, this.mapHeight, actor, goal, blockers,
+                (x, y) => !isRoamerPassableTile(this.map[y]?.[x]),
+                undefined,
+                cornerOpts
+            );
+        }
         const next = path[0];
         if (!next) return false;
         if (!allowGoalTile && next.x === goal.x && next.y === goal.y) return false;
@@ -644,13 +656,6 @@ export const partyControlMethods = {
             this.applyStatus(actor, 'chill', 2);
             this.logMessage(`${name} tangles in sticky webs!`, 'log-system');
             this.recordPartyIncident(memberId, 'hazard', { reason: `${name} is caught in sticky webs!`, x: tx, y: ty });
-        } else if (steppedTile === 12) {
-            const link = this.switchLinks && this.switchLinks[`${tx},${ty}`];
-            if (link && this.map[link.y] && this.map[link.y][link.x] === 6) {
-                this.map[link.y][link.x] = 1;
-                sfx.playLoot();
-                this.logMessage('A switch clicks — the opposite vault unseals!', 'log-loot');
-            }
         }
 
         const ambush = (this.ambushTriggers || []).find(t => !t.spawned && t.x === tx && t.y === ty);
@@ -671,7 +676,7 @@ export const partyControlMethods = {
         if (this.partyMode !== PARTY_MODES.SEARCH) return;
         const r = 4;
         const inRange = (x, y) => chebDist(actor, { x, y }) <= r && this.hasClearLine(actor.x, actor.y, x, y);
-        if (this.stairs && inRange(this.stairs.x, this.stairs.y)) {
+        if (this.stairs && this.stairs.x >= 0 && this.stairs.y >= 0 && inRange(this.stairs.x, this.stairs.y)) {
             this.recordPartyIncident(memberId, 'poi', {
                 reason: `${name} discovered the stairs down!`,
                 x: this.stairs.x,
@@ -822,8 +827,9 @@ export const partyControlMethods = {
     },
 
     surfaceNextPartyAlert() {
+        if (!this.player || this.player.hp <= 0 || this.paused || this.gameOverHandled || this.transition) return null;
+        if (this.ui && this.ui.isBlocking && this.ui.isBlocking()) return null;
         if (this.partyAlert) return this.partyAlert;
-        if (this.gameOverHandled || this.transition) return null;
         if (!this.partyAlertQueue || this.partyAlertQueue.length === 0) return null;
         if (!this._alertedPois) this._alertedPois = new Set();
 
@@ -888,9 +894,11 @@ export const partyControlMethods = {
     },
 
     recallPartyFromAlert() {
+        const savedCam = this._preAlertCamera;
         this.partyAlert = null;
         this.partyAlertQueue = [];
         this.setPartyMode(PARTY_MODES.FOLLOW, { silent: true });
+        this._preAlertCamera = savedCam;
         this.restorePreAlertCamera();
         if (this.updateFOV) this.updateFOV();
         if (this.drawMinimap) this.drawMinimap();

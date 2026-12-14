@@ -134,7 +134,7 @@ function makeHarness(cids = ['wolf', 'drake']) {
 }
 
 function stubAudio(fn) {
-    const keys = ['playStep', 'playHit', 'playHurt', 'playLoot', 'playMagic', 'playLevelUp', 'playExplosion', 'playVictory'];
+    const keys = ['playStep', 'playHit', 'playHurt', 'playLoot', 'playMagic', 'playLevelUp', 'playExplosion', 'playVictory', 'playPlayerDeath'];
     const prev = {};
     for (const k of keys) { prev[k] = sfx[k]; sfx[k] = () => {}; }
     try { return fn(); } finally { for (const k of keys) sfx[k] = prev[k]; }
@@ -284,4 +284,80 @@ test('Smart Incident Alerts (Option 1): camera jump, priority, anti-spam, dismis
     assert.equal(e.partyMode, 'follow');
     assert.equal(e.partyAlert, null);
     assert.equal(e.cameraFocused, true);
+}));
+
+test('Review fixes: Hero death/blocking guards alert surfacing, Search roamers avoid visible hazards, recall preserves Unfocused camera, Endless stairs & switch safe', () => stubAudio(() => {
+    // 1. surfaceNextPartyAlert blocks when Hero is dead, paused, or UI modal is open; handleGameOver clears active alert
+    const e = makeHarness(['wolf']);
+    const wolf = e.allies[0];
+    e.setPartyMode('search');
+    e.recordPartyIncident('wolf', 'attacked', { reason: 'Wolf hit', x: wolf.x, y: wolf.y });
+
+    e.paused = true;
+    assert.equal(e.surfaceNextPartyAlert(), null, 'must not surface alert while paused');
+    e.paused = false;
+
+    const origBlocking = e.ui.isBlocking;
+    e.ui.isBlocking = () => true;
+    assert.equal(e.surfaceNextPartyAlert(), null, 'must not surface alert behind blocking modal');
+    e.ui.isBlocking = origBlocking;
+
+    e.player.hp = 0;
+    assert.equal(e.surfaceNextPartyAlert(), null, 'must not surface alert after Hero death');
+
+    // handleGameOver clears an already-open partyAlert cleanly
+    e.player.hp = 50;
+    assert.ok(e.surfaceNextPartyAlert());
+    e.cancelVisuals = () => {};
+    e.clearAutosave = () => {};
+    e.endRunCompanions = () => {};
+    e.computeRunSouls = () => 0;
+    e.recordRunHistory = () => {};
+    e.player.hp = 0;
+    e.handleGameOver();
+    assert.equal(e.partyAlert, null, 'handleGameOver must clear partyAlert');
+    assert.equal(e.partyAlertQueue.length, 0, 'handleGameOver must clear partyAlertQueue');
+
+    // 2. Search roamer routes around explored visible lava (7) when an open detour exists
+    const e2 = makeHarness(['wolf']);
+    const wolf2 = e2.allies[0];
+    e2.setPartyMode('search');
+    // Explore a corridor with lava directly between wolf2 (4,10) and goal (8,10), with clean floor above at y=9
+    for (let y = 8; y <= 12; y++) {
+        for (let x = 3; x <= 9; x++) e2.fog[y][x] = 2;
+    }
+    e2.map[10][5] = 7;
+    e2.map[10][6] = 7;
+    e2.map[10][7] = 7;
+    wolf2.x = 4; wolf2.y = 10;
+    e2.stepRoamerToward(wolf2, { x: 8, y: 10 }, { isHero: false, allowGoalTile: true });
+    assert.notEqual(e2.map[wolf2.y][wolf2.x], 7, 'Search roamer must route around visible lava when avoidable');
+
+    // 3. recallPartyFromAlert preserves Unfocused pre-alert camera coordinates
+    const e3 = makeHarness(['wolf']);
+    e3.setPartyMode('search');
+    e3.unfocusCamera();
+    e3.freeCamX = -5.5; e3.freeCamY = -3.5;
+    e3.camX = -5.5; e3.camY = -3.5;
+    e3.recordPartyIncident('wolf', 'attacked', { reason: 'Wolf hit', x: 20, y: 20 });
+    e3.surfaceNextPartyAlert();
+    assert.ok(Math.abs(e3.freeCamX - (-5.5)) > 1);
+    e3.recallPartyFromAlert();
+    assert.equal(e3.partyMode, 'follow');
+    assert.equal(e3.cameraFocused, false, 'recallPartyFromAlert should preserve previously Unfocused camera');
+    assert.equal(e3.freeCamX, -5.5);
+    assert.equal(e3.freeCamY, -3.5);
+
+    // 4. Endless mode stairs (-1, -1) never queue a bogus POI, and roamer never flips vault switch (12)
+    const e4 = makeHarness(['wolf']);
+    const w4 = e4.allies[0];
+    e4.setPartyMode('search');
+    e4.stairs = { x: -1, y: -1 };
+    w4.x = 1; w4.y = 1;
+    e4.map[1][1] = 12;
+    e4.map[1][3] = 6;
+    e4.switchLinks = { '1,1': { x: 3, y: 1 } };
+    e4.applyRoamerStep(w4, false);
+    assert.equal(e4.map[1][3], 6, 'off-lead roamer must not flip vault switch 12');
+    assert.equal(e4.partyAlertQueue.length, 0, 'Endless stairs (-1,-1) must not queue a POI alert');
 }));

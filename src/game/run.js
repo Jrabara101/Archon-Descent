@@ -321,6 +321,9 @@ export const runMethods = {
         }
 
         this.gameOverHandled = true;
+        this.partyAlert = null;
+        this.partyAlertQueue = [];
+        this._preAlertCamera = null;
         this.endRunCompanions();
         music.stop();
         sfx.playVictory();
@@ -368,6 +371,10 @@ export const runMethods = {
     handleGameOver() {
         if (this.gameOverHandled) return;
         this.gameOverHandled = true;
+        this.partyAlert = null;
+        this.partyAlertQueue = [];
+        this._preAlertCamera = null;
+        if (this.emitHud) this.emitHud();
         this.endRunCompanions();
         this.cancelVisuals(); // no skill visual from the fatal turn fires after the run is over
         this.clearAutosave();

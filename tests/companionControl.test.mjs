@@ -340,3 +340,79 @@ test('HP potion and B/T/R field supplies anchor cleanly on active Companion Lead
     assert.equal(drake.down, false);
     assert.ok(Math.max(Math.abs(drake.x - wolf.x), Math.abs(drake.y - wolf.y)) <= 3);
 }));
+
+test('Review fixes: Golem Titan Wall protects 3 full enemy turns while leading; Drake/Corvus/Chompers manual skills; blocked guards; off-lead Moth Sanctuary anchors on Hero', () => stubAudio(() => {
+    // 1. Golem leading casts ultTitanWall -> immune across 3 full enemy turns, takes damage on turn 4
+    const e1 = makeHarness(['golem']);
+    delete e1.postTurnSystems; // run real DungeonEngine.prototype.postTurnSystems
+    e1.auraTick = () => {};
+    e1.passiveTurnSignals = () => {};
+    e1.updateUnstableFloor = () => {};
+    e1.updateFOV = () => {};
+    e1.drawMinimap = () => {};
+    e1.updateStatsUI = () => {};
+    e1.saveAutosave = () => {};
+    const golem = e1.allies[0];
+    e1.setLeader('golem', { immediate: true });
+    golem.hp = golem.maxHp;
+    const bruiser = {
+        name: 'Troll', x: golem.x + 1, y: golem.y, visualX: golem.x + 1, visualY: golem.y,
+        hp: 300, maxHp: 300, atk: 20, def: 0, ai: 'melee', dying: false, aware: true, statuses: [],
+    };
+    e1.enemies.push(bruiser);
+    assert.equal(e1.useActiveLeaderUltimate(), true);
+    assert.equal(golem.titanWall, 3);
+    assert.equal(e1.player.titanWall, 3);
+    for (let turn = 1; turn <= 3; turn++) {
+        e1.postTurnSystems();
+        assert.equal(golem.hp, golem.maxHp, `Golem should remain immune on enemy turn ${turn}`);
+    }
+    assert.equal(golem.titanWall, 0, 'Golem Titan Wall should expire after turn 3');
+    e1.postTurnSystems();
+    assert.ok(golem.hp < golem.maxHp, 'Golem should take damage once Titan Wall expires on turn 4');
+
+    // 2. Drake (Cinder Breath), Corvus (Peck), and Chompers (Devour) manual skills work on demand
+    for (const cid of ['drake', 'corvus']) {
+        const eh = makeHarness([cid]);
+        const c = eh.allies[0];
+        eh.setLeader(cid, { immediate: true });
+        const target = {
+            name: 'Goblin', x: c.x + 1, y: c.y, visualX: c.x + 1, visualY: c.y,
+            hp: 80, maxHp: 80, atk: 5, def: 0, ai: 'melee', dying: false, aware: true, statuses: [],
+        };
+        eh.enemies.push(target);
+        assert.equal(eh.useActiveLeaderSkill(), true, `${cid} manual skill should succeed`);
+        assert.ok(target.hp < 80, `${cid} manual skill should damage target`);
+        assert.ok(c.skillCd > 0, `${cid} manual skill should start cooldown`);
+    }
+    const eChomp = makeHarness(['chompers']);
+    const chomp = eChomp.allies[0];
+    eChomp.refreshCompanionStats(chomp);
+    eChomp.setLeader('chompers', { immediate: true });
+    eChomp.inventory[0] = { id: 'rusty_dagger', name: 'Rusty Dagger', type: 'weapon', rarity: 'common', statBonus: 4 };
+    const atkBefore = chomp.atk;
+    assert.equal(eChomp.useActiveLeaderSkill(), true, 'chompers manual Devour should consume common bag item');
+    assert.equal(eChomp.inventory[0], null);
+    assert.ok(chomp.atk > atkBefore);
+
+    // 3. Blocking guards prevent skill/ult use while paused or partyAlert open
+    const eGuard = makeHarness(['wolf']);
+    eGuard.setLeader('wolf', { immediate: true });
+    eGuard.paused = true;
+    assert.equal(eGuard.useActiveLeaderSkill(), false);
+    assert.equal(eGuard.useActiveLeaderUltimate(), false);
+    eGuard.paused = false;
+    eGuard.partyAlert = { id: 'x', memberId: 'hero', kind: 'attacked' };
+    assert.equal(eGuard.useActiveLeaderSkill(), false);
+    assert.equal(eGuard.useActiveLeaderUltimate(), false);
+
+    // 4. Off-lead Moth auto-ult Sanctuary centers on Hero (not another Companion Leader)
+    const eMoth = makeHarness(['wolf', 'moth']);
+    const [wolf, moth] = eMoth.allies;
+    wolf.x = 18; wolf.y = 18;
+    eMoth.player.x = 5; eMoth.player.y = 5;
+    eMoth.setLeader('wolf', { immediate: true });
+    eMoth.fireCompanionUltimate(moth);
+    assert.equal(eMoth.zones[0].x, eMoth.player.x, 'off-lead Moth Sanctuary should anchor on Hero');
+    assert.equal(eMoth.zones[0].y, eMoth.player.y);
+}));

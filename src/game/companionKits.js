@@ -77,6 +77,10 @@ export const companionKitMethods = {
     // Once per player turn (end-of-turn tick).
     tickTitanWall() {
         const p = this.player;
+        for (const c of (this.companions ? this.companions() : [])) {
+            if (c._titanWallFresh) { delete c._titanWallFresh; continue; }
+            if (c.titanWall > 0) c.titanWall--;
+        }
         if (p && p._titanWallFresh) { delete p._titanWallFresh; return; }
         if (p && p.titanWall > 0 && --p.titanWall === 0) this.endTitanWall();
     },
@@ -353,7 +357,8 @@ export const companionKitMethods = {
     },
 
     ultSanctuary(c, mods) {
-        const anchor = (this.getActiveLeader && this.getActiveLeader()) || this.player;
+        const leader = this.getActiveLeader ? this.getActiveLeader() : this.player;
+        const anchor = (c === leader) ? c : this.player;
         const r = 3 + (mods.extraRadius || 0);
         const healPct = Math.round(10 * mods.mult);
         this.addSanctuary(anchor.x, anchor.y, 5 + (mods.extra || 0), { r, healPct, floorOne: this.companionTier(c) >= 5, source: c.cid });
@@ -499,10 +504,10 @@ Object.assign(companionKitMethods, {
         return true;
     },
 
-    // Devour: out of a fight, once per floor, eats the lowest-value Common bag item that is not
-    // equipped and not arsenal gear, and keeps 25% of its bonus (rounded up, at least +1).
-    companionDevour(c) {
-        if (c.devouredFloor === this.level || this.ultimateTargets(c).length > 0) return false;
+    // Devour: out of a fight (or manually when piloted), once per floor, eats the lowest-value Common bag item
+    // that is not equipped and not arsenal gear, and keeps 25% of its bonus (rounded up, at least +1).
+    companionDevour(c, { manual = false } = {}) {
+        if (c.devouredFloor === this.level || (!manual && this.ultimateTargets(c).length > 0)) return false;
         const equippedIds = new Set(Object.values(this.equipped || {}).filter(Boolean).map(it => it.id));
         const equippedRefs = new Set(Object.values(this.equipped || {}).filter(Boolean));
         let idx = -1;

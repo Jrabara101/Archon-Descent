@@ -152,13 +152,20 @@ test('partyAlert guards movement, routes Enter/Esc/G/Z cleanly, and keeps zoom w
         doc.dispatch('keydown', keyEvent({ key: 'g', code: 'KeyG' }));
         assert.deepEqual(e.calls, ['recall']);
 
-        // KeyZ dismisses alert and re-focuses camera on current Leader
+        // KeyZ dismisses alert and re-focuses camera on current Leader when no danger alert remains
         e.partyAlert = { id: 'a4', memberId: 'wolf', kind: 'attacked', x: 10, y: 10 };
         e.cameraFocused = false;
         e.calls = [];
         doc.dispatch('keydown', keyEvent({ key: 'z', code: 'KeyZ' }));
         assert.ok(e.calls.includes('dismiss'), 'KeyZ must dismiss open partyAlert');
-        assert.ok(e.calls.includes('focus'), 'KeyZ must re-focus camera on active Leader');
+        assert.ok(e.calls.includes('focus'), 'KeyZ must re-focus camera on active Leader when alert queue is clear');
+
+        // KeyZ with chained danger alert #2 keeps camera on alert #2 (does NOT call focusCamera while alert #2 is open)
+        e.dismissPartyAlert = () => { e.calls.push('dismiss'); e.partyAlert = { id: 'a5', memberId: 'hero', kind: 'critical', x: 4, y: 4 }; return true; };
+        e.partyAlert = { id: 'a4b', memberId: 'wolf', kind: 'attacked', x: 10, y: 10 };
+        e.calls = [];
+        doc.dispatch('keydown', keyEvent({ key: 'z', code: 'KeyZ' }));
+        assert.deepEqual(e.calls, ['dismiss'], 'KeyZ must not call focusCamera while a chained danger alert remains open');
     } finally {
         e.unbindInput();
     }
