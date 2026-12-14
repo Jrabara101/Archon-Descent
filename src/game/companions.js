@@ -61,8 +61,9 @@ export const companionMethods = {
         c.hp = c.down ? 0 : (keepHp ? Math.min(st.maxHp, Math.max(1, c.hp || st.maxHp)) : Math.max(1, Math.round(st.maxHp * ratio)));
     },
 
-    // Stand every given companion on a free tile next to the player (falls back to the player's tile).
-    placeCompanionsNearPlayer(list) {
+    // Stand every given companion on a free tile next to `anchor` (falls back to anchor's tile).
+    placeCompanionsNear(list, anchor = this.player) {
+        if (!anchor) return;
         list.forEach(c => { c.x = -1; c.y = -1; });
         for (const c of list) {
             let spot = null;
@@ -70,13 +71,17 @@ export const companionMethods = {
                 for (let dx = -r; dx <= r && !spot; dx++) {
                     for (let dy = -r; dy <= r && !spot; dy++) {
                         if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-                        if (this.isFreeSpawnTile(this.player.x + dx, this.player.y + dy)) spot = [this.player.x + dx, this.player.y + dy];
+                        if (this.isFreeSpawnTile(anchor.x + dx, anchor.y + dy)) spot = [anchor.x + dx, anchor.y + dy];
                     }
                 }
             }
-            c.x = spot ? spot[0] : this.player.x; c.y = spot ? spot[1] : this.player.y;
+            c.x = spot ? spot[0] : anchor.x; c.y = spot ? spot[1] : anchor.y;
             c.visualX = c.x; c.visualY = c.y;
         }
+    },
+
+    placeCompanionsNearPlayer(list) {
+        this.placeCompanionsNear(list, this.player);
     },
 
     spawnParty() {
@@ -289,6 +294,10 @@ export const companionMethods = {
 
     damageCompanion(c, raw, sourceName, attacker = null) {
         if (c.down) return 0;
+        if (c.titanWall > 0) {
+            this.spawnDamageNumber(c.x, c.y, 'IMMUNE', '#a8b59a');
+            return 0;
+        }
         const effs = this.companionEffects(c);
         const dodge = sum(effs.filter(e => e.kind === 'dodge'), 'chance');
         if (dodge > 0 && Math.random() < dodge) {
@@ -325,10 +334,17 @@ export const companionMethods = {
     },
 
     knockDownCompanion(c, sourceName) {
-        Object.assign(c, { down: true, hp: 0, gauge: 0, statuses: [] });
+        Object.assign(c, { down: true, hp: 0, gauge: 0, statuses: [], titanWall: 0, path: [] });
         this.logMessage(`${c.name} is knocked down${sourceName ? ` by ${sourceName}` : ''}!`, 'log-combat-enemy');
         this.companionKnockedDownKit(c); // Rot Cloud
         this.companionBark(c, 'down');
+        if (this.activeLeaderId === c.cid) {
+            this.activeLeaderId = 'hero';
+            if (this.partyAlert && this.partyAlert.memberId === c.cid) this.partyAlert = null;
+            if (this.focusCamera) this.focusCamera({ immediate: true, silent: true });
+            this.logMessage(`${c.name} fell — control returned to your Hero!`, 'log-system');
+            if (this.emitHud) this.emitHud();
+        }
     },
 
     // An enemy's melee blow lands on a companion instead of the player.
@@ -384,10 +400,10 @@ export const companionMethods = {
 
     // ---------------------------------------------------------------- skills
 
-    useCompanionSkill(c) {
+    useCompanionSkill(c, opts = {}) {
         const sk = COMPANION_DB[c.cid].skill;
         const handler = SKILL_HANDLERS[sk.id];
-        const used = handler && this[handler] ? this[handler](c) : false;
+        const used = handler && this[handler] ? this[handler](c, opts) : false;
         if (used) c.skillCd = sk.cooldown;
         return used;
     },

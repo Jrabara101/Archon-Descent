@@ -1227,36 +1227,254 @@ export const combatMethods = {
     // [old] 
     executeTurn(dx, dy) {
         if (!this.player) return;
+        if (this.isCompanionLeading && this.isCompanionLeading()) {
+            const c = this.getActiveLeader();
+            if (c.path && c.path.length > 0) c.path = [];
+            this.processCompanionAction(c, c.x + dx, c.y + dy);
+            return;
+        }
         if (this.player.path.length > 0) this.player.path = [];
         this.processAction(this.player.x + dx, this.player.y + dy);
     },
 
     // [new] 
-    // Drowned Depths currents carry the player up to three tiles downstream, chaining
+    // Drowned Depths currents carry an actor up to three tiles downstream, chaining
     // into further current tiles, and stop at walls, enemies and solid objects.
-    rideCurrent() {
+    rideCurrent() { return this.rideCurrentFor(this.player); },
+
+    rideCurrentFor(actor) {
+        if (!actor) return;
+        const isHero = actor === this.player;
         let moved = 0;
         for (let guard = 0; guard < 8; guard++) {
-            const cur = this.currents && this.currents[`${this.player.x},${this.player.y}`];
+            const cur = this.currents && this.currents[`${actor.x},${actor.y}`];
             if (!cur) break;
-            const nx = this.player.x + cur.dx, ny = this.player.y + cur.dy;
+            const nx = actor.x + cur.dx, ny = actor.y + cur.dy;
             const t = this.map[ny] && this.map[ny][nx];
             const blocked = t === undefined || t === 0 || t === 4 || t === 6 || t === 9 || t === 10 || t === 3 ||
                 this.enemies.some(e => !e.dying && e.x === nx && e.y === ny) ||
-                this.allies.some(a => a.x === nx && a.y === ny) ||
+                (!isHero && this.player.x === nx && this.player.y === ny) ||
+                this.allies.some(a => a !== actor && a.x === nx && a.y === ny) ||
                 this.shrines.some(sh => sh.x === nx && sh.y === ny) || this.chests.some(c => !c.opened && c.x === nx && c.y === ny);
             if (blocked) break;
-            this.player.x = nx; this.player.y = ny;
+            actor.x = nx; actor.y = ny;
             moved++;
             if (moved >= 3 && this.map[ny][nx] !== 15) break;
             if (this.map[ny][nx] !== 15) break;
         }
         if (moved > 0) {
-            this.player.path = [];
-            this.spawnFootstepDust(this.player.x, this.player.y);
-            this.logMessage(moved > 1 ? 'The current drags you along!' : 'The current shoves you aside.', 'log-system');
-            this.pickupAllAt(this.player.x, this.player.y);
+            actor.path = [];
+            this.spawnFootstepDust(actor.x, actor.y);
+            this.logMessage(isHero ? (moved > 1 ? 'The current drags you along!' : 'The current shoves you aside.') : `The current sweeps ${actor.name} along!`, 'log-system');
+            if (this.pickupAllAt) this.pickupAllAt(actor.x, actor.y);
         }
+    },
+
+    breakDestructibleAt(targetX, targetY) {
+        const dIdx = this.destructibles.findIndex(d => d.x === targetX && d.y === targetY);
+        const isBarrel = dIdx !== -1 && this.destructibles[dIdx].type === 'barrel';
+        if (dIdx !== -1) this.destructibles.splice(dIdx, 1);
+        this.map[targetY][targetX] = 1;
+        if (isBarrel) {
+            this.explodeBarrel(targetX, targetY);
+        } else {
+            this.spawnShards(targetX, targetY, '#92400e');
+            this.spawnBloodParticles(targetX, targetY, '#b45309');
+            sfx.playHit();
+            this.triggerCameraShake(5, 100);
+            if (Math.random() < 0.4) this.dropGoldAt(targetX, targetY, 5 + this.level * 2);
+        }
+    },
+
+    unlockDoorAt(targetX, targetY) {
+        if (this.player.keys > 0) {
+            this.player.keys--;
+            this.map[targetY][targetX] = 1;
+            sfx.playLoot();
+            this.logMessage('Unlocked the vault door.', 'log-loot');
+            this.bumpStat('vaultsOpened', 1);
+            this.updateStatsUI();
+            return true;
+        }
+        this.logMessage('The door is locked. You need a key.', 'log-system');
+        return false;
+    },
+
+    openSecretWallAt(targetX, targetY) {
+        const idx = this.secretWalls.findIndex(w => w.x === targetX && w.y === targetY);
+        if (idx !== -1) this.secretWalls.splice(idx, 1);
+        this.map[targetY][targetX] = 1;
+        this.spawnShards(targetX, targetY, '#78716c');
+        this.triggerCameraShake(6, 150);
+        sfx.playHit();
+        const item = this.generateProceduralItem('rare_plus');
+        item.x = targetX; item.y = targetY; item.popZ = 0; item.popVz = 4.5;
+        this.itemsOnGround.push(item);
+        this.logMessage('The wall crumbles, revealing a hidden cache!', 'log-loot');
+    },
+
+    interactShrineAt(shrineIndex, targetX, targetY, actor = this.player) {
+        const shrine = this.shrines[shrineIndex];
+        const isHero = actor === this.player;
+        if (!isHero && (shrine.type === 'blood' || shrine.type === 'curse' || shrine.type === 'haste' || shrine.type === 'forge')) {
+            this.logMessage('Only your Hero can commune with this altar — switch to Hero (V).', 'log-system');
+            return false;
+        }
+        if (shrine.type === 'merchant') {
+            this.showTutorialTip('shrine_merchant', 'Merchant Camps sell potions and gear for the gold you collect. No enemies here — spend freely.');
+            this.openShop();
+        } else if (shrine.type === 'black_market') {
+            this.showTutorialTip('shrine_black_market', 'The Wandering Black Market sells cursed pacts: real power, real costs, for the rest of the run.');
+            this.openBlackMarket();
+        } else if (shrine.type === 'anvil') {
+            this.showTutorialTip('shrine_anvil', 'The Anvil enchants equipment or fuses 3 matching items into a better one. Worth a visit every camp.');
+            this.openAnvil();
+        } else if (shrine.type === 'blood') {
+            this.player.hp = Math.max(1, Math.floor(this.player.hp * 0.7));
+            this.addPlayerModifier({ id: this.nextModifierId('blood_altar'), stat: 'atk', type: 'pct', value: 10 });
+            this.logMessage('Sacrificed health for power at Blood Altar.', 'log-system');
+            this.shrines.splice(shrineIndex, 1);
+        } else if (shrine.type === 'purify') {
+            const cost = 15 + this.level * 3;
+            if (this.player.gold >= cost) {
+                this.player.gold -= cost;
+                if (isHero) {
+                    if (this.canPlayerHeal()) this.player.hp = this.player.maxHp;
+                    this.player.mp = this.player.maxMp; this.player.statuses = [];
+                    this.logMessage(this.canPlayerHeal() ? `Purified for ${cost} gold! Health and Mana restored.` : `Purified for ${cost} gold! Mana restored — your Blood Oath refuses the healing.`, 'log-level');
+                } else {
+                    actor.hp = actor.maxHp;
+                    actor.statuses = [];
+                    this.logMessage(`${actor.name} purified for ${cost} gold! Health restored.`, 'log-level');
+                }
+                this.shrines.splice(shrineIndex, 1);
+                this.updateStatsUI();
+            } else {
+                this.logMessage(`Not enough gold to purify (needs ${cost}).`, 'log-system');
+            }
+        } else if (shrine.type === 'haste') {
+            this.player.hasteTurns = 50;
+            sfx.playMagic();
+            this.logMessage('Haste! You move with unnatural speed for 50 turns... but you feel exposed.', 'log-level');
+            this.shrines.splice(shrineIndex, 1);
+        } else if (shrine.type === 'gamble') {
+            const cost = 30 + this.level * 5;
+            if (this.player.gold < cost) {
+                this.logMessage(`The Gambling Shrine demands ${cost} gold for a roll.`, 'log-system');
+            } else {
+                this.player.gold -= cost;
+                const roll = Math.random();
+                if (roll < 0.40) {
+                    this.logMessage('The dice betray you. The shrine consumes your offering.', 'log-combat-enemy');
+                } else if (roll < 0.70) {
+                    const win = cost * 2;
+                    this.dropGoldAt(targetX, targetY, win);
+                    this.spawnGoldSparkles(targetX, targetY);
+                    this.logMessage(`The shrine spits out ${win} gold!`, 'log-loot');
+                } else if (roll < 0.90) {
+                    this.dropLootAt(targetX, targetY);
+                    this.logMessage('The shrine dispenses a mystery prize!', 'log-loot');
+                } else {
+                    const it = this.generateProceduralItem('rare_plus');
+                    it.x = targetX; it.y = targetY; it.popZ = 0; it.popVz = 4;
+                    this.itemsOnGround.push(it);
+                    this.dropRelicAt(targetX, targetY);
+                    this.spawnGoldSparkles(targetX, targetY);
+                    this.logMessage('JACKPOT! Treasure pours forth!', 'log-loot');
+                    this.bumpStat('gambleJackpots', 1);
+                }
+                sfx.playLoot();
+                this.shrines.splice(shrineIndex, 1);
+                this.updateStatsUI();
+            }
+        } else if (shrine.type === 'well') {
+            const cost = 25;
+            if (this.player.gold < cost) {
+                this.logMessage('Toss in 25 gold to make a wish at the well.', 'log-system');
+            } else {
+                this.player.gold -= cost;
+                const roll = Math.random();
+                if (roll < 0.10) {
+                    this.dropRelicAt(targetX, targetY);
+                    this.logMessage('The well glows — your wish is granted!', 'log-loot');
+                } else if (roll < 0.30) {
+                    const p = Math.random() < 0.5 ? 'hp' : 'mp';
+                    this.player.potions[p]++;
+                    this.logMessage(`A ${p === 'hp' ? 'Health' : 'Mana'} Potion floats to the surface.`, 'log-loot');
+                } else if (roll < 0.45) {
+                    this.dropGoldAt(targetX, targetY, cost * 3);
+                    this.logMessage('Coins bubble back up — threefold!', 'log-loot');
+                } else {
+                    const xp = 8 + this.level * 2;
+                    this.logMessage(`The well hums softly. (+${this.grantXp(xp)} XP)`, 'log-system');
+                    this.checkLevelUp();
+                }
+                sfx.playLoot();
+                this.shrines.splice(shrineIndex, 1);
+                this.updateStatsUI();
+            }
+        } else if (shrine.type === 'curse') {
+            const maxBefore = this.player.maxHp;
+            this.addPlayerModifier({ id: this.nextModifierId('curse_shrine'), stat: 'maxHp', type: 'pct', value: -20 });
+            const loss = maxBefore - this.player.maxHp;
+            const item = this.generateProceduralItem('legendary');
+            item.x = targetX; item.y = targetY; item.popZ = 0; item.popVz = 4.5;
+            this.itemsOnGround.push(item);
+            this.dropRelicAt(targetX, targetY);
+            sfx.playHurt(); this.triggerCameraShake(10, 200);
+            this.logMessage(`The curse altar takes ${loss} max HP in exchange for forbidden power!`, 'log-loot');
+            this.shrines.splice(shrineIndex, 1);
+            this.updateStatsUI();
+        } else if (shrine.type === 'forge') {
+            this.offerForgeSwap(shrineIndex, targetX, targetY);
+        }
+        this.saveAutosave();
+        return false;
+    },
+
+    rescueCaptiveAt(captiveIndex, targetX, targetY) {
+        const captive = this.captives[captiveIndex];
+        captive.rescued = true;
+        this.dropGoldAt(targetX, targetY, 30 + this.level * 8);
+        const reward = this.generateProceduralItem('rare_plus');
+        const stored = this.addItemToInventory(reward);
+        if (!stored) {
+            reward.x = targetX; reward.y = targetY; reward.popZ = 0; reward.popVz = 4.5;
+            this.itemsOnGround.push(reward);
+        }
+        sfx.playLevelUp();
+        this.spawnGoldSparkles(targetX, targetY);
+        this.logMessage(`Rescued a captive! They reward you with gold and ${reward.name} (${reward.rarity.toUpperCase()})${stored ? '' : ' — your bag is full, so it lies on the ground'}.`, 'log-loot');
+        this.recruitRescuedAlly(targetX, targetY);
+    },
+
+    descendStairsAt(targetX, targetY) {
+        const guardian = this.isBossArena && this.enemies.find(e => e.isBoss);
+        if (guardian) {
+            this.logMessage(guardian.dying
+                ? 'The seal is breaking... wait for the guardian to fall.'
+                : `The way is sealed while ${guardian.name} still lives!`, 'log-system');
+            return false;
+        }
+        sfx.playVictory();
+        if (this.bossRushMode) {
+            this.startLevelTransition(() => this.advanceBossRush());
+        } else if (this.trialMode) {
+            this.startLevelTransition(() => this.finishTrial());
+        } else {
+            this.resolveBounty();
+            const nextLevel = this.level + 1;
+            const offerChoice = !this.dailyMode && nextLevel % 3 === 0 && nextLevel % GUARDIAN_INTERVAL !== 0 && nextLevel % 4 !== 0;
+            if (offerChoice) {
+                this.ui.openModal('route', { nextLevel });
+            } else {
+                this.startLevelTransition(() => {
+                    this.level++;
+                    this.generateLevel();
+                });
+            }
+        }
+        return true;
     },
 
     processAction(targetX, targetY) {
@@ -1287,48 +1505,17 @@ export const combatMethods = {
             return true;
         }
         if (tile === 4) {
-            const dIdx = this.destructibles.findIndex(d => d.x === targetX && d.y === targetY);
-            const isBarrel = dIdx !== -1 && this.destructibles[dIdx].type === 'barrel';
-            if (dIdx !== -1) this.destructibles.splice(dIdx, 1);
-            this.map[targetY][targetX] = 1;
-            if (isBarrel) {
-                this.explodeBarrel(targetX, targetY);
-            } else {
-                this.spawnShards(targetX, targetY, '#92400e');
-                this.spawnBloodParticles(targetX, targetY, '#b45309');
-                sfx.playHit();
-                this.triggerCameraShake(5, 100);
-                if (Math.random() < 0.4) this.dropGoldAt(targetX, targetY, 5 + this.level*2);
-            }
+            this.breakDestructibleAt(targetX, targetY);
             this.postTurnSystems();
             return true;
         }
         if (tile === 6) {
-            if (this.player.keys > 0) {
-                this.player.keys--;
-                this.map[targetY][targetX] = 1;
-                sfx.playLoot();
-                this.logMessage('Unlocked the vault door.', 'log-loot');
-                this.bumpStat('vaultsOpened', 1);
-                this.updateStatsUI();
-                this.postTurnSystems();
-                return true;
-            } else {
-                this.logMessage('The door is locked. You need a key.', 'log-system');
-                return false;
-            }
+            if (!this.unlockDoorAt(targetX, targetY)) return false;
+            this.postTurnSystems();
+            return true;
         }
         if (tile === 9) {
-            const idx = this.secretWalls.findIndex(w => w.x === targetX && w.y === targetY);
-            if (idx !== -1) this.secretWalls.splice(idx, 1);
-            this.map[targetY][targetX] = 1;
-            this.spawnShards(targetX, targetY, '#78716c');
-            this.triggerCameraShake(6, 150);
-            sfx.playHit();
-            const item = this.generateProceduralItem('rare_plus');
-            item.x = targetX; item.y = targetY; item.popZ = 0; item.popVz = 4.5;
-            this.itemsOnGround.push(item);
-            this.logMessage('The wall crumbles, revealing a hidden cache!', 'log-loot');
+            this.openSecretWallAt(targetX, targetY);
             this.postTurnSystems();
             return true;
         }
@@ -1357,111 +1544,7 @@ export const combatMethods = {
 
         let shrineIndex = this.shrines.findIndex(s => s.x === targetX && s.y === targetY);
         if (shrineIndex !== -1) {
-            const shrine = this.shrines[shrineIndex];
-            if (shrine.type === 'merchant') {
-                this.showTutorialTip('shrine_merchant', 'Merchant Camps sell potions and gear for the gold you collect. No enemies here — spend freely.');
-                this.openShop();
-            } else if (shrine.type === 'black_market') {
-                this.showTutorialTip('shrine_black_market', 'The Wandering Black Market sells cursed pacts: real power, real costs, for the rest of the run.');
-                this.openBlackMarket();
-            } else if (shrine.type === 'anvil') {
-                this.showTutorialTip('shrine_anvil', 'The Anvil enchants equipment or fuses 3 matching items into a better one. Worth a visit every camp.');
-                this.openAnvil();
-            } else if (shrine.type === 'blood') {
-                this.player.hp = Math.max(1, Math.floor(this.player.hp * 0.7));
-                this.addPlayerModifier({ id: this.nextModifierId('blood_altar'), stat: 'atk', type: 'pct', value: 10 });
-                this.logMessage('Sacrificed health for power at Blood Altar.', 'log-system');
-                this.shrines.splice(shrineIndex, 1);
-            } else if (shrine.type === 'purify') {
-                const cost = 15 + this.level * 3;
-                if (this.player.gold >= cost) {
-                    this.player.gold -= cost;
-                    if (this.canPlayerHeal()) this.player.hp = this.player.maxHp;
-                    this.player.mp = this.player.maxMp; this.player.statuses = [];
-                    this.logMessage(this.canPlayerHeal() ? `Purified for ${cost} gold! Health and Mana restored.` : `Purified for ${cost} gold! Mana restored — your Blood Oath refuses the healing.`, 'log-level');
-                    this.shrines.splice(shrineIndex, 1);
-                } else {
-                    this.logMessage(`Not enough gold to purify (needs ${cost}).`, 'log-system');
-                }
-            } else if (shrine.type === 'haste') {
-                this.player.hasteTurns = 50;
-                sfx.playMagic();
-                this.logMessage('Haste! You move with unnatural speed for 50 turns... but you feel exposed.', 'log-level');
-                this.shrines.splice(shrineIndex, 1);
-            } else if (shrine.type === 'gamble') {
-                const cost = 30 + this.level * 5;
-                if (this.player.gold < cost) {
-                    this.logMessage(`The Gambling Shrine demands ${cost} gold for a roll.`, 'log-system');
-                } else {
-                    this.player.gold -= cost;
-                    const roll = Math.random();
-                    if (roll < 0.40) {
-                        this.logMessage('The dice betray you. The shrine consumes your offering.', 'log-combat-enemy');
-                    } else if (roll < 0.70) {
-                        const win = cost * 2;
-                        this.dropGoldAt(targetX, targetY, win);
-                        this.spawnGoldSparkles(targetX, targetY);
-                        this.logMessage(`The shrine spits out ${win} gold!`, 'log-loot');
-                    } else if (roll < 0.90) {
-                        this.dropLootAt(targetX, targetY);
-                        this.logMessage('The shrine dispenses a mystery prize!', 'log-loot');
-                    } else {
-                        const it = this.generateProceduralItem('rare_plus');
-                        it.x = targetX; it.y = targetY; it.popZ = 0; it.popVz = 4;
-                        this.itemsOnGround.push(it);
-                        this.dropRelicAt(targetX, targetY);
-                        this.spawnGoldSparkles(targetX, targetY);
-                        this.logMessage('JACKPOT! Treasure pours forth!', 'log-loot');
-                        this.bumpStat('gambleJackpots', 1);
-                    }
-                    sfx.playLoot();
-                    this.shrines.splice(shrineIndex, 1);
-                    this.updateStatsUI();
-                }
-            } else if (shrine.type === 'well') {
-                const cost = 25;
-                if (this.player.gold < cost) {
-                    this.logMessage('Toss in 25 gold to make a wish at the well.', 'log-system');
-                } else {
-                    this.player.gold -= cost;
-                    const roll = Math.random();
-                    if (roll < 0.10) {
-                        this.dropRelicAt(targetX, targetY);
-                        this.logMessage('The well glows — your wish is granted!', 'log-loot');
-                    } else if (roll < 0.30) {
-                        const p = Math.random() < 0.5 ? 'hp' : 'mp';
-                        this.player.potions[p]++;
-                        this.logMessage(`A ${p === 'hp' ? 'Health' : 'Mana'} Potion floats to the surface.`, 'log-loot');
-                    } else if (roll < 0.45) {
-                        this.dropGoldAt(targetX, targetY, cost * 3);
-                        this.logMessage('Coins bubble back up — threefold!', 'log-loot');
-                    } else {
-                        const xp = 8 + this.level * 2;
-                        this.logMessage(`The well hums softly. (+${this.grantXp(xp)} XP)`, 'log-system');
-                        this.checkLevelUp();
-                    }
-                    sfx.playLoot();
-                    this.shrines.splice(shrineIndex, 1);
-                    this.updateStatsUI();
-                }
-            } else if (shrine.type === 'curse') {
-                const maxBefore = this.player.maxHp;
-                this.addPlayerModifier({ id: this.nextModifierId('curse_shrine'), stat: 'maxHp', type: 'pct', value: -20 });
-                const loss = maxBefore - this.player.maxHp;
-                const item = this.generateProceduralItem('legendary');
-                item.x = targetX; item.y = targetY; item.popZ = 0; item.popVz = 4.5;
-                this.itemsOnGround.push(item);
-                this.dropRelicAt(targetX, targetY);
-                sfx.playHurt(); this.triggerCameraShake(10, 200);
-                this.logMessage(`The curse altar takes ${loss} max HP in exchange for forbidden power!`, 'log-loot');
-                this.shrines.splice(shrineIndex, 1);
-                this.updateStatsUI();
-            } else if (shrine.type === 'forge') {
-                this.offerForgeSwap(shrineIndex, targetX, targetY);
-            }
-            // Lock in the shrine's outcome so quitting can't undo or re-roll it
-            this.saveAutosave();
-            return false;
+            return this.interactShrineAt(shrineIndex, targetX, targetY, this.player);
         }
 
         let chestIndex = this.chests.findIndex(c => c.x === targetX && c.y === targetY && !c.opened);
@@ -1474,20 +1557,7 @@ export const combatMethods = {
 
         let captiveIndex = this.captives.findIndex(c => c.x === targetX && c.y === targetY && !c.rescued);
         if (captiveIndex !== -1) {
-            const captive = this.captives[captiveIndex];
-            captive.rescued = true;
-            this.dropGoldAt(targetX, targetY, 30 + this.level * 8);
-            const reward = this.generateProceduralItem('rare_plus');
-            const stored = this.addItemToInventory(reward);
-            if (!stored) {
-                // Bag full: leave it at the captive's feet instead of losing it
-                reward.x = targetX; reward.y = targetY; reward.popZ = 0; reward.popVz = 4.5;
-                this.itemsOnGround.push(reward);
-            }
-            sfx.playLevelUp();
-            this.spawnGoldSparkles(targetX, targetY);
-            this.logMessage(`Rescued a captive! They reward you with gold and ${reward.name} (${reward.rarity.toUpperCase()})${stored ? '' : ' — your bag is full, so it lies on the ground'}.`, 'log-loot');
-            this.recruitRescuedAlly(targetX, targetY);
+            this.rescueCaptiveAt(captiveIndex, targetX, targetY);
             this.postTurnSystems();
             return true;
         }
@@ -1505,33 +1575,7 @@ export const combatMethods = {
         this.pickupAllAt(targetX, targetY);
 
         if (targetX === this.stairs.x && targetY === this.stairs.y) {
-            // Only the guardian holds the seal; stray enemies never trap you in the arena.
-            const guardian = this.isBossArena && this.enemies.find(e => e.isBoss);
-            if (guardian) {
-                this.logMessage(guardian.dying
-                    ? 'The seal is breaking... wait for the guardian to fall.'
-                    : `The way is sealed while ${guardian.name} still lives!`, 'log-system');
-                return false;
-            }
-            sfx.playVictory();
-            if (this.bossRushMode) {
-                this.startLevelTransition(() => this.advanceBossRush());
-            } else if (this.trialMode) {
-                this.startLevelTransition(() => this.finishTrial());
-            } else {
-                this.resolveBounty();
-                const nextLevel = this.level + 1;
-                const offerChoice = !this.dailyMode && nextLevel % 3 === 0 && nextLevel % GUARDIAN_INTERVAL !== 0 && nextLevel % 4 !== 0;
-                if (offerChoice) {
-                    this.ui.openModal('route', { nextLevel });
-                } else {
-                    this.startLevelTransition(() => {
-                        this.level++;
-                        this.generateLevel();
-                    });
-                }
-            }
-            return true;
+            return this.descendStairsAt(targetX, targetY);
         }
 
         if (this.hasStatus(this.player, 'chill') && Math.random() < 0.4) {
@@ -1663,6 +1707,9 @@ export const combatMethods = {
 
         this.processStatuses(this.player);
         if (this.player.hp <= 0) { this.worldPhase = false; this.updateStatsUI(); this.handleGameOver(); return; }
+        if (this.isCompanionLeading && this.isCompanionLeading() && this.tickActiveCompanionLeader) {
+            this.tickActiveCompanionLeader(this.getActiveLeader());
+        }
         this.auraTick();
         this.passiveTurnSignals();
 
@@ -1724,6 +1771,22 @@ export const combatMethods = {
         const heal = 50 + (this.relics.includes('alchemist_stone') ? 25 : 0);
         if (type === 'hp') {
             if (this.player.potions.hp > 0) {
+                if (this.isCompanionLeading && this.isCompanionLeading()) {
+                    const c = this.getActiveLeader();
+                    if (c.hp >= c.maxHp) {
+                        this.logMessage(`${c.name} is already at full health!`, 'log-system');
+                        return;
+                    }
+                    this.player.potions.hp--;
+                    sfx.playLoot();
+                    const gained = Math.min(c.maxHp - c.hp, heal);
+                    c.hp += gained;
+                    this.spawnDamageNumber(c.x, c.y, `+${gained}`, '#34d399');
+                    this.logMessage(`${c.name} drank a Health Potion. Restored ${gained} HP.`, 'log-combat-player');
+                    this.failPotionBounty();
+                    this.updateStatsUI();
+                    return;
+                }
                 if (!this.canPlayerHeal()) {
                     this.logMessage('Your Blood Oath refuses the potion.', 'log-system');
                     return;

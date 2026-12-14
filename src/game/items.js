@@ -386,6 +386,8 @@ export const itemMethods = {
             return false;
         }
         const p = this.player;
+        const leader = (this.getActiveLeader && this.getActiveLeader()) || p;
+        const isCompLeader = leader !== p;
         if (id === 'bomb') {
             cons.bomb--;
             this.spellCast = null;
@@ -394,18 +396,18 @@ export const itemMethods = {
             let hits = 0;
             this.enemies.forEach(e => {
                 if (e.dying || e.hp <= 0) return;
-                if (Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y)) <= 2 && this.hasClearLine(p.x, p.y, e.x, e.y)) {
+                if (Math.max(Math.abs(e.x - leader.x), Math.abs(e.y - leader.y)) <= 2 && this.hasClearLine(leader.x, leader.y, e.x, e.y)) {
                     const dmg = this.applyDamageToEnemy(e, raw);
                     e.hp -= dmg;
                     e.aware = true;
                     this.triggerHitFlash(e); this.resetGhostDelay(e);
-                    this.triggerKnockback(e, p.x, p.y, 6);
+                    this.triggerKnockback(e, leader.x, leader.y, 6);
                     this.spawnDamageNumber(e.x, e.y, `-${dmg}`, '#f97316');
                     hits++;
                 }
             });
             const nearDestruct = (this.destructibles || []).filter(d =>
-                Math.max(Math.abs(d.x - p.x), Math.abs(d.y - p.y)) <= 2 && this.hasClearLine(p.x, p.y, d.x, d.y)
+                Math.max(Math.abs(d.x - leader.x), Math.abs(d.y - leader.y)) <= 2 && this.hasClearLine(leader.x, leader.y, d.x, d.y)
             );
             for (const d of nearDestruct) {
                 const idx = this.destructibles.indexOf(d);
@@ -416,7 +418,7 @@ export const itemMethods = {
                 else this.spawnShards(d.x, d.y, '#92400e');
             }
             sfx.playExplosion();
-            if (this.fxNova) this.fxNova(p.x, p.y, '#f97316', 2.4, 480);
+            if (this.fxNova) this.fxNova(leader.x, leader.y, '#f97316', 2.4, 480);
             this.triggerCameraShake(10, 220);
             this.logMessage(hits > 0 ? `Alchemist Bomb blasts ${hits} ${hits === 1 ? 'foe' : 'foes'}!` : 'Alchemist Bomb detonates!', 'log-combat-player');
             this.checkEnemyDeaths();
@@ -431,14 +433,15 @@ export const itemMethods = {
             for (const s of this.shrines || []) occupied.add(`${s.x},${s.y}`);
             for (const d of this.destructibles || []) occupied.add(`${d.x},${d.y}`);
             for (const a of this.allies || []) if (!(a.type === 'companion' && a.down)) occupied.add(`${a.x},${a.y}`);
-            const reach = this.reachableTileSet(); // never into a sealed vault or behind a locked door
+            if (isCompLeader) occupied.add(`${p.x},${p.y}`);
+            const reach = this.reachableTileSet(leader.x, leader.y); // never into a sealed vault or behind a locked door
             const far = [], mid = [], any = [];
             for (let y = 1; y < this.mapHeight - 1; y++) {
                 for (let x = 1; x < this.mapWidth - 1; x++) {
                     if (this.map[y][x] !== 1) continue;
-                    if (x === p.x && y === p.y) continue;
+                    if (x === leader.x && y === leader.y) continue;
                     if (occupied.has(`${x},${y}`) || !reach.has(`${x},${y}`)) continue;
-                    const dist = Math.hypot(x - p.x, y - p.y);
+                    const dist = Math.hypot(x - leader.x, y - leader.y);
                     const cell = { x, y };
                     if (dist >= 6) far.push(cell);
                     else if (dist >= 3) mid.push(cell);
@@ -454,16 +457,19 @@ export const itemMethods = {
             cons.teleport_scroll--;
             this.spellCast = null;
             p.freeShot = false;
-            p.path = [];
-            p.x = dest.x; p.y = dest.y;
-            p.visualX = dest.x; p.visualY = dest.y;
+            leader.path = [];
+            leader.x = dest.x; leader.y = dest.y;
+            leader.visualX = dest.x; leader.visualY = dest.y;
             this.camX = null; this.camY = null;
             if (this.focusCamera) this.focusCamera({ immediate: true });
-            const standing = this.companions().filter(c => !c.down);
-            if (standing.length > 0) this.placeCompanionsNearPlayer(standing);
+            if (this.partyMode !== 'search') {
+                const others = this.companions().filter(c => !c.down && c !== leader);
+                if (isCompLeader) others.unshift(p);
+                if (others.length > 0 && this.placeCompanionsNear) this.placeCompanionsNear(others, leader);
+            }
             sfx.playMagic();
             if (this.fxNova) this.fxNova(dest.x, dest.y, '#38bdf8', 1.8, 420);
-            this.logMessage('The Teleport Scroll flashes — you blink across the floor!', 'log-combat-magic');
+            this.logMessage(isCompLeader ? `The Teleport Scroll flashes — ${leader.name} blinks across the floor!` : 'The Teleport Scroll flashes — you blink across the floor!', 'log-combat-magic');
             this.updateFOV();
             this.postTurnSystems();
             return true;
@@ -480,7 +486,8 @@ export const itemMethods = {
             target.statuses = [];
             this.refreshCompanionStats(target);
             target.hp = Math.max(1, Math.ceil(target.maxHp * 0.5));
-            this.placeCompanionsNearPlayer([target]);
+            if (this.placeCompanionsNear) this.placeCompanionsNear([target], leader);
+            else this.placeCompanionsNearPlayer([target]);
             sfx.playLevelUp();
             this.spawnLevelUpParticles();
             this.logMessage(`Revive Token! ${target.name} rises at half health.`, 'log-level');

@@ -211,13 +211,13 @@ export const generationMethods = {
 
     // Tiles the player can walk to from where they stand (4-way flood fill). Walls, breakables, locked
     // doors, secret/class walls, shrines and destructibles block, so sealed vaults are never "reachable".
-    reachableTileSet() {
+    reachableTileSet(sx = this.player.x, sy = this.player.y) {
         const blocked = new Set();
         for (const s of this.shrines || []) blocked.add(`${s.x},${s.y}`);
         for (const d of this.destructibles || []) blocked.add(`${d.x},${d.y}`);
-        const start = `${this.player.x},${this.player.y}`;
+        const start = `${sx},${sy}`;
         const seen = new Set([start]);
-        const q = [[this.player.x, this.player.y]];
+        const q = [[sx, sy]];
         while (q.length) {
             const [x, y] = q.pop();
             for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {

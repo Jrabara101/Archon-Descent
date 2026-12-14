@@ -212,8 +212,8 @@ export const companionKitMethods = {
         return true;
     },
 
-    companionIntercept(c) {
-        if (!this.foesAdjacentTo(this.player).some(e => e.aware)) return false;
+    companionIntercept(c, { manual = false } = {}) {
+        if (!manual && !this.foesAdjacentTo(this.player).some(e => e.aware)) return false;
         const mods = this.companionSkillMods(c);
         const r = 3 + (mods.extraRadius || 0);
         const foes = this.enemies.filter(e => !e.dying && e.hp > 0 && e.aware && cheb(c, e) <= r);
@@ -233,6 +233,10 @@ export const companionKitMethods = {
         const turns = 3 + (mods.extra || 0);
         this.player.titanWall = Math.max(this.player.titanWall || 0, turns);
         if (this.worldPhase) this.player._titanWallFresh = true;
+        if (this.isCompanionLeading && this.isCompanionLeading() && this.getActiveLeader() === c) {
+            c.titanWall = Math.max(c.titanWall || 0, turns);
+            if (this.worldPhase) c._titanWallFresh = true;
+        }
         c.reflect = Math.round(50 * mods.mult);
         this.logMessage(`${c.name} raises a Titan Wall around you!`, 'log-combat-player');
         if (mods.statuses.length) {
@@ -247,6 +251,7 @@ export const companionKitMethods = {
     // The wall is down: reflection ends; at Tier V it breaks in a shockwave.
     endTitanWall() {
         for (const c of this.companions()) {
+            c.titanWall = 0;
             if (!(c.reflect > 0)) continue;
             c.reflect = 0;
             if (c.down || this.companionTier(c) < 5) continue;
@@ -274,11 +279,11 @@ export const companionKitMethods = {
         return n;
     },
 
-    companionFlare(c) {
+    companionFlare(c, { manual = false } = {}) {
         const mods = this.companionSkillMods(c);
         const R = 6 + (mods.extraRadius || 0) + (mods.extra || 0);
         const hidden = (this.secretWalls || []).filter(w => !w.revealed && cheb(c, w) <= R);
-        if (this.unexploredNear(c, R) === 0 && hidden.length === 0) return false;
+        if (!manual && this.unexploredNear(c, R) === 0 && hidden.length === 0) return false;
         for (let y = Math.max(0, c.y - R); y <= Math.min(this.mapHeight - 1, c.y + R); y++) {
             for (let x = Math.max(0, c.x - R); x <= Math.min(this.mapWidth - 1, c.x + R); x++) {
                 if (this.fog[y][x] === 0) this.fog[y][x] = 1;
@@ -318,10 +323,27 @@ export const companionKitMethods = {
 
     // ---------------------------------------------------------------- Seraph Moth
 
-    companionMendingDust(c) {
+    companionMendingDust(c, { manual = false } = {}) {
         const p = this.player;
-        if (p.hp <= 0 || p.hp >= p.maxHp * 0.6 || !this.canPlayerHeal()) return false;
         const mods = this.companionSkillMods(c);
+        if (manual) {
+            const candidates = [];
+            if (p.hp > 0 && p.hp < p.maxHp && this.canPlayerHeal()) candidates.push({ actor: p, ratio: p.hp / p.maxHp, isHero: true });
+            for (const m of this.companions()) {
+                if (!m.down && m.hp < m.maxHp) candidates.push({ actor: m, ratio: m.hp / (m.maxHp || 1), isHero: false });
+            }
+            candidates.sort((a, b) => a.ratio - b.ratio || (a.isHero ? -1 : 1));
+            const pick = candidates[0];
+            if (!pick) return false;
+            const target = pick.actor;
+            const heal = Math.min(target.maxHp - target.hp, Math.ceil(target.maxHp * (20 + mods.dmgPct) / 100));
+            if (heal <= 0) return false;
+            target.hp += heal;
+            this.spawnDamageNumber(target.x, target.y, `+${heal}`, '#34d399');
+            this.logMessage(`${c.name} sprinkles mending dust over ${pick.isHero ? 'you' : target.name}.`, 'log-combat-player');
+            return true;
+        }
+        if (p.hp <= 0 || p.hp >= p.maxHp * 0.6 || !this.canPlayerHeal()) return false;
         const heal = Math.min(p.maxHp - p.hp, Math.ceil(p.maxHp * (20 + mods.dmgPct) / 100));
         if (heal <= 0) return false;
         p.hp += heal;
@@ -331,13 +353,13 @@ export const companionKitMethods = {
     },
 
     ultSanctuary(c, mods) {
-        const p = this.player;
+        const anchor = (this.getActiveLeader && this.getActiveLeader()) || this.player;
         const r = 3 + (mods.extraRadius || 0);
         const healPct = Math.round(10 * mods.mult);
-        this.addSanctuary(p.x, p.y, 5 + (mods.extra || 0), { r, healPct, floorOne: this.companionTier(c) >= 5, source: c.cid });
+        this.addSanctuary(anchor.x, anchor.y, 5 + (mods.extra || 0), { r, healPct, floorOne: this.companionTier(c) >= 5, source: c.cid });
         if (mods.statuses.length) {
             for (const e of this.enemies) {
-                if (e.dying || e.hp <= 0 || !e.aware || cheb(p, e) > r) continue;
+                if (e.dying || e.hp <= 0 || !e.aware || cheb(anchor, e) > r) continue;
                 for (const s of mods.statuses) this.applyStatus(e, s.type, s.turns, { source: c.name });
             }
         }
@@ -347,11 +369,12 @@ export const companionKitMethods = {
 
 // ---------------------------------------------------------------- Nyx and Corvus (batch B)
 Object.assign(companionKitMethods, {
-    companionShadowSwap(c) {
+    companionShadowSwap(c, { manual = false } = {}) {
         const p = this.player;
-        if (p.hp >= p.maxHp * 0.4 || cheb(c, p) > 4 || !this.hasClearLine(c.x, c.y, p.x, p.y)) return false;
+        const maxDist = manual ? 6 : 4;
+        if (cheb(c, p) > maxDist || !this.hasClearLine(c.x, c.y, p.x, p.y)) return false;
         const foes = this.foesAdjacentTo(p).filter(e => e.aware);
-        if (foes.length < 2) return false;
+        if (!manual && (p.hp >= p.maxHp * 0.4 || foes.length < 2)) return false;
         const mods = this.companionSkillMods(c);
         const [px, py] = [p.x, p.y];
         this.spawnFootstepDust(c.x, c.y);
@@ -550,8 +573,8 @@ Object.assign(companionKitMethods, {
     // Room left under the Sporeling summon cap.
     sporelingRoom() { return Math.max(0, SPORELING_CAP - this.ownedSummons('sporeling').length); },
 
-    companionBloom(c) {
-        if (!this.enemies.some(e => !e.dying && e.hp > 0 && e.aware && cheb(c, e) <= 2)) return false;
+    companionBloom(c, { manual = false } = {}) {
+        if (!manual && !this.enemies.some(e => !e.dying && e.hp > 0 && e.aware && cheb(c, e) <= 2)) return false;
         const want = Math.min(3, this.sporelingRoom());
         if (want === 0) return false;
         const mods = this.companionSkillMods(c);
