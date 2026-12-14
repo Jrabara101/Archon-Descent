@@ -181,11 +181,16 @@ export const companionMethods = {
     },
 
     companionAct(c) {
+        if (this.partyMode === 'search' && this.stepPartyRoamer) {
+            this.stepPartyRoamer(c, { isHero: false });
+            return;
+        }
+        const leader = this.getActiveLeader ? this.getActiveLeader() : this.player;
         const loyalty = loyaltyState(c.affection);
         if (loyalty === 'sulking' && Math.random() < 0.25) return;
         // Only aware foes: a companion never wakes a sleeper (that would spoil the player's sneak attack).
         const adj = this.foesAdjacentTo(c).filter(e => e.aware);
-        // Badly hurt: back off toward the player (fights on if there is nowhere to go)
+        // Badly hurt: back off toward the active Leader (fights on if there is nowhere to go)
         if (c.hp < c.maxHp * this.retreatAt(c) && adj.length > 0 && this.companionRetreat(c, adj.length)) return;
         if (c.level >= SKILL_UNLOCK_LEVEL && c.skillCd === 0 && loyalty !== 'sulking' && this.useCompanionSkill(c)) return;
         if (adj.length > 0) {
@@ -193,7 +198,7 @@ export const companionMethods = {
             return;
         }
         const hunt = this.enemies
-            .filter(e => !e.dying && e.hp > 0 && e.aware && cheb(c, e) <= 6 && cheb(e, this.player) <= this.huntRange(c) && this.fog[e.y] && this.fog[e.y][e.x] === 2)
+            .filter(e => !e.dying && e.hp > 0 && e.aware && cheb(c, e) <= 6 && cheb(e, leader) <= this.huntRange(c) && this.fog[e.y] && this.fog[e.y][e.x] === 2)
             .sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
         if (hunt && this.companionStep(c, hunt)) return;
         if (this.companionFetchGold(c)) return; // Chompers (greedy)
@@ -215,11 +220,17 @@ export const companionMethods = {
     },
 
     companionFollow(c) {
-        if (Math.hypot(this.player.x - c.x, this.player.y - c.y) > 1.5) this.companionStep(c, this.player);
+        const leader = this.getActiveLeader ? this.getActiveLeader() : this.player;
+        if (this.followTarget) {
+            this.followTarget(c, leader);
+            return;
+        }
+        if (Math.hypot(leader.x - c.x, leader.y - c.y) > 1.5) this.companionStep(c, leader);
     },
 
-    // Step to a free neighbouring tile with fewer adjacent foes, nearest the player.
+    // Step to a free neighbouring tile with fewer adjacent foes, nearest the active Leader.
     companionRetreat(c, adjCount) {
+        const leader = this.getActiveLeader ? this.getActiveLeader() : this.player;
         let best = null, bestScore = Infinity;
         for (const [dx, dy] of ADJ) {
             const nx = c.x + dx, ny = c.y + dy;
@@ -227,7 +238,7 @@ export const companionMethods = {
             if (dx !== 0 && dy !== 0 && this.isDiagonalCornerSolid(nx, c.y) && this.isDiagonalCornerSolid(c.x, ny)) continue;
             const foes = this.foesAdjacentTo({ x: nx, y: ny }).length;
             if (foes >= adjCount) continue;
-            const score = foes * 100 + Math.hypot(this.player.x - nx, this.player.y - ny);
+            const score = foes * 100 + Math.hypot(leader.x - nx, leader.y - ny);
             if (score < bestScore) { bestScore = score; best = { x: nx, y: ny }; }
         }
         if (!best) return false;
@@ -292,7 +303,7 @@ export const companionMethods = {
         return dmg;
     },
 
-    damageCompanion(c, raw, sourceName, attacker = null) {
+    damageCompanion(c, raw, sourceName, attacker = null, opts = {}) {
         if (c.down) return 0;
         if (c.titanWall > 0) {
             this.spawnDamageNumber(c.x, c.y, 'IMMUNE', '#a8b59a');
@@ -329,7 +340,14 @@ export const companionMethods = {
             this.spawnDamageNumber(attacker.x, attacker.y, `-${ret}`, '#a8b59a');
         }
         for (const e of effs) if (e.slot === 'armor' && e.kind === 'goldOnHit') this.player.gold += e.amount;
-        if (c.hp <= 0) this.knockDownCompanion(c, sourceName);
+        if (c.hp <= 0) {
+            this.knockDownCompanion(c, sourceName);
+        } else if (!opts.skipIncident && dmg > 0 && this.partyMode === 'search' && this.activeLeaderId !== c.cid && this.recordPartyIncident) {
+            const reason = sourceName
+                ? `${c.name} is under attack by ${sourceName} (-${dmg} HP)!`
+                : `${c.name} took ${dmg} damage!`;
+            this.recordPartyIncident(c.cid, 'attacked', { reason, x: c.x, y: c.y });
+        }
         return dmg;
     },
 

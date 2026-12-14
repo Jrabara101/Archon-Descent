@@ -3,8 +3,26 @@
 // Mixed onto DungeonEngine.prototype in core.js.
 // ============================================================================
 import { sfx } from './audio.js';
-import { COMPANION_DB, GAUGE_MAX, SKILL_UNLOCK_LEVEL, ULT_UNLOCK_LEVEL, isEvolved } from './companionData.js';
-import { PARTY_MODES, nextLeaderId } from './partyLogic.js';
+import { AStar } from './astar.js';
+import { COMPANION_DB, GAUGE_MAX, SKILL_UNLOCK_LEVEL, ULT_UNLOCK_LEVEL, isEvolved, loyaltyState } from './companionData.js';
+import { computeCameraTarget, clampFreeCamera, computeViewTiles, ZOOM_DEFAULT } from './cameraZoom.js';
+import {
+    PARTY_MODES,
+    FOLLOW_WARP_DIST,
+    nextLeaderId,
+    alertPriority,
+    createAlertMemory,
+    shouldQueueIncident,
+    tickAlertMemory,
+    dedupeAndSortAlerts,
+    filterQueueOnDismiss,
+    pickRoamTarget,
+    isRoamerPassableTile,
+} from './partyLogic.js';
+
+const ADJ8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+const chebDist = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+const capClass = cls => cls ? cls[0].toUpperCase() + cls.slice(1) : 'Hero';
 
 export const partyControlMethods = {
     getActiveLeader() {
@@ -381,5 +399,502 @@ export const partyControlMethods = {
         const fired = this.fireCompanionUltimate(c);
         if (fired && this.ui && this.ui.pulse) this.ui.pulse('ability-ult');
         return fired;
+    },
+
+    // --- Follow vs. Search AI -----------------------------------------------
+
+    findFreeTileNear(target, maxRadius = 2) {
+        if (!target) return null;
+        const safeTile = (x, y) => {
+            if (x < 0 || x >= this.mapWidth || y < 0 || y >= this.mapHeight) return false;
+            const t = this.map[y]?.[x];
+            if (t !== 1 && t !== 3 && t !== 8 && t !== 12) return false;
+            if (this.player && this.player.x === x && this.player.y === y) return false;
+            if (this.enemies && this.enemies.some(e => !e.dying && e.x === x && e.y === y)) return false;
+            if (this.allies && this.allies.some(a => a.x === x && a.y === y)) return false;
+            return true;
+        };
+        for (let r = 1; r <= maxRadius; r++) {
+            for (let dy = -r; dy <= r; dy++) {
+                for (let dx = -r; dx <= r; dx++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+                    const nx = target.x + dx, ny = target.y + dy;
+                    if (safeTile(nx, ny)) return { x: nx, y: ny };
+                }
+            }
+        }
+        return null;
+    },
+
+    catchUpToLeader(actor, leader) {
+        if (!actor || !leader || actor === leader) return false;
+        const spot = this.findFreeTileNear(leader, 3);
+        if (!spot) return false;
+        actor.x = spot.x;
+        actor.y = spot.y;
+        actor.visualX = spot.x;
+        actor.visualY = spot.y;
+        actor.roamTarget = null;
+        return true;
+    },
+
+    followTarget(actor, target) {
+        if (!actor || !target || actor === target) return false;
+        const dist = chebDist(actor, target);
+        if (dist > FOLLOW_WARP_DIST) {
+            return this.catchUpToLeader(actor, target);
+        }
+        if (Math.hypot(target.x - actor.x, target.y - actor.y) <= 1.5) return false;
+        const blockers = (this.enemies || []).filter(e => !e.dying)
+            .concat((this.allies || []).filter(a => a !== actor && a !== target));
+        if (actor !== this.player && target !== this.player && this.player) blockers.push(this.player);
+        const path = AStar.findPath(
+            this.map, this.mapWidth, this.mapHeight, actor, target, blockers,
+            (x, y) => !isRoamerPassableTile(this.map[y]?.[x]),
+            undefined,
+            { allowDiagonal: true, isCornerSolid: (x, y) => this.isDiagonalCornerSolid(x, y) }
+        );
+        const next = path[0];
+        if (!next) {
+            if (dist > 8) return this.catchUpToLeader(actor, target);
+            return false;
+        }
+        if (next.x === target.x && next.y === target.y) return false;
+        if (actor !== this.player && this.player && next.x === this.player.x && next.y === this.player.y) return false;
+        if ((this.allies || []).some(a => a !== actor && a.x === next.x && a.y === next.y)) return false;
+        actor.x = next.x;
+        actor.y = next.y;
+        return true;
+    },
+
+    heroAiAttack(enemy) {
+        if (!enemy || enemy.dying || enemy.hp <= 0) return false;
+        const idx = this.enemies.indexOf(enemy);
+        if (idx === -1) return false;
+        const opts = this.player.classType === 'ranger' ? { shot: 'pointblank' } : {};
+        this.combatRound(idx, false, opts);
+        return true;
+    },
+
+    heroAiBowAttack(enemy) {
+        if (!enemy || enemy.dying || enemy.hp <= 0) return false;
+        const idx = this.enemies.indexOf(enemy);
+        if (idx === -1) return false;
+        this.combatRound(idx, false, { shot: 'ranged' });
+        return true;
+    },
+
+    heroAiTurn() {
+        if (!this.isCompanionLeading || !this.isCompanionLeading()) return;
+        const p = this.player;
+        if (!p || p.hp <= 0 || this.gameOverHandled || this.transition) return;
+        if (this.hasStatus && this.hasStatus(p, 'stun')) return;
+        if (this.partyMode === PARTY_MODES.SEARCH) {
+            this.stepPartyRoamer(p, { isHero: true });
+            return;
+        }
+        // Follow mode: engage adjacent aware foes (never waking sleepers), or Ranger shot on aware foes, else follow Leader.
+        const adj = (this.enemies || []).filter(e =>
+            !e.dying && e.hp > 0 && e.aware && chebDist(e, p) === 1 && this.hasClearLine(p.x, p.y, e.x, e.y)
+        );
+        if (adj.length > 0) {
+            this.heroAiAttack(adj.includes(this.lastPlayerTarget) ? this.lastPlayerTarget : adj[0]);
+            return;
+        }
+        if (p.classType === 'ranger' && this.getShootTargets) {
+            const shot = this.getShootTargets().find(e => e.aware);
+            if (shot) {
+                this.heroAiBowAttack(shot);
+                return;
+            }
+        }
+        this.followTarget(p, this.getActiveLeader());
+    },
+
+    stepRoamerToward(actor, goal, { isHero = false, allowGoalTile = false } = {}) {
+        const blockers = (this.enemies || []).filter(e => !e.dying)
+            .concat((this.allies || []).filter(a => a !== actor));
+        if (!isHero && this.player) blockers.push(this.player);
+        const path = AStar.findPath(
+            this.map, this.mapWidth, this.mapHeight, actor, goal, blockers,
+            (x, y) => !isRoamerPassableTile(this.map[y]?.[x]),
+            undefined,
+            { allowDiagonal: true, isCornerSolid: (x, y) => this.isDiagonalCornerSolid(x, y) }
+        );
+        const next = path[0];
+        if (!next) return false;
+        if (!allowGoalTile && next.x === goal.x && next.y === goal.y) return false;
+        if (!isRoamerPassableTile(this.map[next.y]?.[next.x])) return false;
+        if (!isHero && this.player && next.x === this.player.x && next.y === this.player.y) return false;
+        if ((this.allies || []).some(a => a !== actor && a.x === next.x && a.y === next.y)) return false;
+        if ((this.enemies || []).some(e => !e.dying && e.x === next.x && e.y === next.y)) return false;
+        actor.x = next.x;
+        actor.y = next.y;
+        this.applyRoamerStep(actor, isHero);
+        return true;
+    },
+
+    stepPartyRoamer(actor, { isHero = false } = {}) {
+        if (!actor || !this.player || this.player.hp <= 0 || this.gameOverHandled || this.transition) return false;
+        if (!isHero && actor.down) return false;
+
+        const loyalty = !isHero ? loyaltyState(actor.affection) : 'devoted';
+        if (!isHero && loyalty === 'sulking' && Math.random() < 0.25) return false;
+
+        // 1. Combat: engage adjacent living enemies (waking them in Search mode)
+        const adj = (this.enemies || []).filter(e =>
+            !e.dying && e.hp > 0 && chebDist(e, actor) === 1 && this.hasClearLine(actor.x, actor.y, e.x, e.y)
+        );
+        if (!isHero) {
+            if (actor.hp < actor.maxHp * this.retreatAt(actor) && adj.length > 0 && this.companionRetreat(actor, adj.length)) {
+                this.applyRoamerStep(actor, false);
+                return true;
+            }
+            if (actor.level >= SKILL_UNLOCK_LEVEL && (actor.skillCd || 0) === 0 && loyalty !== 'sulking' && this.useCompanionSkill(actor)) {
+                return true;
+            }
+            if (adj.length > 0) {
+                this.companionAttack(actor, adj.includes(this.lastPlayerTarget) ? this.lastPlayerTarget : adj[0]);
+                return true;
+            }
+        } else {
+            if (adj.length > 0) {
+                this.heroAiAttack(adj.includes(this.lastPlayerTarget) ? this.lastPlayerTarget : adj[0]);
+                return true;
+            }
+            if (actor.classType === 'ranger' && this.getShootTargets) {
+                const shot = this.getShootTargets()[0];
+                if (shot) {
+                    this.heroAiBowAttack(shot);
+                    return true;
+                }
+            }
+        }
+
+        // 2. Chase nearby enemies within 6 tiles (waking/closing in)
+        const hunt = (this.enemies || [])
+            .filter(e => !e.dying && e.hp > 0 && chebDist(actor, e) <= 6 && (e.aware || this.hasClearLine(actor.x, actor.y, e.x, e.y)))
+            .sort((a, b) => Math.hypot(a.x - actor.x, a.y - actor.y) - Math.hypot(b.x - actor.x, b.y - actor.y))[0];
+        if (hunt) {
+            if (this.stepRoamerToward(actor, hunt, { isHero, allowGoalTile: false })) return true;
+        }
+
+        // 3. Frontier exploration (BFS toward nearest unexplored fog === 0 tile)
+        const rt = actor.roamTarget;
+        const rtValid = rt && this.fog[rt.y]?.[rt.x] === 0 && isRoamerPassableTile(this.map[rt.y]?.[rt.x]);
+        if (!rtValid) {
+            const claimedTargets = [];
+            if (this.player && this.player !== actor && this.player.roamTarget) claimedTargets.push(this.player.roamTarget);
+            for (const c of (this.companions ? this.companions() : [])) {
+                if (c !== actor && !c.down && c.roamTarget) claimedTargets.push(c.roamTarget);
+            }
+            actor.roamTarget = pickRoamTarget(actor, {
+                map: this.map,
+                fog: this.fog,
+                mapWidth: this.mapWidth,
+                mapHeight: this.mapHeight,
+                claimedTargets,
+            });
+        }
+        if (actor.roamTarget) {
+            if (this.stepRoamerToward(actor, actor.roamTarget, { isHero, allowGoalTile: true })) {
+                if (actor.x === actor.roamTarget.x && actor.y === actor.roamTarget.y) actor.roamTarget = null;
+                return true;
+            }
+            actor.roamTarget = null;
+        }
+
+        // 4. Floor fully explored: hunt remaining living enemies anywhere, or regroup near active Leader
+        const anyFoe = (this.enemies || [])
+            .filter(e => !e.dying && e.hp > 0)
+            .sort((a, b) => Math.hypot(a.x - actor.x, a.y - actor.y) - Math.hypot(b.x - actor.x, b.y - actor.y))[0];
+        if (anyFoe && this.stepRoamerToward(actor, anyFoe, { isHero, allowGoalTile: false })) return true;
+
+        return this.followTarget(actor, this.getActiveLeader());
+    },
+
+    applyRoamerStep(actor, isHero) {
+        const memberId = isHero ? 'hero' : actor.cid;
+        const name = isHero ? capClass(this.player.classType) : actor.name;
+        const tx = actor.x, ty = actor.y;
+        const steppedTile = this.map[ty]?.[tx];
+
+        if (steppedTile === 5) {
+            const trap = this.trapStates && this.trapStates[`${tx},${ty}`];
+            if (!trap || trap.active) {
+                const raw = this.hazardDamage(5);
+                const dmg = isHero
+                    ? this.damagePlayer(raw, { skipIncident: true })
+                    : this.damageCompanion(actor, raw, 'a spike trap', null, { skipIncident: true });
+                if (dmg > 0) {
+                    this.logMessage(`${name} stepped on spikes for ${dmg}!`, 'log-combat-enemy');
+                    this.recordPartyIncident(memberId, 'hazard', { reason: `${name} stepped on spikes (-${dmg} HP)!`, x: tx, y: ty });
+                }
+            }
+        } else if (steppedTile === 7) {
+            const raw = this.hazardDamage(8);
+            const dmg = isHero
+                ? this.damagePlayer(raw, { skipIncident: true })
+                : this.damageCompanion(actor, raw, 'a lava pool', null, { skipIncident: true });
+            if (dmg > 0) {
+                this.logMessage(`Lava scorches ${name} for ${dmg}!`, 'log-combat-enemy');
+                this.recordPartyIncident(memberId, 'hazard', { reason: `${name} stepped into lava (-${dmg} HP)!`, x: tx, y: ty });
+            }
+        } else if (steppedTile === 8) {
+            this.applyStatus(actor, 'chill', 2);
+            this.logMessage(`${name} tangles in sticky webs!`, 'log-system');
+            this.recordPartyIncident(memberId, 'hazard', { reason: `${name} is caught in sticky webs!`, x: tx, y: ty });
+        } else if (steppedTile === 12) {
+            const link = this.switchLinks && this.switchLinks[`${tx},${ty}`];
+            if (link && this.map[link.y] && this.map[link.y][link.x] === 6) {
+                this.map[link.y][link.x] = 1;
+                sfx.playLoot();
+                this.logMessage('A switch clicks — the opposite vault unseals!', 'log-loot');
+            }
+        }
+
+        const ambush = (this.ambushTriggers || []).find(t => !t.spawned && t.x === tx && t.y === ty);
+        if (ambush && this.spawnAmbush) {
+            this.spawnAmbush(ambush);
+            this.recordPartyIncident(memberId, 'hazard', { reason: `${name} triggered an ambush!`, x: tx, y: ty });
+        }
+        const horde = (this.hordeTriggers || []).find(t => !t.spawned && t.x === tx && t.y === ty);
+        if (horde && this.startHorde) {
+            this.startHorde(horde);
+            this.recordPartyIncident(memberId, 'hazard', { reason: `${name} triggered a horde room!`, x: tx, y: ty });
+        }
+
+        this.scanRoamerPois(actor, memberId, name);
+    },
+
+    scanRoamerPois(actor, memberId, name) {
+        if (this.partyMode !== PARTY_MODES.SEARCH) return;
+        const r = 4;
+        const inRange = (x, y) => chebDist(actor, { x, y }) <= r && this.hasClearLine(actor.x, actor.y, x, y);
+        if (this.stairs && inRange(this.stairs.x, this.stairs.y)) {
+            this.recordPartyIncident(memberId, 'poi', {
+                reason: `${name} discovered the stairs down!`,
+                x: this.stairs.x,
+                y: this.stairs.y,
+                poiKey: `stairs:${this.stairs.x},${this.stairs.y}`,
+                poiKind: 'stairs',
+            });
+        }
+        for (const cp of (this.captives || [])) {
+            if (!cp.rescued && inRange(cp.x, cp.y)) {
+                this.recordPartyIncident(memberId, 'poi', {
+                    reason: `${name} found a captive!`,
+                    x: cp.x,
+                    y: cp.y,
+                    poiKey: `captive:${cp.x},${cp.y}`,
+                    poiKind: 'captive',
+                });
+            }
+        }
+        for (const s of (this.shrines || [])) {
+            if (!s.used && inRange(s.x, s.y)) {
+                this.recordPartyIncident(memberId, 'poi', {
+                    reason: `${name} discovered a shrine!`,
+                    x: s.x,
+                    y: s.y,
+                    poiKey: `shrine:${s.x},${s.y}`,
+                    poiKind: 'shrine',
+                });
+            }
+        }
+        for (const ch of (this.chests || [])) {
+            if (!ch.opened && inRange(ch.x, ch.y)) {
+                this.recordPartyIncident(memberId, 'poi', {
+                    reason: `${name} spotted an unopened chest!`,
+                    x: ch.x,
+                    y: ch.y,
+                    poiKey: `chest:${ch.x},${ch.y}`,
+                    poiKind: 'chest',
+                });
+            }
+        }
+    },
+
+    // --- Smart Incident Alert Loop (Option 1) -------------------------------
+
+    getAlertMemberEntity(memberId) {
+        if (!this.player) return null;
+        if (memberId === 'hero') return this.player.hp > 0 ? this.player : null;
+        const comp = (this.companions ? this.companions() : []).find(c => c.cid === memberId && !c.down && c.hp > 0);
+        return comp || null;
+    },
+
+    recordPartyIncident(memberId, kind, { reason = '', x = null, y = null, poiKey = null, poiKind = 'chest' } = {}) {
+        if (this.partyMode !== PARTY_MODES.SEARCH) return false;
+        if (this.gameOverHandled || this.transition) return false;
+        const currentLeaderId = this.activeLeaderId || 'hero';
+        if (!memberId || memberId === currentLeaderId) return false;
+
+        const member = this.getAlertMemberEntity(memberId);
+        if (!member) return false;
+
+        if (!this._alertMemory) this._alertMemory = {};
+        if (!this._alertedPois) this._alertedPois = new Set();
+        if (!this.partyAlertQueue) this.partyAlertQueue = [];
+
+        const prevMem = this._alertMemory[memberId] || createAlertMemory();
+        const decision = shouldQueueIncident(prevMem, {
+            kind,
+            hp: member.hp,
+            maxHp: member.maxHp,
+            turnNo: (this.player && this.player.turnNo) || 0,
+            poiKey,
+            alertedPois: this._alertedPois,
+        });
+        this._alertMemory[memberId] = decision.nextMemory;
+        if (!decision.allow) return false;
+
+        const effectiveKind = decision.effectiveKind;
+        const priority = alertPriority({ memberId, kind: effectiveKind, poiKind });
+        const isHero = memberId === 'hero';
+        const memberName = isHero ? capClass(this.player.classType) : member.name;
+        const icon = isHero ? '⚔️' : member.icon;
+        const color = isHero ? (this.getPlayerRenderColor ? this.getPlayerRenderColor() : '#38bdf8') : member.color;
+        this.partyAlertQueue.push({
+            id: `${memberId}:${effectiveKind}:${(this.player && this.player.turnNo) || 0}:${this.partyAlertQueue.length}`,
+            memberId,
+            memberName,
+            icon,
+            color,
+            kind: effectiveKind,
+            poiKind: effectiveKind === 'poi' ? poiKind : null,
+            poiKey: effectiveKind === 'poi' ? poiKey : null,
+            reason: reason || `${memberName} needs your attention!`,
+            x: x !== null && x !== undefined ? x : member.x,
+            y: y !== null && y !== undefined ? y : member.y,
+            hp: Math.max(0, Math.round(member.hp)),
+            maxHp: member.maxHp,
+            priority,
+        });
+        return true;
+    },
+
+    tickAllAlertMemories() {
+        if (!this._alertMemory) this._alertMemory = {};
+        const party = this.getStandingParty ? this.getStandingParty() : [];
+        for (const m of party) {
+            const id = m === this.player ? 'hero' : m.cid;
+            if (!this._alertMemory[id]) continue;
+            const enemyNearby = (this.enemies || []).some(e => !e.dying && e.hp > 0 && e.aware && chebDist(e, m) <= 5);
+            this._alertMemory[id] = tickAlertMemory(this._alertMemory[id], {
+                enemyNearby,
+                hp: m.hp,
+                maxHp: m.maxHp,
+            });
+        }
+    },
+
+    jumpCameraToTile(x, y) {
+        const zoom = Number.isFinite(this.zoom) && this.zoom > 0 ? this.zoom : ZOOM_DEFAULT;
+        const view = this.canvas
+            ? computeViewTiles(this.canvas.width, this.canvas.height, this.tileSize, zoom)
+            : { viewWidth: this.viewWidth || 0, viewHeight: this.viewHeight || 0 };
+        this.viewWidth = view.viewWidth;
+        this.viewHeight = view.viewHeight;
+        const raw = computeCameraTarget(x, y, view.viewWidth, view.viewHeight);
+        const clamped = clampFreeCamera(raw.camX, raw.camY, view.viewWidth, view.viewHeight, this.mapWidth, this.mapHeight);
+        this.cameraFocused = false;
+        this.freeCamX = clamped.camX;
+        this.freeCamY = clamped.camY;
+        this.camX = clamped.camX;
+        this.camY = clamped.camY;
+        this._snapCameraNextFrame = true;
+    },
+
+    restorePreAlertCamera() {
+        const saved = this._preAlertCamera;
+        this._preAlertCamera = null;
+        if (!saved || saved.cameraFocused !== false) {
+            if (this.focusCamera) this.focusCamera({ immediate: true, silent: true });
+            return;
+        }
+        this.cameraFocused = false;
+        this.freeCamX = saved.freeCamX;
+        this.freeCamY = saved.freeCamY;
+        this.camX = saved.freeCamX;
+        this.camY = saved.freeCamY;
+        this._snapCameraNextFrame = true;
+    },
+
+    surfaceNextPartyAlert() {
+        if (this.partyAlert) return this.partyAlert;
+        if (this.gameOverHandled || this.transition) return null;
+        if (!this.partyAlertQueue || this.partyAlertQueue.length === 0) return null;
+        if (!this._alertedPois) this._alertedPois = new Set();
+
+        const currentLeaderId = this.activeLeaderId || 'hero';
+        const valid = this.partyAlertQueue.filter(a => {
+            if (!a || !a.memberId || a.memberId === currentLeaderId) return false;
+            if (!this.getAlertMemberEntity(a.memberId)) return false;
+            if (a.poiKey && this._alertedPois.has(a.poiKey)) return false;
+            return true;
+        });
+        this.partyAlertQueue = dedupeAndSortAlerts(valid);
+        if (this.partyAlertQueue.length === 0) return null;
+
+        const next = this.partyAlertQueue.shift();
+        const member = this.getAlertMemberEntity(next.memberId);
+        if (member) {
+            next.hp = Math.max(0, Math.round(member.hp));
+            next.maxHp = member.maxHp;
+        }
+        if (!this._preAlertCamera) {
+            this._preAlertCamera = {
+                cameraFocused: this.cameraFocused !== false,
+                freeCamX: this.freeCamX,
+                freeCamY: this.freeCamY,
+            };
+        }
+        if (next.poiKey) this._alertedPois.add(next.poiKey);
+        this.clearAllPartyPaths();
+        this.partyAlert = next;
+        this.jumpCameraToTile(next.x, next.y);
+        if (this.updateFOV) this.updateFOV();
+        if (this.drawMinimap) this.drawMinimap();
+        if (this.emitHud) this.emitHud();
+        return next;
+    },
+
+    acceptPartyAlert() {
+        if (!this.partyAlert) return false;
+        const targetId = this.partyAlert.memberId;
+        if (!this.getAlertMemberEntity(targetId)) {
+            return this.dismissPartyAlert();
+        }
+        this.partyAlert = null;
+        this._preAlertCamera = null;
+        this.partyAlertQueue = (this.partyAlertQueue || []).filter(a => a.memberId !== targetId);
+        return this.setLeader(targetId, { immediate: true });
+    },
+
+    dismissPartyAlert() {
+        if (!this.partyAlert) return false;
+        this.partyAlert = null;
+        this.partyAlertQueue = filterQueueOnDismiss(this.partyAlertQueue);
+        if (this.partyAlertQueue.length > 0) {
+            const chained = this.surfaceNextPartyAlert();
+            if (chained) return true;
+        }
+        this.restorePreAlertCamera();
+        if (this.updateFOV) this.updateFOV();
+        if (this.drawMinimap) this.drawMinimap();
+        if (this.emitHud) this.emitHud();
+        return true;
+    },
+
+    recallPartyFromAlert() {
+        this.partyAlert = null;
+        this.partyAlertQueue = [];
+        this.setPartyMode(PARTY_MODES.FOLLOW, { silent: true });
+        this.restorePreAlertCamera();
+        if (this.updateFOV) this.updateFOV();
+        if (this.drawMinimap) this.drawMinimap();
+        if (this.emitHud) this.emitHud();
+        return true;
     },
 };

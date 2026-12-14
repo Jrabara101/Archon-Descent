@@ -24,7 +24,7 @@ export const combatMethods = {
     },
 
     // [old]
-    damagePlayer(rawDmg, { dot = false } = {}) {
+    damagePlayer(rawDmg, { dot = false, skipIncident = false } = {}) {
         // Divine Shield / Lay on Hands Tier V: no damage of any kind
         if (this.player.immuneTurns > 0) { this.spawnDamageNumber(this.player.x, this.player.y, 'IMMUNE', '#fde68a'); this.fxShieldRipple(this.player.x, this.player.y); return 0; }
         // Titan Wall (Bulwark Golem): immune first, so nothing below is consumed by a blocked hit
@@ -53,6 +53,17 @@ export const combatMethods = {
         }
         if (this.player.hp < 0) this.player.hp = 0;
         if (this.player.hp > 0 && this.player.hp < this.player.maxHp * 0.3) this.companionBarkAll('lowHp');
+        if (!skipIncident && dmg > 0 && this.player.hp > 0 && this.partyMode === 'search' && (this.activeLeaderId || 'hero') !== 'hero' && this.recordPartyIncident) {
+            const cls = this.player.classType ? (this.player.classType[0].toUpperCase() + this.player.classType.slice(1)) : 'Hero';
+            if (!dot) {
+                const reason = this.lastAttacker
+                    ? `${cls} is under attack by ${this.lastAttacker} (-${dmg} HP)!`
+                    : `${cls} took ${dmg} damage!`;
+                this.recordPartyIncident('hero', 'attacked', { reason, x: this.player.x, y: this.player.y });
+            } else if (this.player.hp <= this.player.maxHp * 0.35) {
+                this.recordPartyIncident('hero', 'critical', { reason: `${cls} is critically injured (-${dmg} HP)!`, x: this.player.x, y: this.player.y });
+            }
+        }
         return dmg;
     },
 
@@ -668,14 +679,23 @@ export const combatMethods = {
     // [old] 
     updateEnemyAwareness(enemy) {
         if (enemy.aware) return;
-        // Searching enemies can't spot a hero standing in smoke (spec 5.12)
-        if (enemy.search && this.playerInSmoke()) return;
-        const dist = Math.hypot(this.player.x - enemy.x, this.player.y - enemy.y);
         const detectRadius = enemy.elite ? 5 : 3.5;
-        if (dist <= detectRadius && this.fog[enemy.y] && this.fog[enemy.y][enemy.x] === 2) {
-            enemy.aware = true;
-            delete enemy.search;
-            this.logMessage(`${enemy.name} notices you!`, 'log-combat-enemy');
+        const inView = !!(this.fog[enemy.y] && this.fog[enemy.y][enemy.x] === 2);
+        if (!inView) return;
+        const leader = this.getActiveLeader ? this.getActiveLeader() : this.player;
+        const candidates = this.partyMode === 'search' && this.getStandingParty
+            ? this.getStandingParty()
+            : (leader ? [leader] : []);
+        for (const m of candidates) {
+            // Searching enemies can't spot a hero standing in smoke (spec 5.12)
+            if (m === this.player && enemy.search && this.playerInSmoke()) continue;
+            const dist = Math.hypot(m.x - enemy.x, m.y - enemy.y);
+            if (dist <= detectRadius) {
+                enemy.aware = true;
+                delete enemy.search;
+                this.logMessage(`${enemy.name} notices ${m === this.player ? 'you' : m.name}!`, 'log-combat-enemy');
+                return;
+            }
         }
     },
 
@@ -784,9 +804,29 @@ export const combatMethods = {
         }
     },
 
+    pickEnemyTarget(enemy) {
+        const taunter = this.tauntTarget ? this.tauntTarget(enemy) : null;
+        if (taunter) return taunter;
+        const party = this.getStandingParty ? this.getStandingParty() : (this.player ? [this.player] : []);
+        if (party.length <= 1) return this.player;
+        if (this.partyMode !== 'search' && !(this.isCompanionLeading && this.isCompanionLeading())) {
+            return this.player;
+        }
+        let best = null;
+        let bestDist = Infinity;
+        for (const m of party) {
+            if (m === this.player && this.playerInSmoke && this.playerInSmoke()) continue;
+            const d = Math.hypot(m.x - enemy.x, m.y - enemy.y);
+            if (d < bestDist) { bestDist = d; best = m; }
+        }
+        return best || this.player;
+    },
+
     // [old] 
     runEnemyAction(enemy) {
-        const dist = Math.hypot(this.player.x - enemy.x, this.player.y - enemy.y);
+        const target = this.pickEnemyTarget(enemy) || this.player;
+        const isCompTarget = target !== this.player;
+        const dist = Math.hypot(target.x - enemy.x, target.y - enemy.y);
         const inView = !!(this.fog[enemy.y] && this.fog[enemy.y][enemy.x] === 2);
         const arenaActive = this.isBossArena || this.isEndlessArena;
         if (!arenaActive && !(enemy.aware ? (inView || dist <= 16) : (dist <= 8 && inView))) return; // Out of aggro range or hidden
@@ -813,9 +853,9 @@ export const combatMethods = {
             if (tide) {
                 // The flood rises: currents spread across the arena floor
                 for (let i = 0; i < 6; i++) {
-                    const cx = this.player.x + Math.floor(Math.random() * 9) - 4;
-                    const cy = this.player.y + Math.floor(Math.random() * 9) - 4;
-                    if (!(cx === this.player.x && cy === this.player.y)) this.placeCurrent(cx, cy, 3);
+                    const cx = target.x + Math.floor(Math.random() * 9) - 4;
+                    const cy = target.y + Math.floor(Math.random() * 9) - 4;
+                    if (!(cx === target.x && cy === target.y)) this.placeCurrent(cx, cy, 3);
                 }
                 this.logMessage('The water surges across the arena floor!', 'log-combat-enemy');
             }
@@ -833,7 +873,7 @@ export const combatMethods = {
                 for (let dy = -2; dy <= 2; dy++) {
                     for (let dx = -2; dx <= 2; dx++) {
                         if (Math.max(Math.abs(dx), Math.abs(dy)) !== 2) continue;
-                        const tx = this.player.x + dx, ty = this.player.y + dy;
+                        const tx = target.x + dx, ty = target.y + dy;
                         if (tx < 0 || tx >= this.mapWidth || ty < 0 || ty >= this.mapHeight) continue;
                         if (this.map[ty][tx] === 0 || this.map[ty][tx] === 4) continue;
                         this.telegraphs.push({ x: tx, y: ty, turnsLeft: 1, dmg: enemy.atk * 1.3, spawnTime: Date.now(), thin: true, source: enemy.name });
@@ -843,8 +883,8 @@ export const combatMethods = {
                 return;
             }
             if (enemy.isBoss && enemy.phase >= 2 && dist <= 6 && Math.random() < 0.35) {
-                // Charge: telegraph a line of tiles toward the player, then strike along it
-                const dx = Math.sign(this.player.x - enemy.x), dy = Math.sign(this.player.y - enemy.y);
+                // Charge: telegraph a line of tiles toward the target, then strike along it
+                const dx = Math.sign(target.x - enemy.x), dy = Math.sign(target.y - enemy.y);
                 for (let step = 1; step <= 3; step++) {
                     const tx = enemy.x + dx * step, ty = enemy.y + dy * step;
                     if (tx < 0 || tx >= this.mapWidth || ty < 0 || ty >= this.mapHeight || this.map[ty][tx] === 0 || this.map[ty][tx] === 4) break;
@@ -854,7 +894,7 @@ export const combatMethods = {
                 return;
             }
             if (dist <= 4 && Math.random() < (enemy.phase >= 2 ? 0.4 : 0.3)) { // Chance to cast AoE if near
-                this.telegraphs.push({x: this.player.x, y: this.player.y, turnsLeft: 1, dmg: enemy.atk * 2, spawnTime: Date.now(), source: enemy.name});
+                this.telegraphs.push({x: target.x, y: target.y, turnsLeft: 1, dmg: enemy.atk * 2, spawnTime: Date.now(), source: enemy.name});
                 this.logMessage(`${enemy.name} begins a massive attack!`, 'log-combat-enemy');
                 return;
             }
@@ -862,7 +902,7 @@ export const combatMethods = {
 
         if (enemy.ai === 'ranged' && inView) {
             if (dist < 2.5) {
-                // Kite: the player closed the distance, so back off instead of standing and shooting point-blank
+                // Kite: the target closed the distance, so back off instead of standing and shooting point-blank
                 let best = null, bestDist = dist;
                 for (let dy = -1; dy <= 1; dy++) {
                     for (let dx = -1; dx <= 1; dx++) {
@@ -871,9 +911,10 @@ export const combatMethods = {
                         if (nx < 0 || nx >= this.mapWidth || ny < 0 || ny >= this.mapHeight) continue;
                         if (this.map[ny][nx] !== 1) continue;
                         if (dx !== 0 && dy !== 0 && this.isDiagonalCornerSolid(nx, enemy.y) && this.isDiagonalCornerSolid(enemy.x, ny)) continue;
+                        if (this.player && this.player.x === nx && this.player.y === ny) continue;
                         if (this.enemies.some(e => e !== enemy && !e.dying && e.x === nx && e.y === ny)) continue;
                         if (this.allies.some(a => a.x === nx && a.y === ny)) continue;
-                        const nd = Math.hypot(this.player.x - nx, this.player.y - ny);
+                        const nd = Math.hypot(target.x - nx, target.y - ny);
                         if (nd > bestDist) { bestDist = nd; best = { x: nx, y: ny }; }
                     }
                 }
@@ -886,6 +927,26 @@ export const combatMethods = {
                 return;
             }
             if (dist === Math.floor(dist) || dist < 4) { // Roughly line of sight
+                if (isCompTarget) {
+                    const shieldedAtFire = target.titanWall > 0;
+                    this.particles.push({ x: enemy.visualX * this.tileSize, y: enemy.visualY * this.tileSize, tx: target.visualX * this.tileSize, ty: target.visualY * this.tileSize, life: 1, decay: 0.1, type: 'projectile', color: '#d1d5db', trailTimer: 0, cb: () => {
+                        if (this.gameOverHandled || !this.player || target.down) return;
+                        if (shieldedAtFire) { this.spawnDamageNumber(target.x, target.y, 'IMMUNE', '#a8b59a'); return; }
+                        const dmg = this.damageCompanion(target, this.enemyAttackPower(enemy), enemy.name, enemy);
+                        this.spawnSparks(target.x, target.y);
+                        if (dmg > 0) this.logMessage(`${enemy.name} ${enemy.codexKey === 'siren' ? 'sings at' : 'shoots'} ${target.name} for ${dmg}!`, 'log-combat-enemy');
+                        if (enemy.codexKey === 'siren' && Math.random() < 0.35) this.applyStatus(target, 'chill', 2);
+                        if (enemy.affixes && enemy.affixes.includes('vampiric') && dmg > 0) {
+                            const heal = Math.floor(dmg * 0.3);
+                            enemy.hp = Math.min(enemy.maxHp, enemy.hp + heal);
+                            this.spawnDamageNumber(enemy.x, enemy.y, `+${heal}`, '#34d399');
+                        }
+                        if (!this.worldPhase && !this.partyAlert && this.partyAlertQueue && this.partyAlertQueue.length > 0 && this.surfaceNextPartyAlert) {
+                            this.surfaceNextPartyAlert();
+                        }
+                    }});
+                    return;
+                }
                 // Shoot player. Immunity is judged when the arrow is loosed, not when it lands,
                 // so a shield that expires mid-flight still blocks it.
                 const shieldedAtFire = this.player.immuneTurns > 0 || this.isPlayerImmune();
@@ -907,6 +968,9 @@ export const combatMethods = {
                         this.spawnDamageNumber(enemy.x, enemy.y, `+${heal}`, '#34d399');
                     }
                     if (this.player.hp <= 0) this.handleGameOver();
+                    else if (!this.worldPhase && !this.partyAlert && this.partyAlertQueue && this.partyAlertQueue.length > 0 && this.surfaceNextPartyAlert) {
+                        this.surfaceNextPartyAlert();
+                    }
                 }});
                 return;
             }
@@ -925,10 +989,10 @@ export const combatMethods = {
         }
 
         if (enemy.ai === 'trapper' && inView && dist > 2 && dist <= 6 && Math.random() < 0.35) {
-            // Weave a hex trap near the player instead of closing in
-            const tx = this.player.x + Math.floor(Math.random() * 3) - 1;
-            const ty = this.player.y + Math.floor(Math.random() * 3) - 1;
-            if (this.map[ty] && this.map[ty][tx] === 1 && !(tx === this.player.x && ty === this.player.y)) {
+            // Weave a hex trap near the target instead of closing in
+            const tx = target.x + Math.floor(Math.random() * 3) - 1;
+            const ty = target.y + Math.floor(Math.random() * 3) - 1;
+            if (this.map[ty] && this.map[ty][tx] === 1 && !(tx === target.x && ty === target.y)) {
                 this.placeSpike(tx, ty);
                 this.logMessage(`${enemy.name} weaves a hex trap!`, 'log-combat-enemy');
                 return;
@@ -938,10 +1002,17 @@ export const combatMethods = {
         // Taunted: the taunting companion takes the blow while it stands in reach
         const taunter = this.tauntTarget(enemy);
         if (taunter) { this.enemyHitsCompanion(enemy, taunter); return; }
+
+        if (isCompTarget && dist <= 1.5 && this.hasClearLine(enemy.x, enemy.y, target.x, target.y)) {
+            this.enemyHitsCompanion(enemy, target);
+            return;
+        }
+
         // A standing companion next to this enemy draws the blow (always when the player is out of reach)
         const nearCompanion = this.companionInReach(enemy);
-        if (nearCompanion && (dist > 1.5 || Math.random() < 0.3)) { this.enemyHitsCompanion(enemy, nearCompanion); return; }
-        if (dist <= 1.5 && this.hasClearLine(enemy.x, enemy.y, this.player.x, this.player.y)) {
+        const distPlayer = Math.hypot(this.player.x - enemy.x, this.player.y - enemy.y);
+        if (nearCompanion && (distPlayer > 1.5 || Math.random() < 0.3)) { this.enemyHitsCompanion(enemy, nearCompanion); return; }
+        if (!isCompTarget && distPlayer <= 1.5 && this.hasClearLine(enemy.x, enemy.y, this.player.x, this.player.y)) {
             if (this.enemyBlindMiss(enemy)) return;
             if (this.tryAvoidAttack(enemy, true)) return;
             // A devoted companion at your side sometimes takes the hit for you
@@ -983,9 +1054,9 @@ export const combatMethods = {
             }
         } else {
             if (this.hasStatus(enemy, 'chill') && Math.random() < 0.4) return; // Chilled: sometimes fails to close the distance
-            const blockers = this.enemies.filter(e => !e.dying).concat(this.allies);
+            const blockers = this.enemies.filter(e => !e.dying).concat(this.allies.filter(a => a !== target));
             const path = AStar.findPath(
-                this.map, this.mapWidth, this.mapHeight, enemy, this.player, blockers,
+                this.map, this.mapWidth, this.mapHeight, enemy, target, blockers,
                 (x, y) => this.map[y][x] === 6, undefined,
                 { allowDiagonal: true, isCornerSolid: (x, y) => this.isDiagonalCornerSolid(x, y) }
             );
@@ -1049,10 +1120,14 @@ export const combatMethods = {
 
     // [old] 
     updateAllies() {
-        if (this.allies.length === 0) return;
+        const leader = this.getActiveLeader ? this.getActiveLeader() : this.player;
         for (let i = this.allies.length - 1; i >= 0; i--) {
             const a = this.allies[i];
-            if (a.type === 'companion') { this.companionTurn(a); continue; }
+            if (a.type === 'companion') {
+                if (this.activeLeaderId === a.cid && !a.down) continue;
+                this.companionTurn(a);
+                continue;
+            }
             if (a.turnsLeft !== undefined && !a.floorLong) {
                 a.turnsLeft--;
                 if (a.turnsLeft <= 0) {
@@ -1071,16 +1146,19 @@ export const combatMethods = {
                 if (target.hp <= 0 && a.spectral) this.spectralKill(a);
                 continue;
             }
-            const dist = Math.hypot(this.player.x - a.x, this.player.y - a.y);
+            const dist = Math.hypot(leader.x - a.x, leader.y - a.y);
             if (dist > 1.5) {
                 const blockers = this.enemies.filter(e => !e.dying).concat(this.allies.filter(x => x !== a));
                 const path = AStar.findPath(
-                    this.map, this.mapWidth, this.mapHeight, a, this.player, blockers,
+                    this.map, this.mapWidth, this.mapHeight, a, leader, blockers,
                     (x, y) => this.map[y][x] === 6, undefined,
                     { allowDiagonal: true, isCornerSolid: (x, y) => this.isDiagonalCornerSolid(x, y) }
                 );
-                if (path.length > 0 && !(path[0].x === this.player.x && path[0].y === this.player.y)) { a.x = path[0].x; a.y = path[0].y; }
+                if (path.length > 0 && !(path[0].x === leader.x && path[0].y === leader.y) && !(path[0].x === this.player.x && path[0].y === this.player.y)) { a.x = path[0].x; a.y = path[0].y; }
             }
+        }
+        if (this.isCompanionLeading && this.isCompanionLeading() && this.heroAiTurn) {
+            this.heroAiTurn();
         }
         this.checkEnemyDeaths();
     },
@@ -1199,20 +1277,13 @@ export const combatMethods = {
     },
 
     // [new] 
-    updateFOV() {
-        for (let y = 0; y < this.mapHeight; y++) {
-            for (let x = 0; x < this.mapWidth; x++) {
-                if (this.fog[y][x] === 2) this.fog[y][x] = 1;
-            }
-        }
-        const px = this.player.x; const py = this.player.y;
-        this.fog[py][px] = 2;
-        const radius = this.getFovRadius();
-        const rays = 144;
+    castFovFrom(ox, oy, radius, rays = 144) {
+        if (ox < 0 || ox >= this.mapWidth || oy < 0 || oy >= this.mapHeight) return;
+        this.fog[oy][ox] = 2;
         for (let i = 0; i < rays; i++) {
             const dx = Math.cos((i / rays) * Math.PI * 2);
             const dy = Math.sin((i / rays) * Math.PI * 2);
-            let rx = px + 0.5, ry = py + 0.5;
+            let rx = ox + 0.5, ry = oy + 0.5;
             for (let step = 0; step < radius; step += 0.25) {
                 const tx = Math.floor(rx), ty = Math.floor(ry);
                 if (tx < 0 || tx >= this.mapWidth || ty < 0 || ty >= this.mapHeight) break;
@@ -1220,6 +1291,30 @@ export const combatMethods = {
                 if (this.map[ty][tx] === 0 || this.map[ty][tx] === 4 || this.map[ty][tx] === 9 || this.map[ty][tx] === 10) break;
                 rx += dx * 0.25; ry += dy * 0.25;
             }
+        }
+    },
+
+    updateFOV() {
+        for (let y = 0; y < this.mapHeight; y++) {
+            for (let x = 0; x < this.mapWidth; x++) {
+                if (this.fog[y][x] === 2) this.fog[y][x] = 1;
+            }
+        }
+        const leader = this.getActiveLeader ? this.getActiveLeader() : this.player;
+        if (!leader) return;
+        const radius = this.getFovRadius();
+        this.castFovFrom(leader.x, leader.y, radius, 144);
+        const secondaryRadius = Math.max(3, Math.min(5, radius));
+        const party = this.getStandingParty ? this.getStandingParty() : [];
+        for (const m of party) {
+            if (m === leader) continue;
+            const cheb = Math.max(Math.abs(m.x - leader.x), Math.abs(m.y - leader.y));
+            if (this.partyMode === 'search' || cheb > 2) {
+                this.castFovFrom(m.x, m.y, secondaryRadius, 96);
+            }
+        }
+        if (this.partyAlert && Number.isFinite(this.partyAlert.x) && Number.isFinite(this.partyAlert.y)) {
+            this.castFovFrom(this.partyAlert.x, this.partyAlert.y, Math.min(4, secondaryRadius), 72);
         }
         this.checkChampionTelegraph();
     },
@@ -1717,8 +1812,8 @@ export const combatMethods = {
             const t = this.telegraphs[i];
             t.turnsLeft--;
             if (t.turnsLeft <= 0) {
-                const hitPlayer = t.thin ? (this.player.x === t.x && this.player.y === t.y) : (Math.abs(this.player.x - t.x) <= 1 && Math.abs(this.player.y - t.y) <= 1);
-                if (hitPlayer) {
+                const inBlast = ent => t.thin ? (ent.x === t.x && ent.y === t.y) : (Math.abs(ent.x - t.x) <= 1 && Math.abs(ent.y - t.y) <= 1);
+                if (inBlast(this.player)) {
                     this.lastAttacker = t.source || 'a telegraphed blast';
                     const dmg = this.damagePlayer(computeHit(t.dmg, this.getPlayerDefense()));
                     this.triggerHitFlash(this.player); this.resetGhostDelay(this.player);
@@ -1726,6 +1821,11 @@ export const combatMethods = {
                     sfx.playHurt();
                     this.triggerCameraShake(8, 200);
                     this.spawnDamageNumber(this.player.x, this.player.y, `-${dmg}`, '#fb7185');
+                }
+                for (const c of (this.companions ? this.companions() : [])) {
+                    if (c.down || !inBlast(c)) continue;
+                    const cdmg = this.damageCompanion(c, t.dmg, t.source || 'a telegraphed blast');
+                    if (cdmg > 0) this.logMessage(`${c.name} is struck by a telegraphed attack for ${cdmg}!`, 'log-combat-enemy');
                 }
                 this.spawnBloodParticles(t.x, t.y, '#9333ea');
                 if (this.isBossArena && !t.thin) {
@@ -1749,10 +1849,13 @@ export const combatMethods = {
         this.tickFieldEffects();
         this.updateUnstableFloor();
         this.updateFOV();
+        if (this.tickAllAlertMemories) this.tickAllAlertMemories();
+        if (this.surfaceNextPartyAlert) this.surfaceNextPartyAlert();
         this.updateStatsUI();
         this.drawMinimap();
 
-        const musicCombat = this.enemies.some(e => !e.dying && e.aware && Math.hypot(e.x - this.player.x, e.y - this.player.y) <= 10);
+        const leader = this.getActiveLeader ? this.getActiveLeader() : this.player;
+        const musicCombat = this.enemies.some(e => !e.dying && e.aware && Math.hypot(e.x - leader.x, e.y - leader.y) <= 10);
         music.setTarget(musicCombat ? 1 : 0);
 
         this.worldPhase = false;
