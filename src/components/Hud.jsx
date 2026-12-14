@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pause, Backpack, X, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, ArrowUpLeft, ArrowUpRight, ArrowDownLeft, ArrowDownRight, Hourglass, Target, Plus, Minus, Crosshair, Move } from 'lucide-react';
+import { Pause, Backpack, X, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, ArrowUpLeft, ArrowUpRight, ArrowDownLeft, ArrowDownRight, Hourglass, Target, Plus, Minus, Crosshair, Move, Users, Compass, ArrowLeftRight, Crown, AlertTriangle } from 'lucide-react';
 import { useStore } from '../bridge/store.js';
 import { getEngine, useMeta } from '../bridge/engine.js';
 import { Meter, ItemGlyph, GameIcon, itemStatLine, formatTime } from './ui.jsx';
@@ -89,20 +89,123 @@ function SkillSlot({ id, hotkey, art, accent, cd, onUse }) {
     );
 }
 
+function CompanionActionSlot({ id, hotkey, glyph, tag, accent, locked, unlockLevel, cd, maxCd, ready, gaugePct, label, onUse }) {
+    const pulse = useStore(s => s.pulse[id] || 0);
+    const [fired, setFired] = useState(false);
+    useEffect(() => {
+        if (!pulse) return;
+        setFired(false);
+        const raf = requestAnimationFrame(() => setFired(true));
+        const t = setTimeout(() => setFired(false), 520);
+        return () => { cancelAnimationFrame(raf); clearTimeout(t); };
+    }, [pulse]);
+    const isUlt = gaugePct !== undefined;
+    const cooling = !locked && !isUlt && cd > 0;
+    const frac = locked ? 1 : isUlt ? Math.max(0, Math.min(1, 1 - gaugePct / 100)) : Math.max(0, Math.min(1, cd / (maxCd || 1)));
+    const state = locked ? 'skill-locked' : (isUlt ? (ready ? 'skill-ready comp-slot--ult-ready' : 'skill-cooling') : (cooling ? 'skill-cooling' : 'skill-ready'));
+    return (
+        <button
+            type="button"
+            className={`belt-slot belt-slot--comp svg-skill-slot ${state}${fired ? ' skill-fired' : ''}`}
+            data-slot={id}
+            style={{ '--skill-accent': accent }}
+            onClick={onUse}
+            aria-label={label}
+            title={label}
+            disabled={locked || (isUlt && !ready)}
+        >
+            <span className="hotkey" aria-hidden="true">{hotkey}</span>
+            <span className="comp-slot__glyph" aria-hidden="true">{glyph}</span>
+            <span className="comp-slot__tag" aria-hidden="true">{tag}</span>
+            <div className="cd-ring-wrap" aria-hidden="true">
+                <svg className="cd-ring" viewBox="0 0 44 44">
+                    <circle className="cd-ring-track" cx="22" cy="22" r="19.5" />
+                    <circle className="cd-ring-fill" cx="22" cy="22" r="19.5" style={{ strokeDasharray: CD_RING, strokeDashoffset: CD_RING * (1 - frac) }} />
+                </svg>
+            </div>
+            <span className="cooldown-overlay" aria-hidden="true">
+                {locked ? <><LockGlyph />Lv {unlockLevel}</> : isUlt ? (ready ? '' : `${Math.round(gaugePct)}%`) : (cooling ? cd : '')}
+            </span>
+        </button>
+    );
+}
+
 function Belt({ hud }) {
     const engine = getEngine();
+    if (!engine) return null;
+    const kit = hud.leaderKit;
+    if (kit) {
+        const heroName = CLASS_INFO[hud.classType]?.name || 'Hero';
+        const skillLabel = `${kit.skill.name}, key 1${kit.skillLocked ? `, unlocks at level ${kit.skillUnlockLevel}` : kit.skillCd > 0 ? `, ready in ${kit.skillCd} turns` : ', ready'}. ${kit.skill.desc}`;
+        const ultLabel = `${kit.ultimate.name}, key 5${kit.ultLocked ? `, unlocks at level ${kit.ultUnlockLevel}` : kit.ultReady ? ', ready' : `, ${Math.round(kit.gauge)}% bond gauge`}. ${kit.ultimate.desc}`;
+        const passiveLabel = `Passive: ${kit.passive.name}. ${kit.passive.desc}`;
+        return (
+            <div className="belt belt--companion" data-belt-leader={kit.cid} role="toolbar" aria-label={`${kit.name} skills and potions`} style={{ '--cls': kit.color }}>
+                <div className="belt-slot belt-slot--passive belt-slot--comp" data-slot="passive" style={{ '--skill-accent': kit.color }} role="img" aria-label={passiveLabel} title={passiveLabel}>
+                    <span className="hotkey" aria-hidden="true">P</span>
+                    <span className="comp-slot__glyph" aria-hidden="true">{kit.icon}</span>
+                    <span className="comp-slot__tag" aria-hidden="true">PASSIVE</span>
+                </div>
+                <CompanionActionSlot
+                    id="ability-1"
+                    hotkey="1"
+                    glyph="✦"
+                    tag="SKILL"
+                    accent={kit.color}
+                    locked={kit.skillLocked}
+                    unlockLevel={kit.skillUnlockLevel}
+                    cd={kit.skillCd}
+                    maxCd={kit.skill.cooldown || 1}
+                    label={skillLabel}
+                    onUse={() => engine.canAct() && engine.useActiveLeaderSkill()}
+                />
+                <CompanionActionSlot
+                    id="ability-ult"
+                    hotkey="5"
+                    glyph="★"
+                    tag="ULT"
+                    accent="#eab308"
+                    locked={kit.ultLocked}
+                    unlockLevel={kit.ultUnlockLevel}
+                    ready={kit.ultReady}
+                    gaugePct={kit.gauge}
+                    label={ultLabel}
+                    onUse={() => engine.canAct() && engine.useActiveLeaderUltimate()}
+                />
+                <button
+                    type="button"
+                    className="belt-slot belt-slot--hero-swap"
+                    data-lead-hero="belt"
+                    onClick={() => engine.setLeader('hero')}
+                    aria-label={`Switch back to ${heroName} (V)`}
+                    title={`Switch back to ${heroName} (V)`}
+                >
+                    <span className="hotkey" aria-hidden="true">V</span>
+                    <ArrowLeftRight size={17} aria-hidden="true" />
+                    <span className="comp-slot__tag" aria-hidden="true">HERO</span>
+                </button>
+                <span className="belt__gap" aria-hidden="true" />
+                <button className="belt-slot belt-slot--potion belt-slot--hp" onClick={() => engine.canAct() && engine.usePotion('hp')} aria-label={`Health potion for ${kit.name}, key 2, ${hud.potions.hp} left`} disabled={hud.potions.hp <= 0}>
+                    <span className="hotkey" aria-hidden="true">2</span><span className="potion" aria-hidden="true"><GameIcon iconKey="potion_hp" /></span><span className="count-badge num">{hud.potions.hp}</span>
+                </button>
+                <button className="belt-slot belt-slot--potion" onClick={() => engine.canAct() && engine.usePotion('mp')} aria-label={`Mana potion, key 3, ${hud.potions.mp} left`} disabled={hud.potions.mp <= 0}>
+                    <span className="hotkey" aria-hidden="true">3</span><span className="potion" aria-hidden="true"><GameIcon iconKey="potion_mp" /></span><span className="count-badge num">{hud.potions.mp}</span>
+                </button>
+            </div>
+        );
+    }
     const set = SKILL_ICON_ART[hud.classType];
-    if (!set || !engine) return null;
+    if (!set) return null;
     // Belt order (spec 5.6): passive, then keys 1, 4, 6 and the Ultimate on 5
     const artOf = id => { const cd = hud.cooldowns[id]; return cd && cd.skill ? skillArtFor(cd.skill, hud.classType, cd.name) : null; };
     const slots = [
-        { id: 'ability-1', hotkey: '1', use: () => engine.canAct() && engine.useSkill() },
+        { id: 'ability-1', hotkey: '1', use: () => engine.canAct() && engine.useActiveLeaderSkill() },
         { id: 'ability-2', hotkey: '4', use: () => engine.canAct() && engine.useSkill2() },
         { id: 'ability-3', hotkey: '6', use: () => engine.canAct() && engine.useSkill3() },
-        { id: 'ability-ult', hotkey: '5', use: () => engine.canAct() && engine.useUltimate() },
+        { id: 'ability-ult', hotkey: '5', use: () => engine.canAct() && engine.useActiveLeaderUltimate() },
     ];
     return (
-        <div className="belt" role="toolbar" aria-label="Abilities and potions">
+        <div className="belt" data-belt-leader="hero" role="toolbar" aria-label="Abilities and potions">
             <PassiveSlot passive={hud.passive} cls={hud.classType} accent={set.accent} />
             {slots.map(s => <SkillSlot key={s.id} id={s.id} hotkey={s.hotkey} art={artOf(s.id)} accent={set.accent} cd={hud.cooldowns[s.id]} onUse={s.use} />)}
             <span className="belt__gap" aria-hidden="true" />
@@ -160,7 +263,7 @@ function useNarrowViewport() {
     return narrow;
 }
 
-function PartyChip({ c, cKey }) {
+function PartyChip({ c, cKey, isLeader }) {
     const engine = getEngine();
     const live = engine && engine.companions().find(x => x.cid === c.cid);
     const manual = !!(engine && engine.settings.manualCompanionUlt);
@@ -168,21 +271,39 @@ function PartyChip({ c, cKey }) {
     const gaugePct = Math.max(0, Math.min(100, c.gauge));
     const full = c.ultReady;
     const canFire = !!(full && manual && live);
-    const label = `${c.name} Lv ${c.level}, ${c.down ? 'knocked down' : `${c.hp}/${c.maxHp} HP`}, ${LOYALTY_WORD[c.loyalty]}${canFire ? `, tap to fire ultimate${cKey ? ' (C)' : ''}` : ''}`;
+    const canLead = !c.down;
+    const actionHint = canFire
+        ? `, tap to fire ultimate${cKey ? ' (C)' : ''}`
+        : isLeader
+            ? ', leading — tap to return to hero'
+            : canLead
+                ? ', tap to take control'
+                : '';
+    const label = `${c.name} Lv ${c.level}, ${c.down ? 'knocked down' : `${c.hp}/${c.maxHp} HP`}, ${LOYALTY_WORD[c.loyalty]}${actionHint}`;
     return (
         <li className="party__chip-item">
             <button
                 type="button"
                 data-cid={c.cid}
-                className={`party__chip${c.down ? ' party__chip--down' : ''}${c.loyalty === 'sulking' ? ' party__chip--sulking' : ''}${canFire ? ' party__chip--ready' : ''}`}
+                data-lead-cid={c.cid}
+                className={`party__chip${c.down ? ' party__chip--down' : ''}${c.loyalty === 'sulking' ? ' party__chip--sulking' : ''}${canFire ? ' party__chip--ready' : ''}${isLeader ? ' party__chip--leader' : ''}`}
                 style={{ '--cls': c.color }}
                 aria-label={label}
-                aria-disabled={!canFire}
+                aria-pressed={isLeader}
+                aria-disabled={!canFire && !canLead}
                 title={label}
-                onClick={() => { if (canFire && engine.canAct()) engine.fireCompanionUltimate(live); }}
+                onClick={() => {
+                    if (!engine) return;
+                    if (canFire) {
+                        if (engine.canAct()) engine.fireCompanionUltimate(live);
+                    } else if (canLead) {
+                        engine.setLeader(isLeader ? 'hero' : c.cid);
+                    }
+                }}
             >
                 {c.loyalty === 'sulking' && <span className="party__sulk" role="img" aria-label="Sulking" title="Sulking">😾</span>}
                 {cKey && canFire && <span className="party__chip-key" aria-hidden="true">(C)</span>}
+                {isLeader && !(cKey && canFire) && <span className="party__chip-lead" aria-hidden="true">★</span>}
                 <span className="party__chip-icon" aria-hidden="true">{c.down ? '💤' : c.icon}</span>
                 <span className="party__chip-hp" aria-hidden="true"><span style={{ width: `${c.down ? 0 : hpPct}%` }} /></span>
                 {!c.ultLocked && (
@@ -195,16 +316,28 @@ function PartyChip({ c, cKey }) {
     );
 }
 
-function PartyRow({ c, cKey }) {
+function PartyRow({ c, cKey, isLeader }) {
     const engine = getEngine();
     const live = engine && engine.companions().find(x => x.cid === c.cid);
     const manual = !!(engine && engine.settings.manualCompanionUlt);
     const gaugePct = Math.max(0, Math.min(100, c.gauge));
     const full = c.ultReady;
     return (
-        <li className={`party__row${c.down ? ' party__row--down' : ''}${c.loyalty === 'sulking' ? ' party__row--sulking' : ''}`} style={{ '--cls': c.color }}>
+        <li className={`party__row${c.down ? ' party__row--down' : ''}${c.loyalty === 'sulking' ? ' party__row--sulking' : ''}${isLeader ? ' party__row--leader' : ''}`} style={{ '--cls': c.color }}>
             <div className="party__head">
-                <span className="party__name"><span aria-hidden="true">{c.icon}</span> {c.name}</span>
+                <button
+                    type="button"
+                    className={`party__name party__lead-btn${isLeader ? ' party__lead-btn--active' : ''}`}
+                    data-lead-cid={c.cid}
+                    disabled={c.down}
+                    aria-pressed={isLeader}
+                    aria-label={c.down ? `${c.name} is knocked down` : isLeader ? `${c.name} is leading — click to return to hero` : `Switch control to ${c.name}`}
+                    title={c.down ? 'Knocked down' : isLeader ? 'Leading — click to return to hero' : `Take control of ${c.name} (V)`}
+                    onClick={() => engine && !c.down && engine.setLeader(isLeader ? 'hero' : c.cid)}
+                >
+                    <span aria-hidden="true">{c.icon}</span> {c.name}
+                    {isLeader && <span className="party__lead-tag" aria-label="Leading"><Crown size={11} aria-hidden="true" /></span>}
+                </button>
                 {c.loyalty === 'sulking' && <span className="party__sulk" role="img" aria-label="Sulking" title="Sulking">😾</span>}
                 <span className="party__lvl num">Lv {c.level}</span>
                 <span className={`party__loyalty party__loyalty--${c.loyalty}`} aria-label={`Loyalty: ${LOYALTY_WORD[c.loyalty]}`}>
@@ -234,6 +367,7 @@ function PartyRow({ c, cKey }) {
 }
 
 function Vitals({ hud }) {
+    const engine = getEngine();
     const [collapsed, setCollapsed] = useState(() => {
         try { return localStorage.getItem(HUD_COLLAPSED_KEY) === '1'; } catch { return false; }
     });
@@ -243,12 +377,14 @@ function Vitals({ hud }) {
         return next;
     });
     const party = hud.allies.filter(a => a.type === 'companion');
+    const activeLeaderId = hud.activeLeaderId || 'hero';
+    const heroLeading = activeLeaderId === 'hero';
     const narrow = useNarrowViewport();
     const useChips = narrow && party.length >= 3;
     // The C key fires the first ready companion (fireCompanionUltimate with no argument), so only that row/chip says (C)
     const cTarget = party.find(a => a.ultReady);
     return (
-        <section className={`vitals${collapsed ? ' vitals--collapsed' : ''}`} aria-label={`${CLASS_INFO[hud.classType].name}, level ${hud.lvl} status`} style={{ '--cls': hud.color }}>
+        <section className={`vitals${collapsed ? ' vitals--collapsed' : ''}${!heroLeading ? ' vitals--comp-lead' : ''}`} aria-label={`${CLASS_INFO[hud.classType].name}, level ${hud.lvl} status`} style={{ '--cls': hud.color }}>
             <div className="vitals__header">
                 <button
                     type="button"
@@ -267,6 +403,20 @@ function Vitals({ hud }) {
                     {collapsed ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
                 </span>
             </div>
+            {!heroLeading && (
+                <button
+                    type="button"
+                    className="vitals__return-hero"
+                    data-lead-hero="vitals"
+                    onClick={() => engine && engine.setLeader('hero')}
+                    aria-label={`Return control to ${CLASS_INFO[hud.classType].name} (V)`}
+                    title={`Return control to ${CLASS_INFO[hud.classType].name} (V)`}
+                >
+                    <ArrowLeftRight size={12} aria-hidden="true" />
+                    <span>Lead {CLASS_INFO[hud.classType].name}</span>
+                    <span className="vitals__return-key" aria-hidden="true">V</span>
+                </button>
+            )}
             {!collapsed && (
                 <>
                     <Meter label="XP" value={hud.xp} max={hud.xpNeeded} tone="xp" compact showText={false} />
@@ -283,8 +433,8 @@ function Vitals({ hud }) {
                     {party.length > 0 && (
                         <ul className={`party${useChips ? ' party--chips' : ''}`} aria-label="Party">
                             {party.map(c => useChips
-                                ? <PartyChip key={c.cid} c={c} cKey={c === cTarget} />
-                                : <PartyRow key={c.cid} c={c} cKey={c === cTarget} />)}
+                                ? <PartyChip key={c.cid} c={c} cKey={c === cTarget} isLeader={activeLeaderId === c.cid} />
+                                : <PartyRow key={c.cid} c={c} cKey={c === cTarget} isLeader={activeLeaderId === c.cid} />)}
                         </ul>
                     )}
                 </>
@@ -320,6 +470,110 @@ function TopBar({ hud, onCharacter }) {
     );
 }
 
+function PartyControls({ hud }) {
+    const engine = getEngine();
+    const party = (hud.allies || []).filter(a => a.type === 'companion');
+    if (party.length === 0) return null;
+    const standing = party.filter(c => !c.down).length;
+    const isSearch = hud.partyMode === 'search';
+    const heroName = CLASS_INFO[hud.classType]?.name || 'Hero';
+    const leaderName = hud.leaderKit ? hud.leaderKit.name : heroName;
+    return (
+        <div className="party-controls" role="group" aria-label="Party leader and search mode">
+            <button
+                type="button"
+                className={`zoom-btn party-ctrl-btn party-ctrl-btn--lead${hud.leaderKit ? ' zoom-btn--active' : ''}`}
+                data-leader-cycle
+                disabled={standing === 0}
+                onClick={() => engine && engine.cycleLeader()}
+                aria-label={`Active leader: ${leaderName} — switch leader (V)`}
+                title={`Switch leader (V) · Leading: ${leaderName}`}
+            >
+                <ArrowLeftRight size={14} aria-hidden="true" />
+                <span className="party-ctrl__txt">{hud.leaderKit ? hud.leaderKit.icon : 'Lead'}</span>
+            </button>
+            <button
+                type="button"
+                className={`zoom-btn party-ctrl-btn party-ctrl-btn--mode${isSearch ? ' party-ctrl-btn--search' : ' zoom-btn--active'}`}
+                data-party-mode={hud.partyMode || 'follow'}
+                aria-pressed={isSearch}
+                disabled={standing === 0}
+                onClick={() => engine && engine.togglePartyMode()}
+                aria-label={isSearch ? 'Party mode: Search dungeon — click to Follow leader (G)' : 'Party mode: Follow leader — click to Search dungeon (G)'}
+                title={isSearch ? 'Searching dungeon — click to Follow leader (G)' : 'Following leader — click to Search dungeon (G)'}
+            >
+                {isSearch ? <Compass size={14} aria-hidden="true" /> : <Users size={14} aria-hidden="true" />}
+                <span className="party-ctrl__txt">{isSearch ? 'Search' : 'Follow'}</span>
+            </button>
+        </div>
+    );
+}
+
+const ALERT_BADGE = {
+    critical: 'CRITICAL HP',
+    attacked: 'UNDER ATTACK',
+    hazard: 'HAZARD',
+    poi: 'DISCOVERY',
+};
+
+function PartyAlertBanner({ alert }) {
+    const engine = getEngine();
+    if (!alert) return null;
+    const tone = alert.kind === 'critical' ? 'crit' : alert.kind === 'poi' ? 'poi' : 'danger';
+    const badge = ALERT_BADGE[alert.kind] || 'ALERT';
+    return (
+        <aside
+            className={`party-alert party-alert--${tone}`}
+            role="alertdialog"
+            aria-live="assertive"
+            aria-label={alert.reason}
+            style={{ '--cls': alert.color || '#38bdf8' }}
+        >
+            <div className="party-alert__head">
+                <span className="party-alert__who">
+                    <span aria-hidden="true">{alert.icon}</span>
+                    <strong>{alert.memberName}</strong>
+                </span>
+                <span className={`party-alert__badge party-alert__badge--${tone}`}>
+                    {tone !== 'poi' && <AlertTriangle size={12} aria-hidden="true" />}
+                    {badge}
+                </span>
+                <span className="party-alert__hp num">{alert.hp}/{alert.maxHp} HP</span>
+            </div>
+            <p className="party-alert__msg">{alert.reason}</p>
+            <div className="party-alert__actions">
+                <button
+                    type="button"
+                    className="btn btn--primary party-alert__btn"
+                    data-alert-switch
+                    onClick={() => engine && engine.acceptPartyAlert()}
+                >
+                    <span>Switch to {alert.memberName}</span>
+                    <span className="party-alert__key" aria-hidden="true">Enter</span>
+                </button>
+                <button
+                    type="button"
+                    className="btn party-alert__btn"
+                    data-alert-dismiss
+                    onClick={() => engine && engine.dismissPartyAlert()}
+                >
+                    <span>Keep leading</span>
+                    <span className="party-alert__key" aria-hidden="true">Esc</span>
+                </button>
+                <button
+                    type="button"
+                    className="btn party-alert__btn party-alert__btn--follow"
+                    data-alert-follow
+                    onClick={() => engine && engine.recallPartyFromAlert()}
+                >
+                    <span>Follow</span>
+                    <span className="party-alert__key" aria-hidden="true">G</span>
+                </button>
+            </div>
+        </aside>
+    );
+}
+
 function ZoomControls({ hud }) {
     const engine = getEngine();
     const focused = hud.cameraFocused !== false;
@@ -327,9 +581,10 @@ function ZoomControls({ hud }) {
     const min = hud.zoomMin ?? 15;
     const max = hud.zoomMax ?? 200;
     const isFit = !!hud.zoomIsFit;
+    const targetName = hud.leaderKit ? hud.leaderKit.name : 'hero';
     const toggleLabel = Math.abs(zoom - 100) <= 5
         ? 'Zoom out to fit full dungeon floor'
-        : 'Reset dungeon zoom to 100% and focus hero';
+        : `Reset dungeon zoom to 100% and focus ${targetName}`;
     return (
         <div className="zoom-controls" role="group" aria-label="Dungeon camera and zoom">
             <button
@@ -338,8 +593,8 @@ function ZoomControls({ hud }) {
                 data-camera-focus
                 aria-pressed={focused}
                 onClick={() => engine && engine.toggleCameraFocus()}
-                aria-label={focused ? 'Camera focused on hero — click to unfocus and pan (Z)' : 'Camera unfocused — click to focus on hero (Z)'}
-                title={focused ? 'Unfocus camera to pan (Z)' : 'Focus camera on hero (Z)'}
+                aria-label={focused ? `Camera focused on ${targetName} — click to unfocus and pan (Z)` : `Camera unfocused — click to focus on ${targetName} (Z)`}
+                title={focused ? 'Unfocus camera to pan (Z)' : `Focus camera on ${targetName} (Z)`}
             >
                 {focused ? <Crosshair size={15} aria-hidden="true" /> : <Move size={15} aria-hidden="true" />}
             </button>
@@ -572,10 +827,12 @@ export default function Hud() {
         <div className={`hud${touch ? ' hud--touch' : ''}`}>
             <TopBar hud={hud} onCharacter={() => setDrawer(d => !d)} />
             <ZoomControls hud={hud} />
+            <PartyControls hud={hud} />
             <LogFeed />
             {touch && <TouchPad />}
             <PackStrip hud={hud} />
             <Belt hud={hud} />
+            {hud.partyAlert && <PartyAlertBanner alert={hud.partyAlert} />}
             {drawer && <CharacterDrawer hud={hud} onClose={() => setDrawer(false)} />}
         </div>
     );
