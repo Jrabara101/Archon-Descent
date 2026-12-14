@@ -21,6 +21,8 @@ const MOVES = {
 const CHORD_WINDOW_MS = 70;
 // Minimum interval between steps while a movement key is held down.
 const HOLD_REPEAT_MS = 130;
+// Pointer movement past this threshold enters drag-to-pan instead of tap-to-walk (while Unfocused).
+const DRAG_THRESHOLD_PX = 8;
 
 const clampDir = v => Math.max(-1, Math.min(1, v));
 
@@ -86,11 +88,19 @@ export const inputMethods = {
             }
         };
         const pinch = { active: false, startDist: 0, startZoom: 1, suppressTap: false, lastEndAt: 0 };
+        const mouseDrag = { active: false, moved: false, cancelledAfterMove: false, startX: 0, startY: 0, lastX: 0, lastY: 0, suppressClickUntil: 0 };
+        const touchDrag = { active: false, moved: false, startX: 0, startY: 0, lastX: 0, lastY: 0 };
         this._onKeyUp = e => { held.delete(e.code); };
         this._onBlur = () => {
             this._clearPendingChord();
             pinch.active = false;
             pinch.suppressTap = false;
+            mouseDrag.active = false;
+            mouseDrag.moved = false;
+            mouseDrag.cancelledAfterMove = false;
+            mouseDrag.suppressClickUntil = 0;
+            touchDrag.active = false;
+            touchDrag.moved = false;
         };
 
         this._onKeyDown = e => {
@@ -103,6 +113,7 @@ export const inputMethods = {
                 if (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd') { e.preventDefault(); this.zoomBy(1.2); return; }
                 if (e.key === '-' || e.key === '_' || e.code === 'NumpadSubtract') { e.preventDefault(); this.zoomBy(1 / 1.2); return; }
                 if (e.key === '0' || e.code === 'Numpad0') { e.preventDefault(); this.resetZoom(); return; }
+                if (e.code === 'KeyZ' && !e.repeat && !this.transition) { e.preventDefault(); this.toggleCameraFocus(); return; }
             }
             if (!this.canAct()) return;
             const mv = MOVES[e.code];
@@ -168,11 +179,58 @@ export const inputMethods = {
             if (path.length > 0) this.player.path = path;
         };
 
-        // Mouse wheel and two-finger pinch-to-zoom (canvas-scoped targetTouches so D-pad + tap never conflict)
+        // Mouse wheel, Unfocused drag-to-pan, and two-finger pinch-to-zoom (canvas-scoped targetTouches so D-pad + tap never conflict)
+        const scaleClientDelta = (dx, dy) => {
+            const rect = this.canvas.getBoundingClientRect();
+            if (!rect || rect.width <= 0 || rect.height <= 0) return [dx, dy];
+            return [dx * (this.canvas.width / rect.width), dy * (this.canvas.height / rect.height)];
+        };
         const touchDist = touches => Math.hypot(
             touches[0].clientX - touches[1].clientX,
             touches[0].clientY - touches[1].clientY
         );
+        this._onMouseDown = e => {
+            if (e.button !== 0 || !this.player || this.ui.isBlocking() || this.cameraFocused !== false) return;
+            mouseDrag.active = true;
+            mouseDrag.moved = false;
+            mouseDrag.cancelledAfterMove = false;
+            mouseDrag.startX = e.clientX;
+            mouseDrag.startY = e.clientY;
+            mouseDrag.lastX = e.clientX;
+            mouseDrag.lastY = e.clientY;
+        };
+        this._onWindowMouseMove = e => {
+            if (!mouseDrag.active) return;
+            if (!this.player || this.ui.isBlocking() || this.cameraFocused !== false) {
+                if (mouseDrag.moved) mouseDrag.cancelledAfterMove = true;
+                mouseDrag.active = false;
+                mouseDrag.moved = false;
+                return;
+            }
+            if (!mouseDrag.moved) {
+                if (Math.hypot(e.clientX - mouseDrag.startX, e.clientY - mouseDrag.startY) < DRAG_THRESHOLD_PX) return;
+                mouseDrag.moved = true;
+                const [dx, dy] = scaleClientDelta(e.clientX - mouseDrag.startX, e.clientY - mouseDrag.startY);
+                mouseDrag.lastX = e.clientX;
+                mouseDrag.lastY = e.clientY;
+                this.panCamera(dx, dy);
+                return;
+            }
+            const [dx, dy] = scaleClientDelta(e.clientX - mouseDrag.lastX, e.clientY - mouseDrag.lastY);
+            mouseDrag.lastX = e.clientX;
+            mouseDrag.lastY = e.clientY;
+            this.panCamera(dx, dy);
+        };
+        this._onWindowMouseUp = e => {
+            const hadMoved = mouseDrag.moved || mouseDrag.cancelledAfterMove;
+            if (!mouseDrag.active && !mouseDrag.cancelledAfterMove) return;
+            if (hadMoved && e && e.target === this.canvas) {
+                mouseDrag.suppressClickUntil = Date.now() + 250;
+            }
+            mouseDrag.active = false;
+            mouseDrag.moved = false;
+            mouseDrag.cancelledAfterMove = false;
+        };
         this._onWheel = e => {
             if (!this.player || this.ui.isBlocking()) return;
             e.preventDefault();
@@ -184,25 +242,64 @@ export const inputMethods = {
             const touches = e.targetTouches || e.touches;
             if (touches.length >= 2) {
                 e.preventDefault();
+                touchDrag.active = false;
+                touchDrag.moved = false;
                 pinch.active = true;
                 pinch.suppressTap = true;
                 pinch.startDist = touchDist(touches);
                 pinch.startZoom = this.targetZoom || 1;
             } else if (touches.length === 1 && !pinch.active) {
                 pinch.suppressTap = false;
+                if (this.cameraFocused === false) {
+                    touchDrag.active = true;
+                    touchDrag.moved = false;
+                    touchDrag.startX = touches[0].clientX;
+                    touchDrag.startY = touches[0].clientY;
+                    touchDrag.lastX = touches[0].clientX;
+                    touchDrag.lastY = touches[0].clientY;
+                } else {
+                    touchDrag.active = false;
+                    touchDrag.moved = false;
+                }
             }
         };
         this._onTouchMove = e => {
-            if (!pinch.active) return;
-            if (!this.player || this.ui.isBlocking()) {
-                pinch.active = false;
+            if (pinch.active) {
+                if (!this.player || this.ui.isBlocking()) {
+                    pinch.active = false;
+                    return;
+                }
+                const touches = e.targetTouches || e.touches;
+                if (touches.length < 2) return;
+                e.preventDefault();
+                const dist = touchDist(touches);
+                this.setZoom(pinchZoomValue(pinch.startZoom, pinch.startDist, dist, this.getMinZoom(), this.maxZoom), { immediate: true });
+                return;
+            }
+            if (!touchDrag.active) return;
+            if (!this.player || this.ui.isBlocking() || this.cameraFocused !== false) {
+                touchDrag.active = false;
+                touchDrag.moved = false;
                 return;
             }
             const touches = e.targetTouches || e.touches;
-            if (touches.length < 2) return;
+            if (touches.length !== 1) return;
+            const t = touches[0];
+            if (!touchDrag.moved) {
+                if (Math.hypot(t.clientX - touchDrag.startX, t.clientY - touchDrag.startY) < DRAG_THRESHOLD_PX) return;
+                touchDrag.moved = true;
+                e.preventDefault();
+                const [dx, dy] = scaleClientDelta(t.clientX - touchDrag.startX, t.clientY - touchDrag.startY);
+                touchDrag.lastX = t.clientX;
+                touchDrag.lastY = t.clientY;
+                this.panCamera(dx, dy);
+                return;
+            }
             e.preventDefault();
-            const dist = touchDist(touches);
-            this.setZoom(pinchZoomValue(pinch.startZoom, pinch.startDist, dist, this.getMinZoom(), this.maxZoom), { immediate: true });
+            const [dx, dy] = scaleClientDelta(t.clientX - touchDrag.lastX, t.clientY - touchDrag.lastY);
+            touchDrag.lastX = t.clientX;
+            touchDrag.lastY = t.clientY;
+            this.panCamera(dx, dy);
         };
         this._onTouchEnd = e => {
             const remaining = (e.targetTouches || e.touches).length;
@@ -211,7 +308,22 @@ export const inputMethods = {
                 pinch.active = false;
                 pinch.lastEndAt = Date.now();
                 if (remaining === 0) pinch.suppressTap = false;
+                touchDrag.active = false;
+                touchDrag.moved = false;
                 return;
+            }
+            if (touchDrag.moved) {
+                e.preventDefault();
+                pinch.lastEndAt = Date.now();
+                if (remaining === 0) {
+                    touchDrag.active = false;
+                    touchDrag.moved = false;
+                }
+                return;
+            }
+            if (remaining === 0) {
+                touchDrag.active = false;
+                touchDrag.moved = false;
             }
             if (e.changedTouches.length === 0) return;
             e.preventDefault();
@@ -219,18 +331,30 @@ export const inputMethods = {
             handleTapMove(t.clientX, t.clientY);
         };
         this._onTouchCancel = e => {
+            const remaining = e ? (e.targetTouches || e.touches || []).length : 0;
             if (pinch.suppressTap || pinch.active) {
-                const remaining = e ? (e.targetTouches || e.touches || []).length : 0;
                 pinch.active = false;
                 pinch.lastEndAt = Date.now();
                 if (remaining === 0) pinch.suppressTap = false;
             }
+            if (remaining === 0) {
+                touchDrag.active = false;
+                touchDrag.moved = false;
+            }
         };
         this._onClick = e => {
             if (Date.now() - pinch.lastEndAt < 400) return;
+            if (mouseDrag.suppressClickUntil > 0) {
+                const suppressed = Date.now() < mouseDrag.suppressClickUntil;
+                mouseDrag.suppressClickUntil = 0;
+                if (suppressed) return;
+            }
             handleTapMove(e.clientX, e.clientY);
         };
         this.canvas.addEventListener('click', this._onClick);
+        this.canvas.addEventListener('mousedown', this._onMouseDown);
+        window.addEventListener('mousemove', this._onWindowMouseMove);
+        window.addEventListener('mouseup', this._onWindowMouseUp);
         this.canvas.addEventListener('wheel', this._onWheel, { passive: false });
         this.canvas.addEventListener('touchstart', this._onTouchStart, { passive: false });
         this.canvas.addEventListener('touchmove', this._onTouchMove, { passive: false });
@@ -256,6 +380,9 @@ export const inputMethods = {
         document.removeEventListener('keyup', this._onKeyUp);
         window.removeEventListener('blur', this._onBlur);
         this.canvas.removeEventListener('click', this._onClick);
+        this.canvas.removeEventListener('mousedown', this._onMouseDown);
+        window.removeEventListener('mousemove', this._onWindowMouseMove);
+        window.removeEventListener('mouseup', this._onWindowMouseUp);
         this.canvas.removeEventListener('wheel', this._onWheel);
         this.canvas.removeEventListener('touchstart', this._onTouchStart);
         this.canvas.removeEventListener('touchmove', this._onTouchMove);
