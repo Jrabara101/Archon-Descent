@@ -458,6 +458,7 @@ export const itemMethods = {
             p.x = dest.x; p.y = dest.y;
             p.visualX = dest.x; p.visualY = dest.y;
             this.camX = null; this.camY = null;
+            if (this.focusCamera) this.focusCamera({ immediate: true });
             const standing = this.companions().filter(c => !c.down);
             if (standing.length > 0) this.placeCompanionsNearPlayer(standing);
             sfx.playMagic();

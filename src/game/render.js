@@ -1,6 +1,6 @@
 import { itemIconKey } from './iconArt.js';
 import { COMPANION_DB, isEvolved } from './companionData.js';
-import { computeViewTiles, computeCameraTarget } from './cameraZoom.js';
+import { computeViewTiles, computeCameraTarget, clampFreeCamera, zoomAnchoredCamera } from './cameraZoom.js';
 
 
 
@@ -25,17 +25,44 @@ export const renderMethods = {
             this.zoom = prevZoom + (targetZoom - prevZoom) * zoomLerp;
         }
         const zoom = this.zoom || 1;
+        const prevView = computeViewTiles(this.canvas.width, this.canvas.height, this.tileSize, prevZoom);
         const view = computeViewTiles(this.canvas.width, this.canvas.height, this.tileSize, zoom);
         this.viewWidth = view.viewWidth;
         this.viewHeight = view.viewHeight;
-        const { camX: targetCamX, camY: targetCamY } = computeCameraTarget(
-            this.player.visualX, this.player.visualY, this.viewWidth, this.viewHeight, this.mapWidth, this.mapHeight
-        );
-        const camLerp = 1 - Math.pow(1 - 0.15, step60);
         const zoomingNow = Math.abs(zoom - prevZoom) > 1e-4;
-        const snapCam = this.camX === null || this._snapCameraNextFrame || zoomingNow || (this.calmMotion && this.calmMotion()) || (step60 === 0 && this.paused);
-        this.camX = snapCam ? targetCamX : this.camX + (targetCamX - this.camX) * camLerp;
-        this.camY = snapCam ? targetCamY : this.camY + (targetCamY - this.camY) * camLerp;
+        if (this.cameraFocused !== false) {
+            const { camX: targetCamX, camY: targetCamY } = computeCameraTarget(
+                this.player.visualX, this.player.visualY, this.viewWidth, this.viewHeight
+            );
+            const camLerp = 1 - Math.pow(1 - 0.15, step60);
+            const snapCam = this.camX === null || this._snapCameraNextFrame || zoomingNow || (this.calmMotion && this.calmMotion()) || (step60 === 0 && this.paused);
+            this.camX = snapCam ? targetCamX : this.camX + (targetCamX - this.camX) * camLerp;
+            this.camY = snapCam ? targetCamY : this.camY + (targetCamY - this.camY) * camLerp;
+        } else {
+            if (this.freeCamX === null || this.freeCamY === null) {
+                const seed = (this.camX !== null && this.camY !== null)
+                    ? { camX: this.camX, camY: this.camY }
+                    : computeCameraTarget(this.player.visualX, this.player.visualY, prevView.viewWidth, prevView.viewHeight);
+                this.freeCamX = seed.camX;
+                this.freeCamY = seed.camY;
+            }
+            const nextFree = zoomingNow
+                ? zoomAnchoredCamera(
+                    this.freeCamX, this.freeCamY,
+                    prevView.viewWidth, prevView.viewHeight,
+                    this.viewWidth, this.viewHeight,
+                    this.mapWidth, this.mapHeight
+                )
+                : clampFreeCamera(
+                    this.freeCamX, this.freeCamY,
+                    this.viewWidth, this.viewHeight,
+                    this.mapWidth, this.mapHeight
+                );
+            this.freeCamX = nextFree.camX;
+            this.freeCamY = nextFree.camY;
+            this.camX = this.freeCamX;
+            this.camY = this.freeCamY;
+        }
         this._snapCameraNextFrame = false;
         const camX = this.camX, camY = this.camY;
         const ox = -camX * this.tileSize; const oy = -camY * this.tileSize;

@@ -58,6 +58,7 @@ export const generationMethods = {
         this.allies = (this.allies || []).filter(a => a.type === 'pet' || a.type === 'companion');
         this.player.path = [];
         this.camX = null; this.camY = null;
+        if (this.focusCamera) this.focusCamera({ immediate: true, silent: true });
 
         this.ambientMotes = [];
         for (let i = 0; i < 50; i++) {

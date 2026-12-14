@@ -1602,6 +1602,7 @@ export const combatMethods = {
                 sfx.playStep();
                 this.logMessage(steppedTile === 13 ? 'You climb down into the dark below.' : 'You climb back up to the main floor.', 'log-system');
                 this.camX = null; this.camY = null;
+                if (this.focusCamera) this.focusCamera({ immediate: true });
                 this.updateFOV();
             }
         }

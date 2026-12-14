@@ -25,7 +25,10 @@ import { SKILL_DB } from './skillData.js';
 import { itemMethods } from './items.js';
 import { renderMethods } from './render.js';
 import { inputMethods } from './input.js';
-import { ZOOM_DEFAULT, ZOOM_MAX, computeMinZoom, clampZoom, computeViewTiles } from './cameraZoom.js';
+import {
+    ZOOM_DEFAULT, ZOOM_MAX, computeMinZoom, clampZoom, computeViewTiles,
+    computeCameraTarget, computeFloorCenterCamera, clampFreeCamera, panCameraByPixels, zoomAnchoredCamera,
+} from './cameraZoom.js';
 
 // Boss bomb death timeline (fraction of deathTimer remaining when it detonates)
 const BOSS_DEATH_MS = 1650;
@@ -73,6 +76,8 @@ export class DungeonEngine {
         this.ambientMotes = [];
         this.cameraShake = { duration: 0, intensity: 0 };
         this.camX = null; this.camY = null;
+        this.cameraFocused = true;
+        this.freeCamX = null; this.freeCamY = null;
         this.zoom = ZOOM_DEFAULT;
         this.targetZoom = ZOOM_DEFAULT;
         this.maxZoom = ZOOM_MAX;
@@ -132,6 +137,12 @@ export class DungeonEngine {
     }
 
     resizeCanvas() {
+        const prevW = this.canvas ? this.canvas.width : 0;
+        const prevH = this.canvas ? this.canvas.height : 0;
+        const prevZoom = Number.isFinite(this.zoom) ? this.zoom : ZOOM_DEFAULT;
+        const prevView = (prevW > 0 && prevH > 0)
+            ? computeViewTiles(prevW, prevH, this.tileSize, prevZoom)
+            : { viewWidth: this.viewWidth || 0, viewHeight: this.viewHeight || 0 };
         const rect = this.canvas.parentElement ? this.canvas.parentElement.getBoundingClientRect() : null;
         const w = Math.max(1, Math.round(rect && rect.width ? rect.width : window.innerWidth));
         const h = Math.max(1, Math.round(rect && rect.height ? rect.height : window.innerHeight));
@@ -145,6 +156,18 @@ export class DungeonEngine {
         const view = computeViewTiles(this.canvas.width, this.canvas.height, this.tileSize, this.zoom);
         this.viewWidth = view.viewWidth;
         this.viewHeight = view.viewHeight;
+        if (!this.cameraFocused && this.freeCamX !== null && this.freeCamY !== null) {
+            const anchored = zoomAnchoredCamera(
+                this.freeCamX, this.freeCamY,
+                prevView.viewWidth, prevView.viewHeight,
+                view.viewWidth, view.viewHeight,
+                this.mapWidth, this.mapHeight
+            );
+            this.freeCamX = anchored.camX;
+            this.freeCamY = anchored.camY;
+            this.camX = anchored.camX;
+            this.camY = anchored.camY;
+        }
         if (!this.lightCanvas) this.lightCanvas = document.createElement('canvas');
         this.lightCanvas.width = this.canvas.width;
         this.lightCanvas.height = this.canvas.height;
@@ -169,14 +192,30 @@ export class DungeonEngine {
     setZoom(value, { immediate = false } = {}) {
         const minZ = this.getMinZoom();
         const clamped = clampZoom(value, minZ, this.maxZoom);
+        const prevZoom = Number.isFinite(this.zoom) ? this.zoom : ZOOM_DEFAULT;
         this.targetZoom = clamped;
         if (immediate || (this.calmMotion && this.calmMotion())) {
+            const prevView = this.canvas
+                ? computeViewTiles(this.canvas.width, this.canvas.height, this.tileSize, prevZoom)
+                : { viewWidth: this.viewWidth || 0, viewHeight: this.viewHeight || 0 };
             this.zoom = clamped;
             this._snapCameraNextFrame = true;
             if (this.canvas) {
                 const view = computeViewTiles(this.canvas.width, this.canvas.height, this.tileSize, this.zoom);
                 this.viewWidth = view.viewWidth;
                 this.viewHeight = view.viewHeight;
+                if (!this.cameraFocused && this.freeCamX !== null && this.freeCamY !== null) {
+                    const anchored = zoomAnchoredCamera(
+                        this.freeCamX, this.freeCamY,
+                        prevView.viewWidth, prevView.viewHeight,
+                        view.viewWidth, view.viewHeight,
+                        this.mapWidth, this.mapHeight
+                    );
+                    this.freeCamX = anchored.camX;
+                    this.freeCamY = anchored.camY;
+                    this.camX = anchored.camX;
+                    this.camY = anchored.camY;
+                }
             }
         }
         const zoomPct = Math.round(this.targetZoom * 100);
@@ -187,6 +226,78 @@ export class DungeonEngine {
             this.emitHud();
         }
         return this.targetZoom;
+    }
+
+    focusCamera({ immediate = false, silent = false } = {}) {
+        const wasFocused = this.cameraFocused !== false;
+        this.cameraFocused = true;
+        this.freeCamX = null;
+        this.freeCamY = null;
+        if (immediate || (this.calmMotion && this.calmMotion())) {
+            this._snapCameraNextFrame = true;
+        }
+        if (!wasFocused && this.player && !silent) this.emitHud();
+        return true;
+    }
+
+    unfocusCamera({ centerFloor = false, silent = false } = {}) {
+        const wasFocused = this.cameraFocused !== false;
+        this.cameraFocused = false;
+        const zoom = Number.isFinite(this.zoom) && this.zoom > 0 ? this.zoom : ZOOM_DEFAULT;
+        const view = this.canvas
+            ? computeViewTiles(this.canvas.width, this.canvas.height, this.tileSize, zoom)
+            : { viewWidth: this.viewWidth || 0, viewHeight: this.viewHeight || 0 };
+        this.viewWidth = view.viewWidth;
+        this.viewHeight = view.viewHeight;
+        let seed;
+        if (centerFloor) {
+            seed = computeFloorCenterCamera(view.viewWidth, view.viewHeight, this.mapWidth, this.mapHeight);
+            this._snapCameraNextFrame = true;
+        } else if (Number.isFinite(this.camX) && Number.isFinite(this.camY)) {
+            seed = { camX: this.camX, camY: this.camY };
+        } else if (this.player) {
+            seed = computeCameraTarget(this.player.visualX, this.player.visualY, view.viewWidth, view.viewHeight);
+        } else {
+            seed = computeFloorCenterCamera(view.viewWidth, view.viewHeight, this.mapWidth, this.mapHeight);
+        }
+        const clamped = clampFreeCamera(seed.camX, seed.camY, view.viewWidth, view.viewHeight, this.mapWidth, this.mapHeight);
+        this.freeCamX = clamped.camX;
+        this.freeCamY = clamped.camY;
+        this.camX = clamped.camX;
+        this.camY = clamped.camY;
+        if (wasFocused && this.player && !silent) this.emitHud();
+        return false;
+    }
+
+    toggleCameraFocus(opts = {}) {
+        return this.cameraFocused !== false ? this.unfocusCamera(opts) : this.focusCamera(opts);
+    }
+
+    panCamera(dxCanvasPx, dyCanvasPx) {
+        if (this.cameraFocused !== false || !this.player) return false;
+        if (!Number.isFinite(dxCanvasPx) || !Number.isFinite(dyCanvasPx)) return false;
+        const zoom = Number.isFinite(this.zoom) && this.zoom > 0 ? this.zoom : ZOOM_DEFAULT;
+        const view = this.canvas
+            ? computeViewTiles(this.canvas.width, this.canvas.height, this.tileSize, zoom)
+            : { viewWidth: this.viewWidth || 0, viewHeight: this.viewHeight || 0 };
+        this.viewWidth = view.viewWidth;
+        this.viewHeight = view.viewHeight;
+        const fallback = computeCameraTarget(this.player.visualX, this.player.visualY, view.viewWidth, view.viewHeight);
+        const baseX = Number.isFinite(this.freeCamX) ? this.freeCamX : (Number.isFinite(this.camX) ? this.camX : fallback.camX);
+        const baseY = Number.isFinite(this.freeCamY) ? this.freeCamY : (Number.isFinite(this.camY) ? this.camY : fallback.camY);
+        const next = panCameraByPixels(baseX, baseY, dxCanvasPx, dyCanvasPx, {
+            tileSize: this.tileSize,
+            zoom,
+            viewWidth: view.viewWidth,
+            viewHeight: view.viewHeight,
+            mapWidth: this.mapWidth,
+            mapHeight: this.mapHeight,
+        });
+        this.freeCamX = next.camX;
+        this.freeCamY = next.camY;
+        this.camX = next.camX;
+        this.camY = next.camY;
+        return true;
     }
 
     zoomBy(factor, opts = {}) {
@@ -201,9 +312,13 @@ export class DungeonEngine {
     toggleFloorZoom(opts = {}) {
         const cur = Number.isFinite(this.targetZoom) ? this.targetZoom : ZOOM_DEFAULT;
         if (Math.abs(cur - ZOOM_DEFAULT) <= 0.05) {
-            return this.setZoom(this.getMinZoom(), opts);
+            const z = this.setZoom(this.getMinZoom(), opts);
+            this.unfocusCamera({ centerFloor: true });
+            return z;
         }
-        return this.setZoom(ZOOM_DEFAULT, opts);
+        const z = this.setZoom(ZOOM_DEFAULT, opts);
+        this.focusCamera(opts);
+        return z;
     }
 
     gameLoop() {
@@ -525,6 +640,7 @@ export class DungeonEngine {
             zoomMin: zoomMinPct,
             zoomMax: zoomMaxPct,
             zoomIsFit: Math.abs((this.targetZoom || ZOOM_DEFAULT) - minZ) <= 0.02,
+            cameraFocused: this.cameraFocused !== false,
         });
     }
 }
