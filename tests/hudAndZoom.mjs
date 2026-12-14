@@ -79,6 +79,9 @@ try {
         // Empty/XP area of .vitals remains click-through to canvas; toggle header is interactive
         const hitXp = xpR ? document.elementFromPoint(xpR.left + xpR.width * 0.5, xpR.top + xpR.height * 0.5) : null;
         const expandedLabelSize = hp ? parseFloat(getComputedStyle(hp.querySelector('.meter__label')).fontSize) : 0;
+        // Review #1: <button data-vitals-toggle> must NOT wrap <div> or role="meter" (valid HTML5 + screen-reader HP/MP access)
+        const invalidButtonNesting = !!(toggle && toggle.querySelector('div, [role="meter"]'));
+        const exposedMeters = [...v.querySelectorAll('[role="meter"]')].map(m => ({ label: m.getAttribute('aria-label'), now: Number(m.getAttribute('aria-valuenow')) }));
         return {
             bg: cs.backgroundColor,
             borderTop: cs.borderTopWidth,
@@ -95,10 +98,12 @@ try {
             belowTopWhere: !topWhere || vr.top >= topWhere.bottom - 0.5,
             vitalsHeight: Math.round(vr.height),
             expandedLabelSize,
+            invalidButtonNesting,
+            hasHpMpMeters: exposedMeters.some(m => m.label === 'HP' && m.now > 0) && exposedMeters.some(m => m.label === 'MP' && m.now >= 0),
         };
     });
     check(
-        'Desktop: .vitals is transparent, borderless, click-through below toggle, expanded by default with interactive toggle and companion ult',
+        'Desktop: .vitals is transparent, borderless, valid HTML (no div/meter inside button), click-through below toggle, expanded with accessible HP/MP meters & companion ult',
         vitalsCheck.bg === 'rgba(0, 0, 0, 0)' &&
             vitalsCheck.borderTop === '0px' &&
             vitalsCheck.borderLeft === '0px' &&
@@ -107,6 +112,8 @@ try {
             vitalsCheck.togglePointer === 'auto' &&
             vitalsCheck.expandedAttr === 'true' &&
             !vitalsCheck.hasHead &&
+            !vitalsCheck.invalidButtonNesting &&
+            vitalsCheck.hasHpMpMeters &&
             vitalsCheck.hasBars &&
             vitalsCheck.partyRows === 5 &&
             vitalsCheck.belowTopWhere &&
@@ -337,43 +344,84 @@ try {
     });
     check('Desktop: zooming in and out while Unfocused preserves inspected world center', zoomAnchor.stillUnfocused && zoomAnchor.errIn < 0.05 && zoomAnchor.errOut < 0.05, zoomAnchor);
 
-    // Interrupted drags (outside-canvas mouseup & window blur) clear cleanly, and short click walks without re-locking Focus
+    // Independent interrupted-drag tests: outside-canvas mouseup, window blur, modal opening mid-drag — each verified separately
     const interruptedAndTap = await page.evaluate(() => {
         const g = window.game;
         g.enemies = [];
         g.allies = [];
         g.render(16);
         const canvas = g.canvas;
-        // (a) Drag ending on document.body (outside canvas)
+        const pickAdj = () => {
+            for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+                const tx = g.player.x + dx, ty = g.player.y + dy;
+                if (g.map[ty] && g.map[ty][tx] === 1 && g.fog[ty][tx] > 0) return { x: tx, y: ty };
+            }
+            return null;
+        };
+        const tapTile = (tile) => {
+            g.render(16);
+            const rect = canvas.getBoundingClientRect();
+            const cx = rect.left + (((tile.x + 0.5) - g.camX) * g.tileSize * g.zoom) * (rect.width / canvas.width);
+            const cy = rect.top + (((tile.y + 0.5) - g.camY) * g.tileSize * g.zoom) * (rect.height / canvas.height);
+            canvas.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: cx, clientY: cy }));
+            window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0, clientX: cx + 2, clientY: cy }));
+            canvas.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: cx + 2, clientY: cy }));
+            return g.player.x === tile.x && g.player.y === tile.y;
+        };
+
+        // (a) Drag ending outside canvas (document.body): subsequent mousemove must NOT pan, and immediate tap walks without re-locking Focus
         canvas.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 600, clientY: 400 }));
         window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 540, clientY: 400 }));
         document.body.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0, clientX: 540, clientY: 400 }));
-        // (b) Drag interrupted by window blur
+        const camAfterOutUp = { x: g.camX, y: g.camY };
+        window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 460, clientY: 400 }));
+        const noGhostPanOut = Math.abs(g.camX - camAfterOutUp.x) < 1e-6 && Math.abs(g.camY - camAfterOutUp.y) < 1e-6;
+        const adjA = pickAdj();
+        const walkedA = adjA ? tapTile(adjA) : false;
+
+        // (b) Drag interrupted by window blur: subsequent mousemove must NOT pan, and immediate tap walks
         canvas.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 600, clientY: 400 }));
         window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 550, clientY: 400 }));
         window.dispatchEvent(new Event('blur'));
-        g.render(16);
-        // (c) Immediate short tap on an adjacent walkable tile must walk WITHOUT re-locking Focus
-        const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-        let adj = null;
-        for (const [dx, dy] of dirs) {
-            const tx = g.player.x + dx, ty = g.player.y + dy;
-            if (g.map[ty] && g.map[ty][tx] === 1 && g.fog[ty][tx] > 0) { adj = { x: tx, y: ty }; break; }
-        }
+        const camAfterBlur = { x: g.camX, y: g.camY };
+        window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 470, clientY: 400 }));
+        const noGhostPanBlur = Math.abs(g.camX - camAfterBlur.x) < 1e-6 && Math.abs(g.camY - camAfterBlur.y) < 1e-6;
+        const adjB = pickAdj();
+        const walkedB = adjB ? tapTile(adjB) : false;
+
+        // (c) Modal opening mid-mouse-drag stops panning, suppresses trailing click after close, and lets next clean tap walk
+        canvas.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 600, clientY: 400 }));
+        window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 540, clientY: 400 }));
+        g.togglePause();
+        const camPaused = { x: g.camX, y: g.camY };
+        window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 440, clientY: 400 }));
+        const modalStoppedPan = Math.abs(g.camX - camPaused.x) < 1e-6 && Math.abs(g.camY - camPaused.y) < 1e-6;
+        g.togglePause();
+        const posBeforeLift = { x: g.player.x, y: g.player.y };
+        const adjC = pickAdj();
         const rect = canvas.getBoundingClientRect();
-        const cx = rect.left + (((adj.x + 0.5) - g.camX) * g.tileSize * g.zoom) * (rect.width / canvas.width);
-        const cy = rect.top + (((adj.y + 0.5) - g.camY) * g.tileSize * g.zoom) * (rect.height / canvas.height);
-        canvas.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: cx, clientY: cy }));
-        window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0, clientX: cx + 2, clientY: cy }));
-        canvas.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: cx + 2, clientY: cy }));
+        const cX = adjC ? rect.left + (((adjC.x + 0.5) - g.camX) * g.tileSize * g.zoom) * (rect.width / canvas.width) : 640;
+        const cY = adjC ? rect.top + (((adjC.y + 0.5) - g.camY) * g.tileSize * g.zoom) * (rect.height / canvas.height) : 400;
+        canvas.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0, clientX: cX, clientY: cY }));
+        canvas.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: cX, clientY: cY }));
+        const cancelledDragNoWalk = g.player.x === posBeforeLift.x && g.player.y === posBeforeLift.y && g.player.path.length === 0;
+        const walkedC = adjC ? tapTile(adjC) : false;
+
         return {
-            walked: g.player.x === adj.x && g.player.y === adj.y,
+            noGhostPanOut, walkedA,
+            noGhostPanBlur, walkedB,
+            modalStoppedPan, cancelledDragNoWalk, walkedC,
             stayedUnfocused: g.cameraFocused === false,
-            adj,
-            actual: { x: g.player.x, y: g.player.y },
         };
     });
-    check('Desktop: interrupted drags clear cleanly and short tap walks without re-locking Focus', interruptedAndTap.walked && interruptedAndTap.stayedUnfocused, interruptedAndTap);
+    check(
+        'Desktop: outside-canvas mouseup, window blur, and modal mid-drag each clear independently and short taps walk without re-locking Focus',
+        interruptedAndTap.noGhostPanOut && interruptedAndTap.walkedA &&
+            interruptedAndTap.noGhostPanBlur && interruptedAndTap.walkedB &&
+            interruptedAndTap.modalStoppedPan && interruptedAndTap.cancelledDragNoWalk && interruptedAndTap.walkedC &&
+            interruptedAndTap.stayedUnfocused,
+        interruptedAndTap
+    );
 
     // Teleport Scroll and generateLevel while Unfocused re-lock Focus onto hero immediately
     const teleportRefocus = await page.evaluate(() => {
@@ -647,6 +695,26 @@ try {
         canvas.dispatchEvent(new TouchEvent('touchend', { bubbles: true, cancelable: true, touches: [], targetTouches: [], changedTouches: [u1c] }));
         const dragToPinchOk = g.zoom >= 1.8 && g.player.x === startPos.x && g.player.y === startPos.y && g.player.path.length === 0;
 
+        // (d2) Review #2: 1-finger drag cancelled mid-drag (Focus re-locked while finger down) must NOT walk on touchend
+        g.unfocusCamera();
+        g.setZoom(1, { immediate: true });
+        g.render(16);
+        const adjMidX = adj ? rect.left + (((adj.x + 0.5) - g.camX) * g.tileSize * g.zoom) * (rect.width / canvas.width) : 180;
+        const adjMidY = adj ? rect.top + (((adj.y + 0.5) - g.camY) * g.tileSize * g.zoom) * (rect.height / canvas.height) : 350;
+        const cm1 = mkTouch(61, canvas, 200, 360);
+        const cm2 = mkTouch(61, canvas, 150, 360); // > 8px -> touchDrag.moved = true
+        const cm3 = mkTouch(61, canvas, adjMidX, adjMidY); // move after cancel -> triggers cancel branch
+        canvas.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, cancelable: true, touches: [cm1], targetTouches: [cm1], changedTouches: [cm1] }));
+        canvas.dispatchEvent(new TouchEvent('touchmove', { bubbles: true, cancelable: true, touches: [cm2], targetTouches: [cm2], changedTouches: [cm2] }));
+        g.focusCamera({ immediate: true });
+        g.render(16);
+        const adjAfterFocusX = adj ? rect.left + (((adj.x + 0.5) - g.camX) * g.tileSize * g.zoom) * (rect.width / canvas.width) : 180;
+        const adjAfterFocusY = adj ? rect.top + (((adj.y + 0.5) - g.camY) * g.tileSize * g.zoom) * (rect.height / canvas.height) : 350;
+        const cm4 = mkTouch(61, canvas, adjAfterFocusX, adjAfterFocusY);
+        canvas.dispatchEvent(new TouchEvent('touchmove', { bubbles: true, cancelable: true, touches: [cm3], targetTouches: [cm3], changedTouches: [cm3] }));
+        canvas.dispatchEvent(new TouchEvent('touchend', { bubbles: true, cancelable: true, touches: [], targetTouches: [], changedTouches: [cm4] }));
+        const cancelledTouchDragNoWalk = g.player.x === startPos.x && g.player.y === startPos.y && g.player.path.length === 0;
+
         // (e) Cross-element touch (thumb on D-pad + tap on canvas) must NOT trigger pinch or swallow tap-to-walk
         g.focusCamera({ immediate: true });
         g.setZoom(1, { immediate: true });
@@ -662,11 +730,11 @@ try {
         canvas.dispatchEvent(new TouchEvent('touchend', { bubbles: true, cancelable: true, touches: [dpadTouch], targetTouches: [], changedTouches: [canvasTap] }));
         const crossElementSafe = adj ? (g.player.x === adj.x && g.player.y === adj.y) : true;
 
-        return { pinchZoomed, partialCancelSafe, modalBlocksPinch, touchPanned, dragToPinchOk, crossElementSafe, player: { x: g.player.x, y: g.player.y }, adj };
+        return { pinchZoomed, partialCancelSafe, modalBlocksPinch, touchPanned, dragToPinchOk, cancelledTouchDragNoWalk, crossElementSafe, player: { x: g.player.x, y: g.player.y }, adj };
     });
     check(
-        'Mobile 360x740: pinch zoom, 1-finger Unfocused drag-pan, mid-drag pinch upgrade, partial touchcancel, modal mid-pinch, and D-pad isolation',
-        pinchAndTouchSafety.pinchZoomed && pinchAndTouchSafety.partialCancelSafe && pinchAndTouchSafety.modalBlocksPinch && pinchAndTouchSafety.touchPanned && pinchAndTouchSafety.dragToPinchOk && pinchAndTouchSafety.crossElementSafe,
+        'Mobile 360x740: pinch zoom, 1-finger Unfocused drag-pan, mid-drag pinch upgrade, mid-drag cancel safety, partial touchcancel, modal mid-pinch, and D-pad isolation',
+        pinchAndTouchSafety.pinchZoomed && pinchAndTouchSafety.partialCancelSafe && pinchAndTouchSafety.modalBlocksPinch && pinchAndTouchSafety.touchPanned && pinchAndTouchSafety.dragToPinchOk && pinchAndTouchSafety.cancelledTouchDragNoWalk && pinchAndTouchSafety.crossElementSafe,
         pinchAndTouchSafety
     );
 
@@ -675,9 +743,11 @@ try {
         const rect = s => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height) }; };
         const hit = (a, b) => !!(a && b && a.l < b.r - 1 && a.r > b.l + 1 && a.t < b.b - 1 && a.b > b.t + 1);
         const vitals = rect('.vitals'), toggle = rect('[data-vitals-toggle]'), minimap = rect('.stage__minimap'), zoom = rect('.zoom-controls'), pad = rect('.pad'), belt = rect('.belt'), pack = rect('.pack-strip'), top = rect('.topbar__where'), topAct = rect('.topbar__actions');
+        const hpLabel = document.querySelector('.vitals .meter--hp .meter__label');
+        const hpLabelSize = hpLabel ? parseFloat(getComputedStyle(hpLabel).fontSize) : 0;
         const zBtns = [...document.querySelectorAll('.zoom-btn')].map(b => { const r = b.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; });
         return {
-            vitals, toggle, minimap, zoom, pad, belt, pack, top, topAct, zBtns,
+            vitals, toggle, minimap, zoom, pad, belt, pack, top, topAct, zBtns, hpLabelSize,
             vitalsPadGap: pad && vitals ? pad.t - vitals.b : null,
             zoomClear: !hit(zoom, vitals) && !hit(zoom, minimap) && !hit(zoom, pad) && !hit(zoom, belt) && !hit(zoom, pack) && !hit(zoom, top) && !hit(zoom, topAct),
             vitalsClear: !hit(vitals, top) && !hit(vitals, topAct) && !hit(vitals, minimap) && !hit(vitals, pad) && !hit(vitals, belt),
@@ -691,9 +761,11 @@ try {
     await mobPage.waitForTimeout(120);
     const mobCollapsed = await measureTouchLayout(mobPage);
     check(
-        'Mobile 360x740 (5 companions + bounty + chips + pack): expanded & collapsed vitals (>=44px touch toggle) and 4x >=44px camera/zoom controls have zero overlaps',
+        'Mobile 360x740 (5 companions + bounty + chips + pack): expanded & collapsed vitals (>=44px touch toggle both states) and 4x >=44px camera/zoom controls have zero overlaps',
         mobExpanded.zoomClear && mobExpanded.vitalsClear && mobExpanded.zoomInView && mobExpanded.touchTargetsOk &&
-            mobCollapsed.zoomClear && mobCollapsed.vitalsClear && mobCollapsed.toggle && mobCollapsed.toggle.h >= 44 && mobCollapsed.vitals.h < mobExpanded.vitals.h,
+            mobExpanded.toggle && mobExpanded.toggle.h >= 44 &&
+            mobCollapsed.zoomClear && mobCollapsed.vitalsClear && mobCollapsed.toggle && mobCollapsed.toggle.h >= 44 &&
+            mobCollapsed.vitals.h < mobExpanded.vitals.h && mobCollapsed.hpLabelSize < mobExpanded.hpLabelSize,
         { mobExpanded, mobCollapsed }
     );
 
@@ -702,8 +774,9 @@ try {
     // ---- 3. Short Landscape Phones (800x360 & 667x375) with 2 AND 5 companions + chips + bounty + pack ----
     for (const [w, h, party, withChips] of [
         [800, 360, ['wolf', 'drake'], true],
-        [800, 360, ['wolf', 'drake', 'golem', 'wisp', 'nyx'], false],
-        [667, 375, ['wolf', 'drake', 'golem', 'wisp', 'nyx'], false],
+        [800, 360, ['wolf', 'drake', 'golem', 'wisp', 'nyx'], true],
+        [667, 375, ['wolf', 'drake'], true],
+        [667, 375, ['wolf', 'drake', 'golem', 'wisp', 'nyx'], true],
     ]) {
         const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true });
         const p = await ctx.newPage();
@@ -717,11 +790,11 @@ try {
         await p.waitForTimeout(120);
         const landCollapsed = await measureTouchLayout(p);
         check(
-            `Landscape ${w}x${h} (${party.length} companions${withChips ? ' + chips' : ''} + bounty + pack): expanded (>=8px clear of pad) & collapsed (>=44px toggle) + 4x >=44px camera/zoom bar have zero overlaps`,
+            `Landscape ${w}x${h} (${party.length} companions${withChips ? ' + chips' : ''} + bounty + pack): expanded (>=8px clear of pad) & collapsed (>=44px toggle, smaller label text) + 4x >=44px camera/zoom bar have zero overlaps`,
             landExpanded.zoomClear && landExpanded.vitalsClear && landExpanded.zoomInView && landExpanded.touchTargetsOk &&
                 (landExpanded.vitalsPadGap === null || landExpanded.vitalsPadGap >= 8) &&
                 landCollapsed.zoomClear && landCollapsed.vitalsClear && landCollapsed.toggle && landCollapsed.toggle.h >= 44 &&
-                landCollapsed.vitals.h < landExpanded.vitals.h,
+                landCollapsed.vitals.h < landExpanded.vitals.h && landCollapsed.hpLabelSize < landExpanded.hpLabelSize,
             { landExpanded, landCollapsed }
         );
         await ctx.close();

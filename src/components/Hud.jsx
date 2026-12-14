@@ -249,15 +249,16 @@ function Vitals({ hud }) {
     const cTarget = party.find(a => a.ultReady);
     return (
         <section className={`vitals${collapsed ? ' vitals--collapsed' : ''}`} aria-label={`${CLASS_INFO[hud.classType].name}, level ${hud.lvl} status`} style={{ '--cls': hud.color }}>
-            <button
-                type="button"
-                className="vitals__toggle"
-                data-vitals-toggle
-                aria-expanded={!collapsed}
-                aria-label={collapsed ? 'Expand health hub' : 'Collapse health hub'}
-                title={collapsed ? 'Expand XP, effects and party' : 'Collapse to minimal HP and MP'}
-                onClick={toggleCollapsed}
-            >
+            <div className="vitals__header">
+                <button
+                    type="button"
+                    className="vitals__toggle"
+                    data-vitals-toggle
+                    aria-expanded={!collapsed}
+                    aria-label={collapsed ? 'Expand health hub' : 'Collapse health hub'}
+                    title={collapsed ? 'Expand XP, effects and party' : 'Collapse to minimal HP and MP'}
+                    onClick={toggleCollapsed}
+                />
                 <div className="vitals__bars">
                     <Meter label="HP" value={hud.hp} max={hud.maxHp} tone="hp" compact />
                     <Meter label="MP" value={hud.mp} max={hud.maxMp} tone="mp" compact />
@@ -265,7 +266,7 @@ function Vitals({ hud }) {
                 <span className="vitals__chevron" aria-hidden="true">
                     {collapsed ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
                 </span>
-            </button>
+            </div>
             {!collapsed && (
                 <>
                     <Meter label="XP" value={hud.xp} max={hud.xpNeeded} tone="xp" compact showText={false} />

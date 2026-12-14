@@ -109,6 +109,7 @@ function makeEngineHarness(opts = {}) {
     e.ui = {
         hud(payload) { hudEmits.push(payload); },
         isBlocking: () => false,
+        log() {},
         clearLog() {},
         navigate() {},
         closeAllModals() {},
@@ -308,7 +309,7 @@ test('mid-floor teleports (Teleport Scroll & shaft ladder) and floor generation 
         assert.equal(e2.freeCamX, null);
         assert.equal(e2._snapCameraNextFrame, true);
 
-        // 3. returnToTitle resets focus
+        // 3. returnToTitle, initNewPlayer, and resumeRun reset focus immediately
         const e3 = makeEngineHarness({ px: 10, py: 10 });
         e3.unfocusCamera();
         e3.cancelVisuals = () => {};
@@ -317,7 +318,64 @@ test('mid-floor teleports (Teleport Scroll & shaft ladder) and floor generation 
         assert.equal(e3.cameraFocused, true);
         assert.equal(e3.freeCamX, null);
 
-        // 4. Real DungeonEngine.prototype.emitHud publishes cameraFocused boolean
+        const prevStorage = globalThis.localStorage;
+        const prevRaf = globalThis.requestAnimationFrame;
+        const prevWin = globalThis.window;
+        const prevPlayVictory = sfx.playVictory;
+        const saved = {
+            v: 3, level: 2, biome: 'catacombs',
+            map: Array.from({ length: 60 }, () => Array(60).fill(1)),
+            fog: Array.from({ length: 60 }, () => Array(60).fill(2)),
+            tileVariants: Array.from({ length: 60 }, () => Array(60).fill(0)),
+            player: {
+                x: 5, y: 5, hp: 90, maxHp: 100, mp: 40, maxMp: 50,
+                lvl: 2, pendingTalents: 0, classType: 'warrior', statuses: [], modifiers: [],
+            },
+            inventory: Array(12).fill(null),
+            equipped: { weapon: null, armor: null, shield: null, accessory: null },
+            loadout: { passive: 'battle_hardened', actives: ['shield_slam', 'battle_cry', 'whirlwind'], ultimate: 'titans_wrath', tiers: {} },
+        };
+        globalThis.localStorage = { getItem: () => JSON.stringify(saved), removeItem() {} };
+        globalThis.requestAnimationFrame = () => 0;
+        globalThis.window = {};
+        sfx.playVictory = () => {};
+        try {
+            const eResume = makeEngineHarness({ px: 10, py: 10 });
+            eResume.unfocusCamera();
+            eResume.migrateLegacyPet = () => {};
+            eResume.companions = () => [];
+            eResume.refreshPlayerStats = () => {};
+            eResume.refreshSkillCooldowns = () => {};
+            eResume.updateFOV = () => {};
+            eResume.drawMinimap = () => {};
+            assert.equal(eResume.resumeRun(), true);
+            assert.equal(eResume.cameraFocused, true);
+            assert.equal(eResume.freeCamX, null);
+            assert.equal(eResume._snapCameraNextFrame, true);
+        } finally {
+            globalThis.localStorage = prevStorage;
+            globalThis.requestAnimationFrame = prevRaf;
+            globalThis.window = prevWin;
+            sfx.playVictory = prevPlayVictory;
+        }
+
+        // 4. generateLevelInner resets camera Focus onto hero immediately
+        const eGen = makeEngineHarness({ px: 10, py: 10 });
+        eGen.unfocusCamera();
+        eGen.level = 1;
+        eGen.meta = { party: [], companions: {}, stats: {} };
+        eGen.ui.toast = () => {};
+        eGen.textures.setBiome = () => {};
+        eGen.textures.currentBiome = 'catacombs';
+        eGen.spawnCompanionsForFloor = () => {};
+        eGen.updateFOV = () => {};
+        eGen.drawMinimap = () => {};
+        eGen.generateLevelInner();
+        assert.equal(eGen.cameraFocused, true);
+        assert.equal(eGen.freeCamX, null);
+        assert.equal(eGen._snapCameraNextFrame, true);
+
+        // 5. Real DungeonEngine.prototype.emitHud publishes cameraFocused boolean
         const e4 = makeEngineHarness({ px: 10, py: 10 });
         const rawPayloads = [];
         e4.ui.hud = p => rawPayloads.push(p);
@@ -336,5 +394,73 @@ test('mid-floor teleports (Teleport Scroll & shaft ladder) and floor generation 
     } finally {
         sfx.playMagic = prevPlayMagic;
         sfx.playStep = prevPlayStep;
+    }
+});
+
+test('input drag guards: released primary button outside window clears drag; non-primary mouseup keeps left drag; cancelled 1-finger touch drag does not walk', () => {
+    const prevDoc = globalThis.document;
+    const prevWin = globalThis.window;
+    const listeners = { doc: {}, win: {}, canvas: {} };
+    const mkTarget = bucket => ({
+        addEventListener(type, fn) { (bucket[type] ||= []).push(fn); },
+        removeEventListener(type, fn) { bucket[type] = (bucket[type] || []).filter(x => x !== fn); },
+    });
+    const fire = (bucket, type, ev) => (bucket[type] || []).forEach(fn => fn(ev));
+    globalThis.document = mkTarget(listeners.doc);
+    globalThis.window = mkTarget(listeners.win);
+    try {
+        const e = makeEngineHarness({ px: 10, py: 10 });
+        Object.assign(e.canvas, mkTarget(listeners.canvas), {
+            getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 800 }),
+        });
+        e.fog = Array.from({ length: 60 }, () => Array(60).fill(2));
+        e.canAct = () => true;
+        let walked = 0;
+        e.executeTurn = () => { walked++; };
+        e.bindInput();
+        e.render(16.67);
+        e.unfocusCamera();
+
+        // 1. Review #3: primary button released outside browser window (isTrusted=true, buttons=0) stops panning immediately
+        fire(listeners.canvas, 'mousedown', { button: 0, clientX: 600, clientY: 400 });
+        fire(listeners.win, 'mousemove', { isTrusted: true, buttons: 1, clientX: 540, clientY: 400 });
+        const camAfterRealPan = e.camX;
+        assert.ok(camAfterRealPan > -10, 'initial left-drag should pan');
+        fire(listeners.win, 'mousemove', { isTrusted: true, buttons: 0, clientX: 420, clientY: 400 });
+        assert.equal(e.camX, camAfterRealPan, 'mousemove with buttons=0 must abort stuck drag instead of panning');
+        fire(listeners.win, 'mousemove', { isTrusted: true, buttons: 1, clientX: 300, clientY: 400 });
+        assert.equal(e.camX, camAfterRealPan, 'drag must remain cleared after buttons=0 abort');
+
+        // 2. Review #6: releasing right button (button=2) mid left-drag must NOT terminate active left-drag
+        fire(listeners.canvas, 'mousedown', { button: 0, clientX: 600, clientY: 400 });
+        fire(listeners.win, 'mousemove', { isTrusted: true, buttons: 1, clientX: 560, clientY: 400 });
+        const camBeforeRightUp = e.camX;
+        fire(listeners.win, 'mouseup', { isTrusted: true, button: 2, target: e.canvas });
+        fire(listeners.win, 'mousemove', { isTrusted: true, buttons: 1, clientX: 520, clientY: 400 });
+        assert.ok(e.camX > camBeforeRightUp, 'right-button mouseup must not abort left-button drag');
+        fire(listeners.win, 'mouseup', { isTrusted: true, button: 0, target: e.canvas });
+
+        // 3. Review #2: 1-finger touch drag cancelled mid-drag (Focus toggled on while finger down) must NOT fall through to tap-to-walk on touchend
+        e.unfocusCamera();
+        e.render(16.67);
+        const adjScreenX = ((11 + 0.5) - e.camX) * e.tileSize * e.zoom;
+        const adjScreenY = ((10 + 0.5) - e.camY) * e.tileSize * e.zoom;
+        const tStart = { clientX: 600, clientY: 400 };
+        const tMoved = { clientX: 540, clientY: 400 };
+        fire(listeners.canvas, 'touchstart', { targetTouches: [tStart], touches: [tStart], preventDefault() {} });
+        fire(listeners.canvas, 'touchmove', { targetTouches: [tMoved], touches: [tMoved], preventDefault() {} });
+        e.focusCamera({ immediate: true });
+        e.render(16.67);
+        const adjAfterX = ((11 + 0.5) - e.camX) * e.tileSize * e.zoom;
+        const adjAfterY = ((10 + 0.5) - e.camY) * e.tileSize * e.zoom;
+        const tAfterCancel = { clientX: adjAfterX, clientY: adjAfterY };
+        fire(listeners.canvas, 'touchmove', { targetTouches: [tAfterCancel], touches: [tAfterCancel], preventDefault() {} });
+        fire(listeners.canvas, 'touchend', { targetTouches: [], touches: [], changedTouches: [tAfterCancel], preventDefault() {} });
+        assert.equal(walked, 0, 'cancelled 1-finger touch drag must not walk on touchend');
+
+        e.unbindInput();
+    } finally {
+        globalThis.document = prevDoc;
+        globalThis.window = prevWin;
     }
 });

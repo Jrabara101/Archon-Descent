@@ -53,34 +53,41 @@
 }
 .vitals .party__ult,
 .vitals .party__chip--ready { pointer-events: auto; }
-.vitals__toggle {
-    pointer-events: auto;
+.vitals__header {
+    position: relative;
     display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0.3rem;
-    width: 100%; padding: 0; margin: 0;
+    width: 100%;
+}
+.vitals__toggle {
+    position: absolute; inset: 0; z-index: 1;
+    pointer-events: auto;
+    width: 100%; height: 100%; padding: 0; margin: 0;
     background: transparent; border: 0; border-radius: var(--r-control);
-    text-align: left; font: inherit; color: inherit; cursor: pointer;
+    cursor: pointer;
     transition: background var(--dur);
     -webkit-tap-highlight-color: transparent;
 }
 .vitals__toggle:hover { background: rgba(15, 23, 42, 0.32); }
 .vitals__toggle:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
-.vitals__bars { display: grid; gap: 0.24rem; min-width: 0; }
+.vitals__bars { position: relative; z-index: 2; pointer-events: none; display: grid; gap: 0.24rem; min-width: 0; }
 .vitals__chevron {
+    position: relative; z-index: 2; pointer-events: none;
     color: var(--muted); display: inline-grid; place-items: center;
     filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9));
     transition: color var(--dur);
 }
-.vitals__toggle:hover .vitals__chevron { color: var(--text-strong); }
+.vitals__toggle:hover ~ .vitals__chevron { color: var(--text-strong); }
+.hud--touch .vitals__header { min-height: 44px; align-content: center; }
 .hud .vitals.vitals--collapsed {
     width: min(8.75rem, 36vw);
     gap: 0;
 }
-.vitals--collapsed .vitals__toggle { gap: 0.2rem; }
-.vitals--collapsed .vitals__bars { gap: 2px; }
-.vitals--collapsed .meter { gap: 1px; }
-.vitals--collapsed .meter__label { font-size: 0.62rem; line-height: 1.05; }
-.vitals--collapsed .meter--compact .meter__track { height: 4px; }
-.hud--touch .vitals--collapsed .vitals__toggle { min-height: 44px; padding: 0.2rem 0.15rem; }
+.vitals.vitals--collapsed .vitals__header { gap: 0.2rem; }
+.vitals.vitals--collapsed .vitals__bars { gap: 2px; }
+.vitals.vitals--collapsed .meter { gap: 1px; }
+.vitals.vitals--collapsed .meter__label { font-size: 0.62rem; line-height: 1.05; }
+.vitals.vitals--collapsed .meter--compact .meter__track { height: 4px; }
+.hud--touch .vitals.vitals--collapsed .vitals__header { min-height: 44px; padding: 0.2rem 0.15rem; }
 .vitals .meter { gap: 2px; }
 .vitals .meter__label {
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 6px rgba(0, 0, 0, 0.85);
@@ -343,14 +350,15 @@
         grid-template-columns: 1fr 1fr;
         gap: 0.2rem 0.45rem;
     }
-    .vitals__toggle { grid-column: 1 / -1; gap: 0.2rem; }
+    .vitals__header { grid-column: 1 / -1; gap: 0.2rem; }
+    .hud--touch .vitals__header { min-height: 0; }
     .vitals__bars { grid-template-columns: 1fr 1fr; gap: 0.2rem 0.45rem; }
     .hud .vitals.vitals--collapsed {
         width: min(10.5rem, 30vw);
         gap: 0;
     }
-    .vitals--collapsed .vitals__bars { grid-template-columns: 1fr; gap: 2px; }
-    .hud--touch .vitals--collapsed .vitals__toggle { min-height: 44px; padding: 0.15rem; }
+    .vitals.vitals--collapsed .vitals__bars { grid-template-columns: 1fr; gap: 2px; }
+    .hud--touch .vitals.vitals--collapsed .vitals__header { min-height: 44px; padding: 0.15rem; }
     .vitals .meter { gap: 2px; }
     .vitals .meter__label { font-size: 0.68rem; line-height: 1.15; }
     .vitals .meter--compact .meter__track { height: 6px; }

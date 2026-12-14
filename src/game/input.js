@@ -89,7 +89,7 @@ export const inputMethods = {
         };
         const pinch = { active: false, startDist: 0, startZoom: 1, suppressTap: false, lastEndAt: 0 };
         const mouseDrag = { active: false, moved: false, cancelledAfterMove: false, startX: 0, startY: 0, lastX: 0, lastY: 0, suppressClickUntil: 0 };
-        const touchDrag = { active: false, moved: false, startX: 0, startY: 0, lastX: 0, lastY: 0 };
+        const touchDrag = { active: false, moved: false, cancelledAfterMove: false, startX: 0, startY: 0, lastX: 0, lastY: 0 };
         this._onKeyUp = e => { held.delete(e.code); };
         this._onBlur = () => {
             this._clearPendingChord();
@@ -101,6 +101,7 @@ export const inputMethods = {
             mouseDrag.suppressClickUntil = 0;
             touchDrag.active = false;
             touchDrag.moved = false;
+            touchDrag.cancelledAfterMove = false;
         };
 
         this._onKeyDown = e => {
@@ -194,6 +195,7 @@ export const inputMethods = {
             mouseDrag.active = true;
             mouseDrag.moved = false;
             mouseDrag.cancelledAfterMove = false;
+            mouseDrag.suppressClickUntil = 0;
             mouseDrag.startX = e.clientX;
             mouseDrag.startY = e.clientY;
             mouseDrag.lastX = e.clientX;
@@ -201,6 +203,12 @@ export const inputMethods = {
         };
         this._onWindowMouseMove = e => {
             if (!mouseDrag.active) return;
+            if (e.isTrusted && (e.buttons & 1) === 0) {
+                mouseDrag.active = false;
+                mouseDrag.moved = false;
+                mouseDrag.cancelledAfterMove = false;
+                return;
+            }
             if (!this.player || this.ui.isBlocking() || this.cameraFocused !== false) {
                 if (mouseDrag.moved) mouseDrag.cancelledAfterMove = true;
                 mouseDrag.active = false;
@@ -222,6 +230,7 @@ export const inputMethods = {
             this.panCamera(dx, dy);
         };
         this._onWindowMouseUp = e => {
+            if (e && e.isTrusted && e.button !== 0) return;
             const hadMoved = mouseDrag.moved || mouseDrag.cancelledAfterMove;
             if (!mouseDrag.active && !mouseDrag.cancelledAfterMove) return;
             if (hadMoved && e && e.target === this.canvas) {
@@ -244,12 +253,14 @@ export const inputMethods = {
                 e.preventDefault();
                 touchDrag.active = false;
                 touchDrag.moved = false;
+                touchDrag.cancelledAfterMove = false;
                 pinch.active = true;
                 pinch.suppressTap = true;
                 pinch.startDist = touchDist(touches);
                 pinch.startZoom = this.targetZoom || 1;
             } else if (touches.length === 1 && !pinch.active) {
                 pinch.suppressTap = false;
+                touchDrag.cancelledAfterMove = false;
                 if (this.cameraFocused === false) {
                     touchDrag.active = true;
                     touchDrag.moved = false;
@@ -278,6 +289,7 @@ export const inputMethods = {
             }
             if (!touchDrag.active) return;
             if (!this.player || this.ui.isBlocking() || this.cameraFocused !== false) {
+                if (touchDrag.moved) touchDrag.cancelledAfterMove = true;
                 touchDrag.active = false;
                 touchDrag.moved = false;
                 return;
@@ -310,20 +322,23 @@ export const inputMethods = {
                 if (remaining === 0) pinch.suppressTap = false;
                 touchDrag.active = false;
                 touchDrag.moved = false;
+                touchDrag.cancelledAfterMove = false;
                 return;
             }
-            if (touchDrag.moved) {
+            if (touchDrag.moved || touchDrag.cancelledAfterMove) {
                 e.preventDefault();
                 pinch.lastEndAt = Date.now();
                 if (remaining === 0) {
                     touchDrag.active = false;
                     touchDrag.moved = false;
+                    touchDrag.cancelledAfterMove = false;
                 }
                 return;
             }
             if (remaining === 0) {
                 touchDrag.active = false;
                 touchDrag.moved = false;
+                touchDrag.cancelledAfterMove = false;
             }
             if (e.changedTouches.length === 0) return;
             e.preventDefault();
@@ -340,6 +355,7 @@ export const inputMethods = {
             if (remaining === 0) {
                 touchDrag.active = false;
                 touchDrag.moved = false;
+                touchDrag.cancelledAfterMove = false;
             }
         };
         this._onClick = e => {
