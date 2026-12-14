@@ -28,7 +28,7 @@ const clampDir = v => Math.max(-1, Math.min(1, v));
 
 export const inputMethods = {
     canAct() {
-        return !!(this.player && this.player.hp > 0 && !this.paused && !this.transition && !this.gameOverHandled && !this.ui.isBlocking());
+        return !!(this.player && this.player.hp > 0 && !this.paused && !this.transition && !this.gameOverHandled && !this.partyAlert && !this.ui.isBlocking());
     },
 
     bindInput() {
@@ -114,20 +114,38 @@ export const inputMethods = {
                 if (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd') { e.preventDefault(); this.zoomBy(1.2); return; }
                 if (e.key === '-' || e.key === '_' || e.code === 'NumpadSubtract') { e.preventDefault(); this.zoomBy(1 / 1.2); return; }
                 if (e.key === '0' || e.code === 'Numpad0') { e.preventDefault(); this.resetZoom(); return; }
-                if (e.code === 'KeyZ' && !e.repeat && !this.transition) { e.preventDefault(); this.toggleCameraFocus(); return; }
+                if (e.code === 'KeyZ' && !e.repeat && !this.transition) {
+                    e.preventDefault();
+                    if (this.partyAlert && this.dismissPartyAlert) {
+                        this.dismissPartyAlert();
+                        if (this.focusCamera) this.focusCamera();
+                    } else {
+                        this.toggleCameraFocus();
+                    }
+                    return;
+                }
+                if (this.partyAlert && !this.paused && !this.transition && !e.repeat) {
+                    if (e.key === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); this.acceptPartyAlert(); return; }
+                    if (e.code === 'KeyG') { e.preventDefault(); this.recallPartyFromAlert(); return; }
+                    if (e.code === 'KeyV') { e.preventDefault(); this.cycleLeader(); return; }
+                }
             }
             if (!this.canAct()) return;
             const mv = MOVES[e.code];
             if (mv) { onMoveKey(e, mv); return; }
-            if (e.key === '1') { e.preventDefault(); this.useSkill(); }
+            const noMod = !(e.ctrlKey || e.metaKey || e.altKey);
+            const compLeading = !!(this.isCompanionLeading && this.isCompanionLeading());
+            if (e.code === 'KeyV' && noMod && !e.repeat) { e.preventDefault(); this.cycleLeader(); }
+            else if (e.code === 'KeyG' && noMod && !e.repeat) { e.preventDefault(); this.togglePartyMode(); }
+            else if (e.key === '1') { e.preventDefault(); this.useActiveLeaderSkill(); }
             else if (e.key === '2' || e.key === 'q' || e.key === 'Q') { e.preventDefault(); this.usePotion('hp'); }
             else if (e.key === '3' || e.key === 'e' || e.key === 'E') { e.preventDefault(); this.usePotion('mp'); }
-            else if (e.key === '4') { e.preventDefault(); this.useSkill2(); }
-            else if (e.key === '5') { e.preventDefault(); this.useUltimate(); }
-            else if (e.key === '6') { e.preventDefault(); this.useSkill3(); }
+            else if (e.key === '4') { if (!compLeading) { e.preventDefault(); this.useSkill2(); } }
+            else if (e.key === '5') { e.preventDefault(); this.useActiveLeaderUltimate(); }
+            else if (e.key === '6') { if (!compLeading) { e.preventDefault(); this.useSkill3(); } }
             else if (e.key === ' ' || e.key === '.') { e.preventDefault(); this.waitTurn(); }
             else if ((e.code === 'KeyC' || e.key === '7') && this.settings.manualCompanionUlt) { e.preventDefault(); this.fireCompanionUltimate(); }
-            else if (e.code === 'KeyF' && this.player.classType === 'ranger') { e.preventDefault(); this.shootNearest(); }
+            else if (e.code === 'KeyF' && !compLeading && this.player.classType === 'ranger') { e.preventDefault(); this.shootNearest(); }
             // Merchant Camp v2 carried consumables (never with Ctrl/Cmd/Alt, never on key auto-repeat)
             else if ((e.code === 'KeyB' || e.code === 'KeyT' || e.code === 'KeyR') && (e.ctrlKey || e.metaKey || e.altKey || e.repeat)) { /* browser shortcut or held key */ }
             else if (e.code === 'KeyB') { e.preventDefault(); this.useConsumable('bomb'); }
@@ -164,8 +182,10 @@ export const inputMethods = {
             if (!pos) return;
             const { x: targetX, y: targetY } = pos;
             if (this.map[targetY][targetX] === 0 || this.fog[targetY][targetX] === 0) return;
-            // Ranger: clicking or tapping an enemy in range shoots it instead of walking over
-            if (this.player.classType === 'ranger') {
+            const leader = this.getActiveLeader ? this.getActiveLeader() : this.player;
+            const compLeading = !!(this.isCompanionLeading && this.isCompanionLeading());
+            // Ranger: clicking or tapping an enemy in range shoots it instead of walking over (Hero Leader only)
+            if (!compLeading && this.player.classType === 'ranger') {
                 const foe = this.enemies.find(en => en.x === targetX && en.y === targetY && !en.dying);
                 if (foe && this.canShootEnemy(foe)) {
                     this.aimFlashUntil = Date.now() + 600;
@@ -174,10 +194,10 @@ export const inputMethods = {
                 }
             }
             // Tapping an adjacent tile acts on it directly (attack, open, talk) instead of pathing
-            const dx = targetX - this.player.x, dy = targetY - this.player.y;
+            const dx = targetX - leader.x, dy = targetY - leader.y;
             if (Math.max(Math.abs(dx), Math.abs(dy)) === 1) { this.executeTurn(dx, dy); return; }
-            const path = AStar.findPath(this.map, this.mapWidth, this.mapHeight, this.player, { x: targetX, y: targetY }, [], (x, y) => this.blocksWalkThrough(x, y));
-            if (path.length > 0) this.player.path = path;
+            const path = AStar.findPath(this.map, this.mapWidth, this.mapHeight, leader, { x: targetX, y: targetY }, [], (x, y) => this.blocksWalkThrough(x, y));
+            if (path.length > 0) leader.path = path;
         };
 
         // Mouse wheel, Unfocused drag-to-pan, and two-finger pinch-to-zoom (canvas-scoped targetTouches so D-pad + tap never conflict)
@@ -411,14 +431,15 @@ export const inputMethods = {
     // Spend a turn standing still (lets enemies come to you, ticks cooldowns).
     waitTurn() {
         if (!this.canAct()) return;
-        this.player.path = [];
-        this.logMessage('You hold your ground.', 'log-system');
+        const leader = this.getActiveLeader ? this.getActiveLeader() : this.player;
+        if (leader) leader.path = [];
+        this.logMessage(leader && leader !== this.player ? `${leader.name} holds position.` : 'You hold your ground.', 'log-system');
         this.spellCast = null;
         this.player.freeShot = false;
         this.postTurnSystems();
     },
 
-    // Escape closes the top modal if it allows it, otherwise toggles pause.
+    // Escape closes the top modal if it allows it, dismisses any party alert, otherwise toggles pause.
     // Returns true when the key was consumed.
     handleEscape() {
         const top = this.ui.topModal();
@@ -429,6 +450,9 @@ export const inputMethods = {
             if (top.type === 'shop' || top.type === 'blackMarket' || top.type === 'anvil') { this.ui.closeModal(); return true; }
             if (top.type === 'forge') { this.declineForgeSwap(); return true; }
             return false; // talent drafts, route choices and end screens need an explicit choice
+        }
+        if (this.partyAlert && this.dismissPartyAlert) {
+            return this.dismissPartyAlert();
         }
         if (this.player && this.player.hp > 0 && !this.gameOverHandled && !this.ui.isBlocking()) {
             this.togglePause();
@@ -465,13 +489,14 @@ export const inputMethods = {
                 this.executeTurn(dx, dy);
             }
 
-            if (justPressed(0)) this.useSkill();       // A / Cross
-            if (justPressed(1)) this.usePotion('hp');  // B / Circle
-            if (justPressed(2)) this.usePotion('mp');  // X / Square
-            if (justPressed(3)) this.useSkill2();      // Y / Triangle
-            if (justPressed(5)) this.useUltimate();    // RB / R1
-            if (justPressed(6)) this.useSkill3();      // LT / L2
-            if (justPressed(4) && this.player.classType === 'ranger') this.shootNearest(); // LB / L1
+            const compLeading = !!(this.isCompanionLeading && this.isCompanionLeading());
+            if (justPressed(0)) this.useActiveLeaderSkill();       // A / Cross
+            if (justPressed(1)) this.usePotion('hp');              // B / Circle
+            if (justPressed(2)) this.usePotion('mp');              // X / Square
+            if (justPressed(3) && !compLeading) this.useSkill2();  // Y / Triangle
+            if (justPressed(5)) this.useActiveLeaderUltimate();    // RB / R1
+            if (justPressed(6) && !compLeading) this.useSkill3();  // LT / L2
+            if (justPressed(4) && !compLeading && this.player.classType === 'ranger') this.shootNearest(); // LB / L1
         }
 
         this._gpPrevButtons = gp.buttons.map(b => b.pressed);
