@@ -1,6 +1,15 @@
-# Builds the Android APK with Capacitor + Gradle on version tags (v*) or manual runs,
-# verifies version/unit gates first, uploads the APK + SHA-256 checksum as a workflow artifact,
-# and attaches them to the GitHub Release when triggered by a v* tag.
+# Builds the Android debug APK with Capacitor + Gradle on version tags (v*) or manual runs.
+#
+# Signing continuity: installed copies only update in place when every APK is signed with the
+# SAME key. Gradle signs debug builds with ~/.android/debug.keystore, so this workflow restores the
+# owner's debug keystore from the ANDROID_DEBUG_KEYSTORE_B64 secret before building, then checks
+# the APK's signer certificate against ANDROID_SIGNING_CERT_SHA256 (repo variable; defaults to the
+# owner's current debug key).
+#
+# Printed QR codes point at releases/latest/download/archons-descent.apk, so the canonical
+# archons-descent.apk is only produced and published when the signer certificate matches.
+# Without the secret, the workflow still builds and uploads a CI-key APK as a workflow artifact
+# for testing, but never attaches anything to a GitHub Release.
 name: Build Android APK
 
 on:
@@ -16,28 +25,37 @@ concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  EXPECTED_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 || 'fb0aa47da17d100f8e9ded9f0829f1c014618eabc825013b60989cf5cc5246f4' }}
+
 jobs:
   build-apk:
     name: Build Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    outputs:
+      signed: ${{ steps.cert.outputs.match }}
+      version: ${{ steps.version.outputs.pkg }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
       - run: npm ci
+      - name: Read package version
+        id: version
+        run: echo "pkg=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
       - name: Verify version tag matches package.json (tag runs only)
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           TAG_NAME: ${{ github.ref_name }}
+          PKG_VERSION: ${{ steps.version.outputs.pkg }}
         run: |
-          PKG_VERSION=$(node -p "require('./package.json').version")
           if [ "$TAG_NAME" != "v${PKG_VERSION}" ]; then
             echo "Tag $TAG_NAME does not match package.json version v${PKG_VERSION}" >&2
             exit 1
@@ -46,12 +64,27 @@ jobs:
         run: npm run check:syntax
       - name: Run unit tests
         run: npm run test:unit
+      - name: Check CHANGELOG has release notes for this version
+        run: node scripts/release-notes.mjs --version "v${{ steps.version.outputs.pkg }}" > /dev/null
+      - name: Restore shared debug signing key
+        id: keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            mkdir -p "$HOME/.android"
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
+            echo "shared=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::ANDROID_DEBUG_KEYSTORE_B64 is not set: this APK is signed with a throwaway CI key, cannot update installed copies, and will not be published."
+            echo "shared=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Build web bundle & sync Capacitor Android
         run: npm run cap:sync
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
-          build-root-directory: android
+          cache-provider: basic
       - name: Accept Android SDK licenses
         run: |
           if [ -n "${ANDROID_HOME:-}" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
@@ -62,44 +95,82 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
-      - name: Stage versioned & canonical APKs with SHA-256 checksums
+      - name: Check APK signer certificate
+        id: cert
+        env:
+          SHARED_KEY: ${{ steps.keystore.outputs.shared }}
         run: |
-          PKG_VERSION=$(node -p "require('./package.json').version")
-          APK_SRC="android/app/build/outputs/apk/debug/app-debug.apk"
-          if [ ! -f "$APK_SRC" ]; then
-            echo "Expected APK missing: $APK_SRC" >&2
-            exit 1
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          ACTUAL=$("$BT/apksigner" verify --print-certs "$APK" | grep -m1 'certificate SHA-256 digest' | awk '{print $NF}' | tr 'A-F' 'a-f')
+          EXPECTED=$(echo "$EXPECTED_CERT_SHA256" | tr -d ':' | tr 'A-F' 'a-f')
+          echo "Signer SHA-256: $ACTUAL"
+          if [ "$ACTUAL" = "$EXPECTED" ]; then
+            echo "match=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "match=false" >> "$GITHUB_OUTPUT"
+            if [ "$SHARED_KEY" = "true" ]; then
+              echo "::error::ANDROID_DEBUG_KEYSTORE_B64 decodes to a key with SHA-256 $ACTUAL, expected $EXPECTED. Fix the secret (or ANDROID_SIGNING_CERT_SHA256) before releasing."
+              exit 1
+            fi
           fi
+      - name: Stage APKs with SHA-256 checksums
+        env:
+          PKG_VERSION: ${{ steps.version.outputs.pkg }}
+          SIGNED: ${{ steps.cert.outputs.match }}
+        run: |
+          APK_SRC="android/app/build/outputs/apk/debug/app-debug.apk"
           mkdir -p release-artifacts
-          APK_VERSIONED="archons-descent-v${PKG_VERSION}-debug.apk"
-          APK_CANONICAL="archons-descent.apk"
-          cp "$APK_SRC" "release-artifacts/${APK_VERSIONED}"
-          cp "$APK_SRC" "release-artifacts/${APK_CANONICAL}"
-          (cd release-artifacts && sha256sum "${APK_VERSIONED}" > "${APK_VERSIONED}.sha256" && sha256sum "${APK_CANONICAL}" > "${APK_CANONICAL}.sha256")
+          if [ "$SIGNED" = "true" ]; then
+            NAMES="archons-descent-v${PKG_VERSION}-debug.apk archons-descent.apk"
+          else
+            NAMES="archons-descent-v${PKG_VERSION}-ci-key-debug.apk"
+          fi
+          for n in $NAMES; do
+            cp "$APK_SRC" "release-artifacts/$n"
+            (cd release-artifacts && sha256sum "$n" > "$n.sha256")
+          done
           ls -lh release-artifacts
       - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: android-apk
           path: release-artifacts/
           retention-days: 30
+      - name: Explain skipped release
+        if: startsWith(github.ref, 'refs/tags/v') && steps.cert.outputs.match != 'true'
+        run: echo "::warning::Release attach skipped — the APK is not signed with the shared debug key. Set ANDROID_DEBUG_KEYSTORE_B64, or upload a locally signed archons-descent.apk to the release."
 
   publish-release:
     name: Attach APK to GitHub Release
     needs: build-apk
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') && needs.build-apk.outputs.signed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            CHANGELOG.md
+            scripts/release-notes.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
         with:
           name: android-apk
           path: release-artifacts
-      - name: Create or update GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: release-artifacts/*
-          name: Archon's Descent ${{ github.ref_name }}
-          generate_release_notes: true
+      - name: Create release from CHANGELOG (if missing) and upload APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            node scripts/release-notes.mjs --version "$TAG" > notes.md
+            gh release create "$TAG" --verify-tag --latest --title "Archon's Descent $TAG" --notes-file notes.md
+          fi
+          gh release upload "$TAG" release-artifacts/* --clobber
+          gh release view "$TAG" --json assets -q '.assets[].name'

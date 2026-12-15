@@ -21,8 +21,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -34,10 +34,18 @@ jobs:
       - name: Run headless Chrome smoke suites
         run: npm run test:smoke
       - name: Build production bundle
+        # Support links and the GoatCounter site come from repository variables
+        # (Settings > Secrets and variables > Actions > Variables). Blank ones stay hidden in the game.
+        env:
+          VITE_KOFI_URL: ${{ vars.VITE_KOFI_URL }}
+          VITE_ITCH_URL: ${{ vars.VITE_ITCH_URL }}
+          VITE_SPONSORS_URL: ${{ vars.VITE_SPONSORS_URL }}
+          VITE_DISCORD_URL: ${{ vars.VITE_DISCORD_URL }}
+          VITE_GOATCOUNTER_SITE: ${{ vars.VITE_GOATCOUNTER_SITE }}
         run: npm run build
       - name: Verify production bundle at GitHub Pages sub-path
         run: npm run verify:dist
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
           include-hidden-files: true
@@ -57,7 +65,7 @@ jobs:
       page_url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 
   verify-live:
     name: Verify Live URL
@@ -65,8 +73,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
