@@ -1,4 +1,4 @@
-// v2.4.1 release: every version source agrees across web, lockfile, game data, Android Gradle, CHANGELOG, and APK workflow
+// v2.5.0 release: every version source agrees across web, lockfile, game data, Android Gradle, CHANGELOG, and APK workflow
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -6,18 +6,18 @@ import { GAME_VERSION, CHANGELOG_ENTRIES } from '../src/game/data.js';
 
 const read = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 
-test('web, lockfile, game, Android and CHANGELOG versions are all 2.4.1 (versionCode 8)', () => {
+test('web, lockfile, game, Android and CHANGELOG versions are all 2.5.0 (versionCode 9)', () => {
     const pkg = JSON.parse(read('package.json'));
     const lock = JSON.parse(read('package-lock.json'));
     const gradle = read('android/app/build.gradle');
     const changelog = read('CHANGELOG.md');
-    assert.equal(pkg.version, '2.4.1');
-    assert.equal(lock.version, '2.4.1');
-    assert.equal(lock.packages[''].version, '2.4.1');
-    assert.equal(GAME_VERSION, '2.4.1');
-    assert.match(gradle, /versionName "2\.4\.1"/);
-    assert.match(gradle, /versionCode 8\b/);
-    assert.match(changelog, /^## \[2\.4\.1\]/m);
+    assert.equal(pkg.version, '2.5.0');
+    assert.equal(lock.version, '2.5.0');
+    assert.equal(lock.packages[''].version, '2.5.0');
+    assert.equal(GAME_VERSION, '2.5.0');
+    assert.match(gradle, /versionName "2\.5\.0"/);
+    assert.match(gradle, /versionCode 9\b/);
+    assert.match(changelog, /^## \[2\.5\.0\]/m);
 });
 
 test('Android release workflow stages both versioned debug APK and canonical archons-descent.apk with SHA-256 checksums', () => {
@@ -27,10 +27,10 @@ test('Android release workflow stages both versioned debug APK and canonical arc
     assert.match(workflow, /sha256sum/);
 });
 
-test("What's new describes the v2.4.1 features (HUD zoom, Daily share, Companions, Arsenals, Anvil, Merchant v2, Skills)", () => {
+test("What's new describes the v2.5.0 features (Party control, Health Hub & camera, Daily share, Companions, Arsenals, Anvil, Merchant v2, Skills)", () => {
     assert.ok(Array.isArray(CHANGELOG_ENTRIES) && CHANGELOG_ENTRIES.length >= 5 && CHANGELOG_ENTRIES.length <= 8);
     const text = CHANGELOG_ENTRIES.join(' ');
-    for (const word of ['Ranger', 'passive', 'Tier', 'Archon Hub', 'souls', 'Reduce motion', 'Companions', 'Class Arsenals', 'Arcane Anvil', 'Merchant Camp v2', 'Bond Heart', 'Daily']) {
+    for (const word of ['Leader', 'Follow', 'Search', 'Health Hub', 'Focus', 'Unfocus', 'Ranger', 'passive', 'Tier', 'Archon Hub', 'souls', 'Reduce motion', 'Companions', 'Class Arsenals', 'Arcane Anvil', 'Merchant Camp v2', 'Bond Heart', 'Daily']) {
         assert.ok(text.includes(word), word);
     }
     assert.ok(!/Archon Crown app icon/.test(text), 'v2.2.x notes replaced');

@@ -4,7 +4,24 @@ All notable changes to Archon's Descent are documented in this file.
 
 ## [Unreleased]
 
-## [2.4.1] - 2026-12-10
+## [2.5.0] - 2026-12-15
+
+First public release since 2.4.0. It also ships everything listed under 2.4.1, which was prepared but never published on its own.
+
+### Added
+
+- **Party Command — Leader swapping & direct companion control.** Switch the active Leader between your Hero and any standing companion (up to 6 playable leaders) with `V`, the HUD party switcher, or by tapping a companion row. The Leader moves with WASD, tap-to-walk, or the D-pad, and the skill belt adapts to the Leader's own skills and ultimate. The camera, lighting, and shared field of view follow the Leader, and Leader state is saved with the run.
+- **Follow / Search party modes.** One party-wide toggle (`G` or the HUD button, visible even with the Health Hub collapsed). **Follow** keeps the party tightly leashed with A* pathing and an automatic catch-up warp on darkness floors; **Search** sends non-leaders to explore the floor and fight on their own, with multi-member aggro and hazard avoidance.
+- **Smart incident alerts.** In Search mode, the camera jumps to a party member the first time they come under attack, drop to critical HP (≤ 35%), step on a hazard, trap, or ambush, or discover stairs, a chest, a shrine, or a captive. A dialogue then offers **Switch Leader**, **Keep leading**, or **Call everyone back (Follow)**.
+- **Collapsible Health Hub.** Tap or click the Health Hub to shrink it to a minimal HP + MP strip, and again to expand it back to full party details.
+- **Camera Focus / Unfocus.** **Focus** keeps the Leader dead-center anywhere on the floor (no longer clamped to map edges); **Unfocus** (`Z` or the camera bar button) detaches the camera for mouse or touch drag-to-pan. Zoom works in both modes.
+
+### Fixed
+
+- Button accessibility nesting in the HUD, touch/mouse drag cancellation guards, and landscape label sizing.
+- Party alert HUD parity, death and modal guards for alerts, Titan Wall timing, Search-mode hazard avoidance, and wide-touch layout clearance.
+
+## [2.4.1] - 2026-12-10 (not released separately — shipped in 2.5.0)
 
 ### Added
 

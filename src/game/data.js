@@ -2,16 +2,16 @@
 // --- ARCHON'S DESCENT - GAME DATA & CONFIGURATION ---
 // ============================================================================
 
-export const GAME_VERSION = '2.4.1';
+export const GAME_VERSION = '2.5.0';
 export const CHANGELOG_ENTRIES = [
-    'Transparent click-through vitals HUD & Whole-Floor Dungeon Zoom: zoom from full-floor overview up to 2× close-up with pinch-to-zoom, mouse wheel, +/-/0 keys, or minimap zoom controls.',
+    'Party Command: swap the Leader between your Hero and any standing companion (V or the party switcher) and steer them with their own skill belt; toggle Follow / Search (G) to keep the party at your heels or send it to scout and fight on its own; incident alerts jump the camera to a member under attack, at low HP, on a trap, or finding stairs, chests and shrines.',
+    'Collapsible Health Hub & camera Focus / Unfocus: tap the Health Hub to shrink it to a slim HP/MP strip, keep your Leader dead-center with Focus, or Unfocus (Z) to drag-pan the whole floor; zoom from full-floor overview to 2× with pinch, mouse wheel, +/-/0 keys, or the minimap controls.',
     'Daily Challenge Share Code & Privacy: copy a Wordle-style Daily Challenge summary from Game Over or Modes, plus a new Settings About & privacy panel with zero-cookie opt-out stats.',
     'New skill belt with 12 new skills and 18 passives across all six classes (Tiers I–V), plus the Ranger longbow (range 4; 70% point-blank).',
     'Companions & Menagerie: nine companions across five party slots (Spirit Wolf is free), Lv 50 scaling, Endless breather recovery, Tier III evolutions, Bond Gauge ultimates, 90 Beastmaster gear items, and 1–5♥ Bond Heart perks with 5♥ custom nicknames.',
     'Class Arsenals & Arcane Anvil rework: 30 tiered class items across six classes, +1 to +5 weapon upgrades, 8 elements (on weapons or companion collars), 4 Element Reactions (Shatter, Superconduct, Toxic Flare, Hemorrhage), Fuse, Skill Swap, and Revive.',
     'Merchant Camp v2 & Wandering Black Market: seeded rotating Supplies with Gold Reroll, Bomb (B), Teleport Scroll (T), Revive Token (R), Elixir of Luck, Beastmaster Collars, Treats, and rare Black Market cursed pacts.',
-    'Rebalanced Archon Hub upgrades & expanded Codex: every descent earns souls (5 per floor plus level and gold; Archon Trials earn none), with scaled Hub tiers, WAI-ARIA tabs, and refreshed Continue stats.',
-    'Per-tier skill visuals, mobile-ready HUD, and Reduce motion support (skips screen shake, hit-stop and ultimate zoom).'
+    'Rebalanced Archon Hub upgrades & expanded Codex: every descent earns souls (5 per floor plus level and gold; Archon Trials earn none), with scaled Hub tiers, WAI-ARIA tabs, and refreshed Continue stats. Plus per-tier skill visuals and Reduce motion support (skips screen shake, hit-stop and ultimate zoom).'
 ];
 
 export const RARITY_COLORS = { common: '#94a3b8', rare: '#3b82f6', epic: '#a855f7', legendary: '#eab308' };
