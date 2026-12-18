@@ -621,10 +621,10 @@ r = await run(() => {
     const healthy = g.useCompanionSkill(c);
     g.player.hp = 100; c.skillCd = 0;
     const used = g.useCompanionSkill(c); const hp1 = g.player.hp;
+    // real gear instead of a patched companionSkillMods: Halo Silk Tier IV adds +10% to Mending Dust
     g.player.hp = 100; c.skillCd = 0;
-    g.player.hp = 100;
-    const old = g.companionSkillMods; g.companionSkillMods = function (x) { return { ...old.call(this, x), dmgPct: 10 }; };
-    g.useCompanionSkill(c); const hp2 = g.player.hp; g.companionSkillMods = old;
+    c.gear.armor = { id: 'halo_silk', tier: 4 }; g.refreshCompanionStats(c);
+    g.useCompanionSkill(c); const hp2 = g.player.hp; c.gear.armor = null; g.refreshCompanionStats(c);
     return { healthy, used, cd: c.skillCd, hp1, hp2 };
 });
 check('moth mending dust: below 60% HP only, heals 20% max HP (+skill-mod %)', r.healthy === false && r.used && r.cd === 6 && r.hp1 === 140 && r.hp2 === 160, JSON.stringify(r));
@@ -943,9 +943,14 @@ r = await run(() => {
         out.strong = strong.dying; out.weak = weak.hp;
         // a boss loses 20% of its max HP and lives
         g.enemies = [];
-        const boss = window.__foe(cx + 2, cy, { isBoss: true, hp: 1000, maxHp: 1000 }), minion = window.__foe(cx - 2, cy, { elite: true });
+        const boss = window.__foe(cx + 2, cy, { isBoss: true, hp: 1000, maxHp: 1000 }), minion = window.__foe(cx - 2, cy, { hp: 1000, maxHp: 1000 });
         g.updateFOV(); c.gauge = 100; g.fireCompanionUltimate(c);
         out.boss = boss.hp; out.minion = minion.hp;
+        // spec: "swallow an elite (or boss HP chunk)": an elite in reach is taken before the boss
+        const jElite = window.__foe(cx - 2, cy + 1, { elite: true, hp: 1000, maxHp: 1000 });
+        boss.hp = 1000; g.updateFOV(); c.gauge = 100; g.fireCompanionUltimate(c);
+        out.eliteFirst = (jElite.dying || jElite.hp <= 0) && boss.hp === 1000;
+        g.enemies = g.enemies.filter(e => e !== jElite);
         // gear mods: mult scales the chunk, statuses land on the surviving boss
         const um = g.ultimateMods; g.ultimateMods = () => ({ mult: 1.5, extra: 0, heal: 0, statuses: [{ type: 'burn', turns: 3 }] });
         boss.hp = 1000; c.gauge = 100; g.fireCompanionUltimate(c); g.ultimateMods = um;
@@ -972,6 +977,7 @@ r = await run(() => {
 check('chompers jackpot: swallows the elite within 4 (credited, loot at its tile), others untouched',
     r.fired && r.elite && r.by === 'Chompers' && r.normal === 5000 && r.far === 500 && r.loot === 2 && r.strong && r.weak === 50, JSON.stringify(r));
 check('chompers jackpot: a boss loses 20% max HP (mods: 1.5x chunk + statuses)', r.boss === 800 && r.minion === 1000 && r.bossMod === 700 && r.burn, JSON.stringify(r));
+check('chompers jackpot: an elite in reach is swallowed before a boss', r.eliteFirst, JSON.stringify(r));
 check('chompers jackpot T5: extra rarity roll gives a legendary at 10%, none below Tier V', r.t5 === 'legendary' && r.t5gen === 'legendary' && r.t5miss === null && r.t1 === null, JSON.stringify(r));
 
 r = await run(() => {
@@ -1211,6 +1217,86 @@ r = await run(() => {
 check('T6 new gear effects: lifesteal, healPlayerOnHit, mpOnHit', r.lifesteal > 0 && r.healPlayer > 0 && r.mpOnHit > 0, JSON.stringify(r));
 check('T6 kit mods: Soulbloom ultMod, Jackpot extra reach, Fortress Frame +1r, Sanctum Robe +1r, Bottomless Bite Devour +20%',
     r.soulbloomMp > 50 && r.soulbloomBlind && r.jackpotExtraKilled && r.fortressRadius && r.sanctumRadius === 4 && r.bottomlessGain === 6, JSON.stringify(r));
+
+// ---------- phase 2 handoff leftovers (2026-12-18) ----------
+r = await run(() => {
+    const g = window.game; const out = {};
+    const { cx, cy, c } = window.__one('nyx', { level: 6 });
+    g.enemies = []; window.__foe(cx + 2, cy); g.updateFOV(); out.one = g.companionAutoUlt(c);
+    window.__foe(cx + 3, cy + 1); g.updateFOV(); out.two = g.companionAutoUlt(c);
+    return out;
+});
+check('nyx auto-ult: refuses with 1 foe in view, fires with 2', r.one === false && r.two === true, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const out = {};
+    let { cx, cy, c } = window.__one('corvus', { level: 3 });
+    window.__put(c, cx + 1, cy);
+    const farther = window.__foe(cx + 4, cy), nearer = window.__foe(cx + 3, cy); // both within 3 of corvus
+    g.updateFOV(); g.useCompanionSkill(c);
+    out.peckNear = g.hasStatus(nearer, 'blind'); out.peckFar = g.hasStatus(farther, 'blind');
+    // Nine Shadows chains to the foe nearest the previous target, not nearest Nyx
+    ({ cx, cy, c } = window.__one('nyx', { level: 6 }));
+    const order = []; const oa = g.companionAttack;
+    g.companionAttack = function (cc, e, m, o) { order.push(e.name); return oa.call(this, cc, e, m, o); };
+    try {
+        window.__put(c, cx + 1, cy);
+        window.__foe(cx + 2, cy, { name: 'A', hp: 1, maxHp: 1 });
+        window.__foe(cx + 5, cy, { name: 'B', hp: 1, maxHp: 1 });  // 3 from A
+        window.__foe(cx - 3, cy, { name: 'C', hp: 1, maxHp: 1 });  // 4 from Nyx at start, 8 from B
+        g.updateFOV(); c.gauge = 100; g.fireCompanionUltimate(c);
+    } finally { g.companionAttack = oa; }
+    out.order = order.join('');
+    return out;
+});
+check('corvus peck picks the nearest of two foes in range', r.peckNear && !r.peckFar, JSON.stringify(r));
+check('nyx nine shadows chains nearest-to-previous (A, B, then C)', r.order === 'ABC', JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const out = {};
+    const { cx, cy, c } = window.__one('sporeling', { level: 6 });
+    c.gauge = 100; g.fireCompanionUltimate(c);
+    // another source's poison, on its final tick, kills the foe: the status is gone at the death check
+    const v = window.__foe(cx + 3, cy, { hp: 1, maxHp: 1, aware: false });
+    g.applyStatus(v, 'poison', 1, { source: 'Plague Censer' });
+    g.processStatuses(v); out.statusLeft = g.hasStatus(v, 'poison'); out.by = v.killedBy;
+    const before = g.ownedSummons('sporeling').length;
+    g.checkEnemyDeaths();
+    out.rose = g.ownedSummons('sporeling').length - before;
+    return out;
+});
+check('fungal bloom: a foe killed by the final tick of another source\'s poison still rises', !r.statusLeft && r.by === 'Plague Censer' && r.rose === 1, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const out = {};
+    const { cx, cy, c } = window.__one('chompers', { level: 1 });
+    g.enemies = []; g.itemsOnGround = [];
+    // a trail of piles leading away: only those within 4 of the player may be fetched
+    window.__put(c, cx + 3, cy);
+    g.dropGoldAt(cx + 4, cy, 10); g.dropGoldAt(cx + 6, cy, 10);
+    const [nearPile, farPile] = g.itemsOnGround;
+    for (let i = 0; i < 8; i++) g.companionAct(c);
+    out.nearTaken = !g.itemsOnGround.includes(nearPile); out.farLeft = g.itemsOnGround.includes(farPile);
+    out.dist = Math.max(Math.abs(c.x - g.player.x), Math.abs(c.y - g.player.y));
+    return out;
+});
+check('chompers greedy: never chases a pile more than 4 tiles from the player', r.nearTaken && r.farLeft && r.dist <= 4, JSON.stringify(r));
+
+r = await run(() => {
+    const g = window.game; const out = {};
+    const { cx, cy } = window.__arena(['golem', 'sporeling']);
+    const [golem, spore] = g.companions();
+    g.player.titanWall = 3; golem.reflect = 50; golem.titanWall = 2; spore.fungalTurns = 4;
+    g.addSanctuary(cx, cy, 5, {});
+    g.addRisenAlly({ x: cx + 2, y: cy + 2, name: 'Mushroom', icon: 'm', color: '#fff', atk: 1, owner: 'sporeling', floorLong: true });
+    g.launchRun(); g.ui.closeAllModals(); g.transition = null;
+    const [g2, s2] = g.companions();
+    out.wall = g.player.titanWall; out.reflect = g2 && g2.reflect; out.cWall = g2 && g2.titanWall; out.fungal = s2 && s2.fungalTurns;
+    out.sanct = (g.zones || []).filter(z => z.sanctuary).length; out.risen = g.allies.filter(a => a.risen).length;
+    return out;
+});
+check('launchRun clears titan wall, reflect, fungal window, sanctuaries and risen allies',
+    r.wall === 0 && !r.reflect && !r.cWall && !r.fungal && r.sanct === 0 && r.risen === 0, JSON.stringify(r));
 
 check('no page errors', errors.length === 0, errors.join(' | '));
 await browser.close();

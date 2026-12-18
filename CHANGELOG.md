@@ -4,6 +4,14 @@ All notable changes to Archon's Descent are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Fungal Bloom** now raises a Mushroom from a foe killed by the last tick of *any* poison, including poison from other sources such as the Plague Censer.
+- **Jackpot** swallows an elite in reach before taking a chunk out of a boss, as its description says.
+- **Chompers** only fetches gold piles within 4 tiles of you, so chasing one pile after another no longer pulls him away from the party.
+- **Sanctuary** is drawn only on tiles you can see, as a square that matches the area it actually covers.
+- A Murder of Crows frenzy blow that kills a neighbouring enemy is now credited to Corvus.
+
 ## [2.5.0] - 2026-12-15
 
 First public release since 2.4.0. It also ships everything listed under 2.4.1, which was prepared but never published on its own.

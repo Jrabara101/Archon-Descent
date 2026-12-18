@@ -40,6 +40,7 @@ export const companionKitMethods = {
             if (victim) {
                 const dmg = this.applyDamageToEnemy(victim, this.enemyAttackPower(enemy));
                 victim.hp -= dmg;
+                if (victim.hp <= 0) victim.killedBy = blind.source || enemy.name; // reaped by checkEnemyDeaths after the enemy phase
                 victim.aware = true;
                 this.triggerHitFlash(victim); this.resetGhostDelay(victim);
                 this.spawnAttackSwipe(enemy.x, enemy.y, victim.x, victim.y);
@@ -104,6 +105,8 @@ export const companionKitMethods = {
     tickSanctuary(z) {
         const p = this.player;
         if (p && p.hp > 0 && cheb(z, p) <= z.r) {
+            // Deliberately not healPlayer: like every companion heal (Mending Dust, ult heals) it respects
+            // Blood Oath but does not trigger the hero's own on-heal passives such as Retribution.
             const heal = this.canPlayerHeal() ? Math.min(p.maxHp - p.hp, Math.ceil(p.maxHp * z.healPct / 100)) : 0;
             if (heal > 0) { p.hp += heal; this.spawnDamageNumber(p.x, p.y, `+${heal}`, '#fde68a'); }
             const st = p.statuses && SANCTUARY_CLEANSE.map(t => p.statuses.find(s => s.type === t)).find(Boolean);
@@ -445,6 +448,8 @@ Object.assign(companionKitMethods, {
 
 // ---------------------------------------------------------------- Chompers and Sporeling (batch B)
 const SPORELING_CAP = 6;
+// How far from the player a gold pile may lie for Chompers to fetch it
+const GOLD_LEASH = 4;
 // Which companion stat a devoured bag item feeds, by item type
 const DEVOUR_STAT = { weapon: 'atk', armor: 'def', shield: 'def', accessory: 'hp' };
 const DEVOUR_LABEL = { atk: 'ATK', def: 'DEF', hp: 'HP' };
@@ -482,11 +487,12 @@ Object.assign(companionKitMethods, {
     },
 
     // Greedy: with no aware foe in view, Chompers walks to the nearest gold pile within 4 tiles and
-    // collects it for the player when he steps onto it. Returns whether he acted.
+    // collects it for the player when he steps onto it. Piles must also lie within 4 tiles of the
+    // player, so chasing one pile after another never drags him away from the party. Returns whether he acted.
     companionFetchGold(c) {
         if (this.personalityOf(c) !== 'greedy' || this.ultimateTargets(c).length > 0) return false;
         const pile = (this.itemsOnGround || [])
-            .filter(i => i.isGold && cheb(c, i) <= 4)
+            .filter(i => i.isGold && cheb(c, i) <= 4 && cheb(this.player, i) <= GOLD_LEASH)
             .sort((a, b) => cheb(c, a) - cheb(c, b) || Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
         if (!pile) return false;
         let moved = false;
@@ -531,11 +537,12 @@ Object.assign(companionKitMethods, {
         return true;
     },
 
-    // Jackpot: swallow the strongest aware foe in view within 4 (a boss first, then elites, then the
-    // toughest normal foe). A non-boss dies outright and its loot is spat out; a boss loses 20% max HP.
+    // Jackpot: swallow the strongest aware foe in view within 4 (an elite first, then a boss, then the
+    // toughest normal foe; spec: "swallow an elite (or boss HP chunk)"). A non-boss dies outright and its
+    // loot is spat out; a boss loses 20% max HP.
     ultJackpot(c, mods) {
         const extra = mods.extra || 0;
-        const rank = (e) => (e.isBoss ? 2 : e.elite ? 1 : 0);
+        const rank = (e) => (e.elite && !e.isBoss ? 2 : e.isBoss ? 1 : 0);
         const e = this.ultimateTargets(c, 4 + extra)
             .sort((a, b) => rank(b) - rank(a) || b.maxHp - a.maxHp || b.hp - a.hp)[0];
         if (!e) { this.logMessage(`${c.name} snaps at nothing.`, 'log-system'); return; }
@@ -610,7 +617,9 @@ Object.assign(companionKitMethods, {
     companionFungalRise(enemy) {
         const s = this.companions().find(c => !c.down && c.fungalTurns > 0);
         if (!s) return;
-        const poisoned = this.hasStatus(enemy, 'poison') || enemy.killedBy === 'poison' || enemy.killedBy === s.name;
+        // The final poison tick removes the status before the death check, and its killedBy is the
+        // poison's source (Plague Censer, an enchant, ...), so the tick's damage type is checked too.
+        const poisoned = this.hasStatus(enemy, 'poison') || enemy.killedByType === 'poison' || enemy.killedBy === 'poison' || enemy.killedBy === s.name;
         if (!poisoned || this.sporelingRoom() === 0) return;
         const floorLong = this.companionTier(s) >= 5;
         const a = this.addRisenAlly({

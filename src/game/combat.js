@@ -266,7 +266,7 @@ export const combatMethods = {
                     entity.hp -= dmg;
                     this.spawnDamageNumber(entity.x, entity.y, `-${dmg}`, s.type === 'burn' ? '#f97316' : s.type === 'bleed' ? '#dc2626' : '#84cc16');
                     this.resetGhostDelay(entity);
-                    if (entity.hp <= 0) entity.killedBy = s.source || s.type;
+                    if (entity.hp <= 0) { entity.killedBy = s.source || s.type; entity.killedByType = s.type; }
                 }
                 const alwaysSpread = entity !== this.player && this.passiveT5('elemental_attunement');
                 if (s.type === 'burn' && entity.hp > 0 && (alwaysSpread || Math.random() < 0.25)) this.spreadBurn(entity);

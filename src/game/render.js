@@ -768,10 +768,14 @@ export const renderMethods = {
         const t = Date.now() * 0.002;
         zones.forEach(z => {
             if (z.sanctuary) {
-                // Sanctuary: a soft gold circle over its radius
-                const cx = (z.x + 0.5) * T + ox, cy = (z.y + 0.5) * T + oy, rad = (z.r + 0.5) * T;
+                // Sanctuary: soft gold over the tiles it covers (a Chebyshev square), only where they are in view
                 ctx.fillStyle = `rgba(253, 224, 71, ${0.1 + 0.04 * Math.sin(t * 2)})`; ctx.strokeStyle = 'rgba(253, 230, 138, 0.55)';
-                ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                let lit = 0;
+                for (let y = z.y - z.r; y <= z.y + z.r; y++) for (let x = z.x - z.r; x <= z.x + z.r; x++) {
+                    if (!this.fog[y] || this.fog[y][x] !== 2) continue;
+                    ctx.fillRect(x * T + ox, y * T + oy, T, T); lit++;
+                }
+                if (lit > 0 && this.fog[z.y] && this.fog[z.y][z.x] === 2) ctx.strokeRect((z.x - z.r) * T + ox + 0.5, (z.y - z.r) * T + oy + 0.5, (z.r * 2 + 1) * T - 1, (z.r * 2 + 1) * T - 1);
                 return;
             }
             ctx.fillStyle = z.burnFloor ? `rgba(249, 115, 22, ${0.3 + 0.1 * Math.sin(t * 3)})` : `rgba(250, 204, 21, ${0.12 + 0.05 * Math.sin(t * 2)})`; ctx.strokeStyle = z.burnFloor ? 'rgba(251, 146, 60, 0.7)' : 'rgba(253, 230, 138, 0.45)';
