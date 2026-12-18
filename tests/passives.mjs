@@ -86,9 +86,11 @@ r = await run(() => {
 check('Mana Shield: 25% of damage paid from MP', r.hpLost === 75 && r.mpLost === 25, JSON.stringify(r));
 
 r = await run(() => {
-    const g = window.game; window.__setup('mage', 'elemental_attunement'); const e = window.__dummy(2, 0);
-    g.applyStatus(e, 'burn', 3); g.applyStatus(e, 'chill', 4);
-    return e.statuses.map(s => `${s.type}:${s.turns}`).sort();
+    const g = window.game; window.__setup('mage', 'elemental_attunement');
+    // separate targets: burn + chill on one enemy triggers the Anvil's Shatter reaction, which consumes the chill
+    const a = window.__dummy(2, 0), b = window.__dummy(-2, 0);
+    g.applyStatus(a, 'burn', 3); g.applyStatus(b, 'chill', 4);
+    return [...a.statuses, ...b.statuses].map(s => `${s.type}:${s.turns}`).sort();
 });
 check('Elemental Attunement: burn and chill last 2 turns longer', JSON.stringify(r) === JSON.stringify(['burn:5', 'chill:6']), JSON.stringify(r));
 

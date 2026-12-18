@@ -107,11 +107,17 @@ await check('#26 Endless wave 1 shows a "no exit, survive the waves" notice (and
   const origLog = g.logMessage.bind(g);
   g.showLoreToast = (t) => { toasts.push(t); origToast(t); };
   g.logMessage = (t, c) => { logs.push(t); origLog(t, c); };
+  const showHtp = g.settings.showHowToPlay;
+  let deferredBeforeClose = null;
   try {
+    // With the pre-run How to Play open, the toast waits for that modal to close (f4e90e4)
+    g.settings.showHowToPlay = true;
     g.startEndless('warrior');
+    deferredBeforeClose = toasts.find(t => /no exit/i.test(t)) || null;
+    g.closeHowToPlay();
     g.ui.closeAllModals(); g.transition = null;
   } finally {
-    g.showLoreToast = origToast; g.logMessage = origLog;
+    g.showLoreToast = origToast; g.logMessage = origLog; g.settings.showHowToPlay = showHtp;
   }
   const wave1NoticeToast = toasts.find(t => /no exit/i.test(t) && /wave/i.test(t)) || null;
   const wave1NoticeLog = logs.find(l => /no exit/i.test(l) && /wave/i.test(l)) || null;
@@ -119,8 +125,8 @@ await check('#26 Endless wave 1 shows a "no exit, survive the waves" notice (and
   const toasts2 = [];
   g.showLoreToast = (t) => { toasts2.push(t); origToast(t); };
   try { g.spawnNextEndlessWave(); } finally { g.showLoreToast = origToast; }
-  return { wave1NoticeToast, wave1NoticeLog, wave2NoticeToast: toasts2.find(t => /no exit/i.test(t)) || null };
-}, r => !!r.wave1NoticeToast && !!r.wave1NoticeLog && !r.wave2NoticeToast);
+  return { deferredBeforeClose, wave1NoticeToast, wave1NoticeLog, wave2NoticeToast: toasts2.find(t => /no exit/i.test(t)) || null };
+}, r => !r.deferredBeforeClose && !!r.wave1NoticeToast && !!r.wave1NoticeLog && !r.wave2NoticeToast);
 
 // ---- #22 A* performance and correctness ----
 await check('#22 A* unreachable target on 60x60 map finishes in <5 ms per call', async () => {
@@ -196,6 +202,7 @@ await check('#24 animations and transitions progress at the same speed at 60Hz a
     g.player.hitFlash = 1.0; g.player.knockX = 5; g.player.knockY = 0;
     g.player.hp = 50; g.player.maxHp = 100; g.player.ghostHp = 100; g.player.ghostDelay = 200;
     g.camX = 0; g.camY = 0;
+    g._snapCameraNextFrame = false; // the run start leaves a one-shot snap; it must not land in only one of the two passes
     g.cameraShake = { intensity: 10, duration: 200 };
     g.transition = { phase: 'out', progress: 0, cx: 400, cy: 300, onMidpoint: null };
     g.particles = [{ x: 100, y: 100, vx: 2, vy: 0, life: 1, decay: 0.04, color: '#fff', size: 2, type: 'text', text: '-5', scale: 1.8 }];

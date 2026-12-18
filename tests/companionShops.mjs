@@ -238,7 +238,10 @@ r = await run(async () => {
         return { used, fired, gauge: c.gauge, cd: c.skillCd, bag: g.inventory.length === bag };
     } catch (x) { return { err: String(x) }; } finally { def.skill.id = skillId; def.ultimate.id = ultId; }
 });
-check('a made-up skill / ultimate id fires nothing and spends nothing (gauge, cooldown)', !r.err && r.used === false && r.fired === false && r.gauge === 100 && r.cd === 0 && r.bag, JSON.stringify(r));
+check('made-up ids: 5 turns of play with them raise no error', !r.err, JSON.stringify(r));
+check('made-up skill id: the skill does not fire and the cooldown is not spent', r.used === false && r.cd === 0, JSON.stringify(r));
+check('made-up ultimate id: the ultimate does not fire and the gauge stays full', r.fired === false && r.gauge === 100, JSON.stringify(r));
+check('made-up ids: the bag is untouched', r.bag === true, JSON.stringify(r));
 
 // ---------- phase 2 task 6: Beastmaster offers unlocked Moth item and buying equips it ----------
 r = await run(async () => {

@@ -8,6 +8,8 @@ const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
 const SANCTUARY_CLEANSE = ['burn', 'poison', 'bleed', 'chill', 'stun', 'cursed'];
 const PURIFY_TYPES = ['burn', 'poison', 'bleed', 'chill', 'stun', 'cursed'];
 export const MARK_DEFAULT_PCT = 10;
+// Timer for a risen ally summoned with neither turnsLeft nor floorLong
+const RISEN_DEFAULT_TURNS = 10;
 
 export const companionKitMethods = {
     // ---------------------------------------------------------------- personalities
@@ -127,7 +129,12 @@ export const companionKitMethods = {
         if (!this.isFreeSpawnTile(x, y)) return null;
         const a = { x, y, visualX: x, visualY: y, type: 'summon', risen: true, owner, name, icon, color, atk, hitFlash: 0, knockX: 0, knockY: 0 };
         if (floorLong) a.floorLong = true;
-        else a.turnsLeft = turnsLeft;
+        else if (Number.isFinite(turnsLeft) && turnsLeft > 0) a.turnsLeft = turnsLeft;
+        else {
+            // Neither a timer nor floorLong: NaN would never count down, so fall back to a short timer
+            console.warn(`addRisenAlly: ${name} has no turnsLeft and is not floorLong; using ${RISEN_DEFAULT_TURNS} turns`);
+            a.turnsLeft = RISEN_DEFAULT_TURNS;
+        }
         this.allies.push(a);
         return a;
     },
@@ -148,9 +155,9 @@ export const companionKitMethods = {
         }
     },
 
-    // Pilfer (Nyx): a kill may drop an extra loot item. Bosses are excluded (fixed loot).
+    // Pilfer (Nyx): a kill may drop an extra loot item. Bosses are excluded (fixed loot): the only
+    // caller, checkEnemyDeaths, runs the non-boss kill hooks (this and companionKillKit) behind one isBoss check.
     companionPilfer(enemy) {
-        if (enemy.isBoss) return;
         const n = this.companions().find(c => !c.down && COMPANION_DB[c.cid].passive.id === 'pilfer');
         if (!n || Math.random() * 100 >= this.passiveAmount(n)) return;
         this.dropLootAt(enemy.x, enemy.y);

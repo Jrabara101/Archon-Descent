@@ -222,6 +222,18 @@ check('risen ally with turnsLeft 2 is gone after 2 turns', r.after1 && !r.after2
 check('floorLong ally lasts and saves as floorLong', r.flAlive && r.savedFl, JSON.stringify(r));
 check('floorLong ally is cleared by the next floor', r.nextFloor === 0, JSON.stringify(r));
 
+r = await run(() => {
+    const g = window.game; const { cx, cy } = window.__arena([]);
+    const ow = console.warn; const warns = []; console.warn = (m) => warns.push(String(m));
+    try {
+        const a = g.addRisenAlly({ x: cx + 2, y: cy + 2, name: 'Timerless', icon: 'x', color: '#fff', atk: 1, owner: 'nyx' });
+        const t0 = a && a.turnsLeft;
+        for (let i = 0; i < 10; i++) g.updateAllies();
+        return { t0, gone: !g.allies.includes(a), warned: warns.some(w => /Timerless/.test(w)) };
+    } finally { console.warn = ow; }
+});
+check('risen ally with no timer and no floorLong falls back to 10 turns (and warns) instead of living forever', r.t0 === 10 && r.gone && r.warned, JSON.stringify(r));
+
 // ---------- personalities ----------
 r = await run(async () => {
     const g = window.game;
@@ -381,7 +393,10 @@ r = await run(() => {
         const out = { wall: g.player.titanWall, reflect: c.reflect };
         // reflect: an enemy hitting the golem takes 50% of the damage the golem took
         const hp0 = foe.hp; c.maxHp = c.hp = 100000;
-        const dealt = g.damageCompanion(c, 400, 'Dummy', foe);
+        // pin the ±10% hit variance to its midpoint so the reflected amount is exact
+        const ro = Math.random; Math.random = () => 0.5;
+        let dealt;
+        try { dealt = g.damageCompanion(c, 400, 'Dummy', foe); } finally { Math.random = ro; }
         out.dealt = dealt; out.back = hp0 - foe.hp;
         const hpArr = [];
         out.imm = [];
@@ -393,7 +408,7 @@ r = await run(() => {
     } finally { undo(); }
 });
 check('golem titan wall: 3 turns immune, reflect 50% while up, cleared after', r.wall === 3 && r.reflect === 50 && r.imm.join() === 'true,true,true' && r.afterWall === 0 && !r.reflectAfter, JSON.stringify(r));
-check('golem titan wall reflects 50% of damage taken', r.dealt > 0 && r.back >= Math.floor(Math.floor(r.dealt * 0.5) * 0.9) && r.back < r.dealt /* computeHit spreads ±10% */, JSON.stringify(r));
+check('golem titan wall reflects 50% of damage taken', r.dealt > 0 && r.back === Math.floor(r.dealt * 0.5) /* variance pinned: exactly half */, JSON.stringify(r));
 check('golem titan wall T5 shockwave stuns foes within 2 of the golem only', r.foeStunned && r.flankStunned && !r.farStunned, JSON.stringify(r));
 
 r = await run(() => {
