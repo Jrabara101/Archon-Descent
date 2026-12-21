@@ -188,6 +188,7 @@
 }
 .belt-slot--comp .cooldown-overlay { font-size: 0.78rem; }
 .comp-slot__glyph { font-size: 1.15rem; line-height: 1.1; color: var(--skill-accent, var(--text-strong)); }
+.belt-slot--comp .comp-slot__art { width: 24px; height: 24px; }
 .comp-slot__tag { font-size: 0.52rem; font-weight: 700; letter-spacing: 0.04em; color: var(--muted); line-height: 1; }
 .comp-slot--ult-ready {
     border-color: var(--gold);

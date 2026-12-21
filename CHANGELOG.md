@@ -4,6 +4,10 @@ All notable changes to Archon's Descent are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Companion skill icons when a companion leads.** The leader belt drew the same placeholder ✦ and ★ for every companion. Each of the 9 companions now shows its own drawn icon for its skill and its ultimate (18 new icons, such as a leaping paw for Pounce, a stone wall for Titan Wall and a crow flock for Murder of Crows), in the same style and idle animations as the hero skills.
+
 ## [2.5.0] - 2026-12-15
 
 First public release since 2.4.0. It also ships everything listed under 2.4.1, which was prepared but never published on its own.

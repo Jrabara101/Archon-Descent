@@ -4,6 +4,7 @@ import { useStore } from '../bridge/store.js';
 import { getEngine, useMeta } from '../bridge/engine.js';
 import { Meter, ItemGlyph, GameIcon, itemStatLine, formatTime } from './ui.jsx';
 import { SKILL_ICON_ART, skillArtFor } from '../game/skillArt.js';
+import { companionSkillArtFor } from '../game/companionSkillArt.js';
 import { CLASS_INFO } from '../game/data.js';
 import { ENCHANT_MAP } from '../game/anvilData.js';
 
@@ -89,7 +90,7 @@ function SkillSlot({ id, hotkey, art, accent, cd, onUse }) {
     );
 }
 
-function CompanionActionSlot({ id, hotkey, glyph, tag, accent, locked, unlockLevel, cd, maxCd, ready, gaugePct, label, onUse }) {
+function CompanionActionSlot({ id, hotkey, art, glyph, tag, accent, locked, unlockLevel, cd, maxCd, ready, gaugePct, label, onUse }) {
     const pulse = useStore(s => s.pulse[id] || 0);
     const [fired, setFired] = useState(false);
     useEffect(() => {
@@ -108,6 +109,7 @@ function CompanionActionSlot({ id, hotkey, glyph, tag, accent, locked, unlockLev
             type="button"
             className={`belt-slot belt-slot--comp svg-skill-slot ${state}${fired ? ' skill-fired' : ''}`}
             data-slot={id}
+            data-art={art ? art.id : undefined}
             style={{ '--skill-accent': accent }}
             onClick={onUse}
             aria-label={label}
@@ -115,7 +117,9 @@ function CompanionActionSlot({ id, hotkey, glyph, tag, accent, locked, unlockLev
             disabled={locked || (isUlt && !ready)}
         >
             <span className="hotkey" aria-hidden="true">{hotkey}</span>
-            <span className="comp-slot__glyph" aria-hidden="true">{glyph}</span>
+            {art
+                ? <span className="icon svg-icon-host comp-slot__art"><SkillIcon art={art} accent={accent} /></span>
+                : <span className="comp-slot__glyph" aria-hidden="true">{glyph}</span>}
             <span className="comp-slot__tag" aria-hidden="true">{tag}</span>
             <span className="cd-ring-wrap" aria-hidden="true">
                 <svg className="cd-ring" viewBox="0 0 44 44">
@@ -139,6 +143,9 @@ function Belt({ hud }) {
         const skillLabel = `${kit.skill.name}, key 1${kit.skillLocked ? `, unlocks at level ${kit.skillUnlockLevel}` : kit.skillCd > 0 ? `, ready in ${kit.skillCd} turns` : ', ready'}. ${kit.skill.desc}`;
         const ultLabel = `${kit.ultimate.name}, key 5${kit.ultLocked ? `, unlocks at level ${kit.ultUnlockLevel}` : kit.ultReady ? ', ready' : `, ${Math.round(kit.gauge)}% bond gauge`}. ${kit.ultimate.desc}`;
         const passiveLabel = `Passive: ${kit.passive.name}. ${kit.passive.desc}`;
+        const withId = (id) => { const a = companionSkillArtFor(id); return a ? { ...a, id } : null; };
+        const skillArt = withId(kit.skill.id);
+        const ultArt = withId(kit.ultimate.id);
         return (
             <div className="belt belt--companion" data-belt-leader={kit.cid} role="toolbar" aria-label={`${kit.name} skills and potions`} style={{ '--cls': kit.color }}>
                 <div className="belt-slot belt-slot--passive belt-slot--comp" data-slot="passive" style={{ '--skill-accent': kit.color }} role="img" aria-label={passiveLabel} title={passiveLabel}>
@@ -149,6 +156,7 @@ function Belt({ hud }) {
                 <CompanionActionSlot
                     id="ability-1"
                     hotkey="1"
+                    art={skillArt}
                     glyph="✦"
                     tag="SKILL"
                     accent={kit.color}
@@ -162,6 +170,7 @@ function Belt({ hud }) {
                 <CompanionActionSlot
                     id="ability-ult"
                     hotkey="5"
+                    art={ultArt}
                     glyph="★"
                     tag="ULT"
                     accent="#eab308"
