@@ -305,6 +305,119 @@ try {
         JSON.stringify(r)
     );
 
+    // ================= Task 3: Fill glow, reduced motion, mobile sizing, hover & GamepadNav =================
+    // Buy armor under normal motion -> short glow animates on the filled slot box and settles back to rest
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.click('[data-gear-row="wolf"] [data-stock="pack_leader_harness"]');
+    await page.waitForTimeout(80);
+    const glowActive = await run(() => {
+        const slot = document.querySelector('[data-gear-row="wolf"] [data-gear-slot="armor"]');
+        const box = slot?.querySelector('.shop-gear-slot__box');
+        const cs = box ? getComputedStyle(box) : null;
+        return {
+            hasClass: !!slot?.classList.contains('shop-gear-slot--glow'),
+            animName: cs ? cs.animationName : 'none',
+            boxShadow: cs ? cs.boxShadow : 'none',
+            gearId: slot?.getAttribute('data-gear-id') || null,
+        };
+    });
+    await page.waitForTimeout(750);
+    const glowRest = await run(() => {
+        const slot = document.querySelector('[data-gear-row="wolf"] [data-gear-slot="armor"]');
+        return { hasClass: !!slot?.classList.contains('shop-gear-slot--glow') };
+    });
+    check(
+        'task3: buying triggers transient slot fill glow that returns to rest',
+        glowActive.gearId === 'pack_leader_harness'
+            && glowActive.hasClass
+            && glowActive.animName !== 'none'
+            && !glowRest.hasClass,
+        JSON.stringify({ glowActive, glowRest })
+    );
+
+    // Reduced motion: no glow class or animation when buying under prefers-reduced-motion: reduce
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await run(() => {
+        const g = window.game;
+        g.meta.companions.drake = { unlocked: true, tier: 1, bondXp: 0 };
+        g.meta.partySlots = 2;
+        g.meta.party = ['wolf', 'drake'];
+        g.meta.companionGear = { frostfang_bite: 2, cinder_talons: 2 };
+        g.startGame('warrior');
+        g.ui.closeAllModals();
+        g.transition = null;
+        g.level = 4;
+        g.runSeed = 31;
+        g.shopOffer = null;
+        g.player.gold = 800;
+        g.enemies = [];
+        g.emitHud();
+        g.openShop();
+    });
+    await page.waitForTimeout(450);
+    await page.click('[data-gear-row="drake"] [data-stock="cinder_talons"]');
+    await page.waitForTimeout(80);
+    const glowReduced = await run(() => {
+        const slot = document.querySelector('[data-gear-row="drake"] [data-gear-slot="weapon"]');
+        const box = slot?.querySelector('.shop-gear-slot__box');
+        const cs = box ? getComputedStyle(box) : null;
+        return {
+            gearId: slot?.getAttribute('data-gear-id') || null,
+            hasClass: !!slot?.classList.contains('shop-gear-slot--glow'),
+            animName: cs ? cs.animationName : 'none',
+        };
+    });
+    check(
+        'task3: slot fill glow is disabled under prefers-reduced-motion',
+        glowReduced.gearId === 'cinder_talons' && !glowReduced.hasClass && glowReduced.animName === 'none',
+        JSON.stringify(glowReduced)
+    );
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+    // Hover changes border/colour only (no scale), GamepadNav reaches every enabled gear card, slots are not focus stops
+    await page.hover('[data-gear-row="wolf"] [data-stock="frostfang_bite"]');
+    await page.waitForTimeout(100);
+    const navHover = await run(() => {
+        const modal = document.querySelector('.modal');
+        const card = modal.querySelector('[data-gear-row="wolf"] [data-stock="frostfang_bite"]');
+        const transform = card ? getComputedStyle(card).transform : '';
+        const focusable = [...modal.querySelectorAll('button:not([disabled]), [href], input:not([type="hidden"]), select, [tabindex]:not([tabindex="-1"])')]
+            .filter(el => el.offsetParent !== null);
+        const enabledGear = [...modal.querySelectorAll('[data-shop-section="gear"] .stock__item:not(:disabled)')];
+        const slots = [...modal.querySelectorAll('[data-gear-slot]')];
+        return {
+            transform,
+            enabledCount: enabledGear.length,
+            allReachable: enabledGear.every(el => focusable.includes(el)),
+            slotsNotFocusStops: slots.length > 0 && slots.every(s => !focusable.includes(s)),
+        };
+    });
+    check(
+        'task3: hover never scales, GamepadNav reaches all enabled gear cards, slots are display-only',
+        navHover.transform === 'none' && navHover.enabledCount >= 1 && navHover.allReachable && navHover.slotsNotFocusStops,
+        JSON.stringify(navHover)
+    );
+
+    // Mobile 360x740 & landscape 740x360: >=44px touch targets and zero horizontal overflow
+    for (const [w, h] of [[360, 740], [390, 844], [740, 360]]) {
+        await page.setViewportSize({ width: w, height: h });
+        await page.waitForTimeout(550);
+        const mob = await run(() => {
+            const modal = document.querySelector('.modal');
+            const btns = [...modal.querySelectorAll('[data-shop-section="gear"] .stock__item')].filter(b => b.offsetParent !== null);
+            return {
+                docOverflow: document.documentElement.scrollWidth > innerWidth,
+                modalOverflowX: modal.scrollWidth > modal.clientWidth + 1,
+                minBtnH: btns.length ? Math.min(...btns.map(b => b.getBoundingClientRect().height)) : 0,
+            };
+        });
+        check(
+            `task3 ${w}x${h}: gear section has >=44px touch targets and zero horizontal overflow`,
+            !mob.docOverflow && !mob.modalOverflowX && mob.minBtnH >= 44,
+            JSON.stringify(mob)
+        );
+    }
+
     check('no page errors', errors.length === 0, errors.join('; '));
 } finally {
     await browser.close();

@@ -7,6 +7,7 @@ All notable changes to Archon's Descent are documented in this file.
 ### Changed
 
 - **Merchant Camp** is now a wide window with a framed section for every kind of purchase (Supplies, Food, Beastmaster treats, Collars, Companion gear, Armory, Revive). Items sit side by side in cards, and a pinned bar keeps your gold and section shortcuts in view.
+- **Merchant Camp — Companion gear rows & equipment slots:** Companion gear now lists one row per party companion in party order, with Weapon and Armour equipment slots (showing the equipped item's icon, name, and tooltip, plus a brief fill glow on purchase) and up to one unlocked weapon and one unlocked armour offered for each companion. Companions with no unlocked gear point to the Hub's Menagerie.
 
 ### Fixed
 
