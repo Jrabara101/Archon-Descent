@@ -119,7 +119,7 @@ git commit -m "feat(merchant): sectioned Merchant Camp markup with cards, sticky
 - Consumes: the class names and `data-*` hooks from Task 1.
 - Produces: CSS only.
 
-- [ ] **Step 1: Add the failing layout checks to `tests/merchantLayout.mjs`.** Define a helper `layoutAt(w, h)` that resizes the page, reopens the shop and returns the measurements below.
+- [x] **Step 1: Add the failing layout checks to `tests/merchantLayout.mjs`.** Define a helper `layoutAt(w, h)` that resizes the page, reopens the shop and returns the measurements below.
 
 ```js
 const m = (w, h) => /* page.setViewportSize({width:w,height:h}); reopen shop; */ run(() => {
@@ -146,11 +146,11 @@ const m = (w, h) => /* page.setViewportSize({width:w,height:h}); reopen shop; */
 // sticky: scroll .modal to bottom, the [data-shop-bar] top is within 2 px of the .modal top
 ```
 
-- [ ] **Step 2: Run it and confirm it fails**
+- [x] **Step 2: Run it and confirm it fails**
 
 Run: `node tests/merchantLayout.mjs http://localhost:5173/`. Expected: FAIL on `perRow >= 4` at 1280, because cards are still single-column rows.
 
-- [ ] **Step 3: Write the CSS in `src/styles/hud.css`**
+- [x] **Step 3: Write the CSS in `src/styles/hud.css`**
 
 - `.stock`: `display:grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: var(--space-2)`.
 - `.stock__item`: a vertical flex column, `min-height: 44px`, `height: 100%`. The price row gets `margin-top: auto`. `.stock__desc` is clamped with `-webkit-line-clamp: 3`.
@@ -162,11 +162,11 @@ Run: `node tests/merchantLayout.mjs http://localhost:5173/`. Expected: FAIL on `
 - Hover changes `border-color` only.
 - Remove or rename the dead `.shop__head` and `.shop__reroll` rules in `components.css`, keeping the 44 px reroll height in the new rule.
 
-- [ ] **Step 4: Run the tests and confirm they pass**
+- [x] **Step 4: Run the tests and confirm they pass**
 
 Run: `node tests/merchantLayout.mjs http://localhost:5173/` and `node tests/landscapeLayout.mjs http://localhost:5173/`. Expected: both exit 0.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/styles/hud.css src/styles/components.css tests/merchantLayout.mjs

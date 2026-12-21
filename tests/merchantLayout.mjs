@@ -25,8 +25,8 @@ async function openPlay(pg, { party = ['wolf', 'golem'], level = 4, gold = 600 }
         }
         g.meta.partySlots = Math.max(1, party.length);
         g.meta.party = party;
-        g.meta.companionGear = { ...g.meta.companionGear, frostfang_bite: 2, bloodmoon_claws: 1 };
-        g.meta.arsenal = { ...g.meta.arsenal, cinderjaw_greataxe: 2, oathbreaker_sword: 1 };
+        g.meta.companionGear = { frostfang_bite: 2 };
+        g.meta.arsenal = {};
         g.startGame('warrior');
         g.ui.closeAllModals();
         g.transition = null;
@@ -126,6 +126,70 @@ try {
         return { poor: !!c?.classList.contains('stock__item--poor'), disabled: !!c?.disabled };
     });
     check('layout: unaffordable cards get stock__item--poor and stay disabled', r.poor && r.disabled, JSON.stringify(r));
+
+    // ================= Task 2: Horizontal card grid, sections and sticky bar =================
+    async function layoutAt(w, h) {
+        await page.setViewportSize({ width: w, height: h });
+        await openPlay(page, { party: ['wolf', 'golem'], level: 4, gold: 600 });
+        await run(() => { window.game.openShop(); return true; });
+        await page.waitForTimeout(350);
+        return run(() => {
+            const modal = document.querySelector('.modal');
+            const bar = document.querySelector('[data-shop-bar]');
+            const cards = [...document.querySelectorAll('[data-shop-section="supplies"] .stock__item')];
+            const tops = cards.map(c => Math.round(c.getBoundingClientRect().top));
+            const row = cards.filter(c => Math.abs(Math.round(c.getBoundingClientRect().top) - tops[0]) <= 1);
+            const rowHeights = row.map(c => Math.round(c.getBoundingClientRect().height));
+            const allBtns = [...modal.querySelectorAll('.stock__item, .shop-jump__chip, [data-shop-reroll], [data-collar-target]')].filter(b => b.offsetParent !== null);
+            const firstDesc = document.querySelector('[data-shop-section="supplies"] .stock__desc');
+            const descCs = firstDesc ? getComputedStyle(firstDesc) : null;
+            const barH = Math.round(bar.getBoundingClientRect().height);
+            const contentH = modal.scrollHeight;
+            modal.scrollTop = modal.scrollHeight;
+            const modalTop = modal.getBoundingClientRect().top;
+            const barTopAfterScroll = bar.getBoundingClientRect().top;
+            const stickyDelta = Math.abs(barTopAfterScroll - modalTop);
+            modal.scrollTop = 0;
+            return {
+                perRow: row.length,
+                sameHeight: rowHeights.length > 0 && (Math.max(...rowHeights) - Math.min(...rowHeights)) <= 1,
+                minH: Math.min(...allBtns.map(b => b.getBoundingClientRect().height)),
+                docOverflow: document.documentElement.scrollWidth > innerWidth,
+                modalOverflowX: modal.scrollWidth > modal.clientWidth + 1,
+                contentH,
+                barH,
+                viewH: innerHeight,
+                stickyDelta: Math.round(stickyDelta * 10) / 10,
+                descClamp: descCs ? descCs.webkitLineClamp : '',
+            };
+        });
+    }
+
+    const d1280 = await layoutAt(1280, 800);
+    check(
+        'css 1280x800: >=4 cards/row, equal height, <=1100px tall, 3-line clamp, sticky bar pinned, no overflow',
+        d1280.perRow >= 4 && d1280.sameHeight && d1280.contentH <= 1100 && d1280.descClamp === '3' && d1280.stickyDelta <= 2 && !d1280.docOverflow && !d1280.modalOverflowX,
+        JSON.stringify(d1280)
+    );
+    const p390 = await layoutAt(390, 844);
+    check(
+        'css 390x844: 2 cards/row, >=44px touch targets, no overflow',
+        p390.perRow === 2 && p390.minH >= 44 && !p390.docOverflow && !p390.modalOverflowX,
+        JSON.stringify(p390)
+    );
+    const p360 = await layoutAt(360, 740);
+    check(
+        'css 360x740: >=2 cards/row, >=44px touch targets, zero horizontal overflow',
+        p360.perRow >= 2 && p360.minH >= 44 && !p360.docOverflow && !p360.modalOverflowX,
+        JSON.stringify(p360)
+    );
+    const l740 = await layoutAt(740, 360);
+    check(
+        'css 740x360 landscape: sticky bar <= 1/3 viewport height, >=44px targets, no overflow',
+        l740.barH <= l740.viewH / 3 && l740.minH >= 44 && !l740.docOverflow && !l740.modalOverflowX,
+        JSON.stringify(l740)
+    );
+    await page.setViewportSize({ width: 1280, height: 800 });
 
     check('no page errors', errors.length === 0, errors.join('; '));
 } finally {

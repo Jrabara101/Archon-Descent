@@ -71,9 +71,9 @@ function StockCard({ it, gold, onBuy, owned = 0, worn = false, forName = '' }) {
         >
             <span className="stock__top">
                 <span className="stock__icon" aria-hidden="true"><GameIcon glyph={it.icon} /></span>
+                <span className="stock__name">{it.name}</span>
                 {owned > 0 && <span className="stock__owned num">×{owned} carried</span>}
             </span>
-            <span className="stock__name">{it.name}</span>
             <span className="stock__desc">{fullDesc}</span>
             <span className="stock__foot">
                 {worn
@@ -128,7 +128,7 @@ function Shop({ bark }) {
     const rerollBtn = (
         <button
             type="button"
-            className="btn btn--ghost shop__reroll"
+            className="btn btn--ghost shop-sec__reroll"
             data-shop-reroll
             disabled={gold < stock.rerollCost}
             onClick={reroll}
@@ -207,21 +207,23 @@ function Shop({ bark }) {
                     icon={<Tag size={16} />}
                     tone="violet"
                     hint="Pick who wears it, then buy."
+                    actions={
+                        <div className="anvil__targets" role="group" aria-label="Collar wearer">
+                            {party.map(c => (
+                                <button
+                                    key={c.cid}
+                                    type="button"
+                                    data-collar-target={c.cid}
+                                    className={`btn anvil__target${collarTarget && collarTarget.cid === c.cid ? ' btn--gold' : ' btn--ghost'}`}
+                                    aria-pressed={!!(collarTarget && collarTarget.cid === c.cid)}
+                                    onClick={() => setTarget(c.cid)}
+                                >
+                                    <GameIcon glyph={c.icon} /> {c.name}{c.collar && c.collar.name ? ` · ${c.collar.name}` : ''}
+                                </button>
+                            ))}
+                        </div>
+                    }
                 >
-                    <div className="anvil__targets" role="group" aria-label="Collar wearer">
-                        {party.map(c => (
-                            <button
-                                key={c.cid}
-                                type="button"
-                                data-collar-target={c.cid}
-                                className={`btn anvil__target${collarTarget && collarTarget.cid === c.cid ? ' btn--gold' : ' btn--ghost'}`}
-                                aria-pressed={!!(collarTarget && collarTarget.cid === c.cid)}
-                                onClick={() => setTarget(c.cid)}
-                            >
-                                <GameIcon glyph={c.icon} /> {c.name}{c.collar && c.collar.name ? ` · ${c.collar.name}` : ''}
-                            </button>
-                        ))}
-                    </div>
                     <div className="stock">
                         {collars.map(it => {
                             const worn = !!(collarTarget && collarTarget.collar && collarTarget.collar.id === it.id && (!it.enchant || collarTarget.collar.enchant === it.enchant));
