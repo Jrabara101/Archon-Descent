@@ -30,11 +30,11 @@ function TalentDraft({ choices, lvl }) {
     );
 }
 
-function ShopSection({ id, title, icon, hint, tone, actions, children }) {
+function ShopSection({ id, title, icon, hint, tone, actions, arrived = false, children }) {
     const titleId = `shop-sec-title-${id}`;
     return (
         <section
-            className={`shop-sec shop-sec--${tone}`}
+            className={`shop-sec shop-sec--${tone}${arrived ? ' shop-sec--arrived' : ''}`}
             data-shop-section={id}
             id={`shop-sec-${id}`}
             aria-labelledby={titleId}
@@ -93,6 +93,10 @@ function Shop({ bark }) {
     const hud = useStore(s => s.hud);
     const [msg, setMsg] = useState(null);
     const [target, setTarget] = useState(null);
+    const [arrivedSec, setArrivedSec] = useState(null);
+    const barRef = useRef(null);
+    const rerollRef = useRef(null);
+    const arriveTimerRef = useRef(null);
     const stock = engine.getShopStock();
     const gold = hud ? hud.gold : 0;
     const carried = (hud && hud.consumables) || {};
@@ -105,7 +109,85 @@ function Shop({ bark }) {
     const showRevive = revives.length > 0;
     const collarTarget = party.find(c => c.cid === target) || party.find(c => !c.down) || party[0] || null;
     const buy = id => setMsg(engine.buyShopItem(id));
-    const reroll = () => setMsg(engine.rerollShop());
+
+    useEffect(() => () => {
+        if (arriveTimerRef.current) clearTimeout(arriveTimerRef.current);
+    }, []);
+
+    useEffect(() => {
+        const FOCUSABLE = 'button:not([disabled]), [href], input:not([type="hidden"]), select, [tabindex]:not([tabindex="-1"])';
+        const onKeyDown = e => {
+            const modal = barRef.current?.closest('.shop-modal');
+            if (!modal || !modal.contains(document.activeElement)) return;
+            let dx = 0, dy = 0;
+            if (e.key === 'ArrowLeft') dx = -1;
+            else if (e.key === 'ArrowRight') dx = 1;
+            else if (e.key === 'ArrowUp') dy = -1;
+            else if (e.key === 'ArrowDown') dy = 1;
+            else return;
+
+            const items = [...modal.querySelectorAll(FOCUSABLE)].filter(el => el.offsetParent !== null);
+            const current = document.activeElement;
+            if (!items.includes(current)) return;
+
+            const a = current.getBoundingClientRect();
+            const ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+            let best = null, bestScore = Infinity;
+            for (const el of items) {
+                if (el === current) continue;
+                const b = el.getBoundingClientRect();
+                const bx = b.left + b.width / 2, by = b.top + b.height / 2;
+                const ddx = bx - ax, ddy = by - ay;
+                const along = dx !== 0 ? ddx * dx : ddy * dy;
+                if (along <= 4) continue;
+                const across = dx !== 0 ? Math.abs(ddy) : Math.abs(ddx);
+                const score = along + across * 2;
+                if (score < bestScore) { bestScore = score; best = el; }
+            }
+            if (best) {
+                e.preventDefault();
+                best.focus();
+                best.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            }
+        };
+        document.addEventListener('keydown', onKeyDown);
+        return () => document.removeEventListener('keydown', onKeyDown);
+    }, []);
+
+    const isReducedMotion = () => (
+        (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+        || (typeof document !== 'undefined' && document.documentElement.classList.contains('reduce-motion'))
+    );
+
+    const jumpTo = id => {
+        const el = document.getElementById(`shop-sec-${id}`);
+        if (!el) return;
+        const barH = barRef.current ? Math.ceil(barRef.current.getBoundingClientRect().height) : 0;
+        const reduced = isReducedMotion();
+        el.style.scrollMarginTop = `${barH + 8}px`;
+        el.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
+        const firstCard = el.querySelector('.stock__item:not(:disabled)');
+        (firstCard || el).focus({ preventScroll: true });
+        if (!reduced) {
+            if (arriveTimerRef.current) clearTimeout(arriveTimerRef.current);
+            setArrivedSec(id);
+            arriveTimerRef.current = setTimeout(() => setArrivedSec(null), 360);
+        }
+    };
+
+    const reroll = () => {
+        setMsg(engine.rerollShop());
+        requestAnimationFrame(() => {
+            const btn = rerollRef.current;
+            if (btn && !btn.disabled) {
+                btn.focus({ preventScroll: true });
+            } else {
+                const sup = document.getElementById('shop-sec-supplies');
+                const fallback = sup?.querySelector('.stock__item:not(:disabled)') || sup;
+                if (fallback) fallback.focus({ preventScroll: true });
+            }
+        });
+    };
 
     const shownSections = [
         { id: 'supplies', title: 'Supplies' },
@@ -127,6 +209,7 @@ function Shop({ bark }) {
 
     const rerollBtn = (
         <button
+            ref={rerollRef}
             type="button"
             className="btn btn--ghost shop-sec__reroll"
             data-shop-reroll
@@ -148,7 +231,7 @@ function Shop({ bark }) {
         >
             <p className="modal__lede">“{bark}”</p>
 
-            <div className="shop-bar" data-shop-bar>
+            <div ref={barRef} className="shop-bar" data-shop-bar>
                 <div className="shop-bar__top">
                     <p className="modal__gold num"><GameIcon iconKey="coin" /> {gold} gold</p>
                     {msg && <p className={`shop-bar__status ${msg.ok ? 'ok' : 'warn'}`} role="status">{msg.message}</p>}
@@ -160,6 +243,7 @@ function Shop({ bark }) {
                             type="button"
                             className="btn btn--ghost shop-jump__chip"
                             data-shop-jump={sec.id}
+                            onClick={() => jumpTo(sec.id)}
                         >
                             {sec.title}
                         </button>
@@ -172,6 +256,7 @@ function Shop({ bark }) {
                 title="Supplies"
                 icon={<Package size={16} />}
                 tone="cyan"
+                arrived={arrivedSec === 'supplies'}
                 hint={`Potions are always stocked. Four rotating shelves change every floor${stock.rerollCount > 0 ? ` (rerolled ${stock.rerollCount}×)` : ''}.`}
                 actions={rerollBtn}
             >
@@ -183,6 +268,7 @@ function Shop({ bark }) {
                 title="Food"
                 icon={<Utensils size={16} />}
                 tone="green"
+                arrived={arrivedSec === 'food'}
                 hint="Feeds your whole party. Favourites count double."
             >
                 {stock.foods.length === 0 ? <p className="muted">Nothing on offer this floor.</p> : renderGrid(stock.foods)}
@@ -194,6 +280,7 @@ function Shop({ bark }) {
                     title="Beastmaster treats"
                     icon={<Sparkles size={16} />}
                     tone="violet"
+                    arrived={arrivedSec === 'treats'}
                     hint="Snacks and boosts for your companions."
                 >
                     {renderGrid(treats)}
@@ -206,6 +293,7 @@ function Shop({ bark }) {
                     title="Collars"
                     icon={<Tag size={16} />}
                     tone="violet"
+                    arrived={arrivedSec === 'collars'}
                     hint="Pick who wears it, then buy."
                     actions={
                         <div className="anvil__targets" role="group" aria-label="Collar wearer">
@@ -247,6 +335,7 @@ function Shop({ bark }) {
                 title="Companion gear"
                 icon={<Shield size={16} />}
                 tone="violet"
+                arrived={arrivedSec === 'gear'}
                 hint="Weapons and armour for your party."
             >
                 {stock.gear.length > 0 ? renderGrid(stock.gear) : <p className="muted">No companion gear on offer this floor.</p>}
@@ -257,6 +346,7 @@ function Shop({ bark }) {
                 title="Armory"
                 icon={<Swords size={16} />}
                 tone="gold"
+                arrived={arrivedSec === 'armory'}
                 hint="Arsenal gear for your class."
             >
                 {stock.arsenal.length === 0 ? <p className="muted">Nothing on offer this floor.</p> : renderGrid(stock.arsenal)}
@@ -268,6 +358,7 @@ function Shop({ bark }) {
                     title="Revive"
                     icon={<Heart size={16} />}
                     tone="red"
+                    arrived={arrivedSec === 'revive'}
                     hint="Bring a fallen companion back."
                 >
                     {renderGrid(revives)}

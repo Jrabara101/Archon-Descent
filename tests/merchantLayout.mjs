@@ -191,6 +191,85 @@ try {
     );
     await page.setViewportSize({ width: 1280, height: 800 });
 
+    // ================= Task 3: Jump-chips, focus and motion =================
+    await openPlay(page, { party: ['wolf', 'golem'], level: 4, gold: 600 });
+    await run(() => {
+        const g = window.game;
+        g.meta.arsenal = { cinderjaw_greataxe: 2 };
+        g.shopOffer = null;
+        g.openShop();
+        return true;
+    });
+    await page.waitForTimeout(300);
+
+    await page.click('[data-shop-jump="armory"]');
+    await page.waitForTimeout(500);
+    r = await run(() => {
+        const s = document.querySelector('[data-shop-section="armory"]').getBoundingClientRect();
+        const bar = document.querySelector('[data-shop-bar]').getBoundingClientRect();
+        return {
+            top: Math.round(s.top),
+            barBottom: Math.round(bar.bottom),
+            vh: innerHeight,
+            inArmory: document.activeElement?.closest('[data-shop-section="armory"]') !== null,
+            activeTag: document.activeElement?.tagName,
+            activeStock: document.activeElement?.getAttribute?.('data-stock') || null,
+        };
+    });
+    check(
+        'jump: Armory section header is visible below the sticky bar',
+        r.top >= r.barBottom - 2 && r.top < r.vh,
+        JSON.stringify(r)
+    );
+    check(
+        'jump: focus moves to the first enabled card in Armory (or the section when none)',
+        r.inArmory && !!r.activeStock,
+        JSON.stringify(r)
+    );
+
+    // Reroll keeps focus on the Reroll button
+    await page.click('[data-shop-reroll]');
+    await page.waitForTimeout(200);
+    r = await run(() => ({
+        isReroll: !!(document.activeElement && document.activeElement.hasAttribute('data-shop-reroll')),
+        active: document.activeElement?.tagName + ' ' + (document.activeElement?.className || ''),
+    }));
+    check('reroll keeps focus on the Reroll button', r.isReroll, JSON.stringify(r));
+
+    // Reduced motion: no smooth scrolling under prefers-reduced-motion
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.click('[data-shop-jump="food"]');
+    await page.waitForTimeout(100);
+    r = await run(() => ({
+        scrollBehavior: getComputedStyle(document.querySelector('.modal')).scrollBehavior,
+        inFood: document.activeElement?.closest('[data-shop-section="food"]') !== null,
+    }));
+    check('jump: no smooth scrolling under reduced motion', r.scrollBehavior !== 'smooth' && r.inFood, JSON.stringify(r));
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+    // Keyboard ArrowRight from first Supplies card lands on second card in the same row + GamepadNav reachability
+    r = await run(() => {
+        const cards = [...document.querySelectorAll('[data-shop-section="supplies"] .stock__item:not(:disabled)')];
+        if (cards.length >= 2) cards[0].focus();
+        return { first: cards[0]?.dataset.stock, second: cards[1]?.dataset.stock };
+    });
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(80);
+    const arrowRes = await run((expected) => {
+        const active = document.activeElement?.dataset?.stock || null;
+        const modal = document.querySelector('.modal');
+        const enabledCards = [...modal.querySelectorAll('.stock__item:not(:disabled)')];
+        const focusable = [...modal.querySelectorAll('button:not([disabled]), [href], input:not([type="hidden"]), select, [tabindex]:not([tabindex="-1"])')]
+            .filter(el => el.offsetParent !== null);
+        const allReachable = enabledCards.every(c => focusable.includes(c));
+        return { active, expected, allReachable, enabledCount: enabledCards.length };
+    }, r.second);
+    check(
+        'arrow/gamepad: ArrowRight lands on second card in row and GamepadNav reaches every enabled card',
+        arrowRes.active === arrowRes.expected && arrowRes.allReachable && arrowRes.enabledCount >= 4,
+        JSON.stringify(arrowRes)
+    );
+
     check('no page errors', errors.length === 0, errors.join('; '));
 } finally {
     await browser.close();

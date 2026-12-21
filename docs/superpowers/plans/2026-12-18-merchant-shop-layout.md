@@ -183,7 +183,7 @@ git commit -m "style(merchant): wrapping card grid, framed sections and sticky s
 - Consumes: `[data-shop-jump]` buttons and `#shop-sec-${id}` from Task 1.
 - Produces: `jumpTo(id: string): void` inside `Shop`.
 
-- [ ] **Step 1: Add the failing checks**
+- [x] **Step 1: Add the failing checks**
 
 ```js
 // at 1280x800, gold 600
@@ -203,21 +203,21 @@ check('jump: no smooth scrolling under reduced motion', await run(() => getCompu
 // gamepad/arrow: ArrowRight from the first Supplies card lands on the second card in the same row
 ```
 
-- [ ] **Step 2: Run it and confirm it fails**
+- [x] **Step 2: Run it and confirm it fails**
 
 Run: `node tests/merchantLayout.mjs http://localhost:5173/`. Expected: FAIL on `jump: Armory section header is visible`.
 
-- [ ] **Step 3: Implement `jumpTo`**
+- [x] **Step 3: Implement `jumpTo`**
 
 - `jumpTo` sets `scroll-margin-top` to the bar height and calls `el.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' })`, where `reduced = matchMedia('(prefers-reduced-motion: reduce)').matches`.
 - It then focuses the first `.stock__item:not(:disabled)` in the section. If there is none, it focuses the section itself (`tabIndex={-1}`).
 - After `reroll()`, refocus the Reroll button through a ref, because the re-render replaces the shelf contents.
 
-- [ ] **Step 4: Run the tests and confirm they pass**
+- [x] **Step 4: Run the tests and confirm they pass**
 
 Run: `node tests/merchantLayout.mjs http://localhost:5173/`. Expected: exit 0.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/components/Modals.jsx tests/merchantLayout.mjs

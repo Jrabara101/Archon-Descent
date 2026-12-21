@@ -503,7 +503,9 @@ html[data-route="play"]:has(.party-alert) .toasts {
     border-left: 3px solid var(--sec-tone);
     border-radius: var(--r-control);
     min-width: 0;
+    transition: border-color var(--dur);
 }
+.shop-sec--arrived { border-color: var(--sec-tone); }
 .shop-sec:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .shop-sec--cyan { --sec-tone: var(--cyan); }
 .shop-sec--green { --sec-tone: var(--green); }
@@ -658,9 +660,13 @@ html[data-route="play"]:has(.party-alert) .toasts {
     .shop-jump::-webkit-scrollbar { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
+    .shop-sec,
     .shop-sec .stock__item,
     .shop-jump__chip { transition: none; }
 }
+:root.reduce-motion .shop-sec,
+:root.reduce-motion .shop-sec .stock__item,
+:root.reduce-motion .shop-jump__chip { transition: none; }
 
 .routes { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: var(--space-3); }
 .route {
