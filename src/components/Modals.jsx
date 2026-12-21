@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Home, RotateCcw, Flame, Play as PlayIcon, Settings as SettingsIcon, Star, LogOut, Skull, HelpCircle, Share2, Check } from 'lucide-react';
+import { Camera, Home, RotateCcw, Flame, Play as PlayIcon, Settings as SettingsIcon, Star, LogOut, Skull, HelpCircle, Share2, Check, Package, Utensils, Sparkles, Tag, Shield, Swords, Heart } from 'lucide-react';
 import { useStore, ui } from '../bridge/store.js';
 import { getEngine } from '../bridge/engine.js';
 import { Modal, ItemGlyph, GameIcon, itemStatLine, formatTime, depthCode } from './ui.jsx';
@@ -30,18 +30,60 @@ function TalentDraft({ choices, lvl }) {
     );
 }
 
-function StockButton({ it, gold, onBuy, owned }) {
-    const afford = gold >= it.price;
-    const locked = !!(it.equipped || it.disabled);
+function ShopSection({ id, title, icon, hint, tone, actions, children }) {
+    const titleId = `shop-sec-title-${id}`;
     return (
-        <button className="stock__item" data-stock={it.id} disabled={!afford || locked} onClick={() => onBuy(it.id)}>
-            <span className="stock__icon" aria-hidden="true"><GameIcon glyph={it.icon} /></span>
-            <span className="stock__name">{it.name}{owned > 0 && <span className="stock__owned num"> ×{owned} carried</span>}<span className="stock__desc">{it.desc}</span></span>
-            {it.equipped
-                ? <span className="stock__price">Equipped</span>
-                : it.disabled
-                    ? <span className="stock__price">{it.disabledLabel || 'Blocked'}</span>
-                    : <span className="stock__price num">{it.price}</span>}
+        <section
+            className={`shop-sec shop-sec--${tone}`}
+            data-shop-section={id}
+            id={`shop-sec-${id}`}
+            aria-labelledby={titleId}
+            tabIndex={-1}
+        >
+            <header className="shop-sec__head">
+                <div className="shop-sec__lead">
+                    {icon && <span className="shop-sec__icon" aria-hidden="true">{icon}</span>}
+                    <div className="shop-sec__titles">
+                        <h3 id={titleId} className="shop-sec__title">{title}</h3>
+                        {hint && <p className="shop-sec__hint">{hint}</p>}
+                    </div>
+                </div>
+                {actions && <div className="shop-sec__actions">{actions}</div>}
+            </header>
+            {children}
+        </section>
+    );
+}
+
+function StockCard({ it, gold, onBuy, owned = 0, worn = false, forName = '' }) {
+    const afford = gold >= it.price;
+    const locked = !!(it.equipped || worn || it.disabled);
+    const poor = !locked && !afford;
+    const fullDesc = forName ? `${it.desc} For ${forName}.` : it.desc;
+    return (
+        <button
+            type="button"
+            className={`stock__item${worn ? ' stock__item--on' : ''}${poor ? ' stock__item--poor' : ''}`}
+            data-stock={it.id}
+            title={fullDesc}
+            disabled={locked || !afford}
+            onClick={() => onBuy(it.id)}
+        >
+            <span className="stock__top">
+                <span className="stock__icon" aria-hidden="true"><GameIcon glyph={it.icon} /></span>
+                {owned > 0 && <span className="stock__owned num">×{owned} carried</span>}
+            </span>
+            <span className="stock__name">{it.name}</span>
+            <span className="stock__desc">{fullDesc}</span>
+            <span className="stock__foot">
+                {worn
+                    ? <span className="stock__price stock__price--tag">Worn</span>
+                    : it.equipped
+                        ? <span className="stock__price stock__price--tag">Equipped</span>
+                        : it.disabled
+                            ? <span className="stock__price stock__price--blocked">{it.disabledLabel || 'Blocked'}</span>
+                            : <span className="stock__price num"><GameIcon iconKey="coin" /> {it.price}</span>}
+            </span>
         </button>
     );
 }
@@ -55,71 +97,180 @@ function Shop({ bark }) {
     const gold = hud ? hud.gold : 0;
     const carried = (hud && hud.consumables) || {};
     const party = stock.party || [];
+    const treats = stock.beastmasterSupplies || [];
+    const collars = stock.collars || [];
+    const revives = stock.revives || [];
+    const showTreats = treats.length > 0;
+    const showCollars = collars.length > 0 && party.length > 0;
+    const showRevive = revives.length > 0;
     const collarTarget = party.find(c => c.cid === target) || party.find(c => !c.down) || party[0] || null;
     const buy = id => setMsg(engine.buyShopItem(id));
     const reroll = () => setMsg(engine.rerollShop());
-    const list = (items) => (
+
+    const shownSections = [
+        { id: 'supplies', title: 'Supplies' },
+        { id: 'food', title: 'Food' },
+        ...(showTreats ? [{ id: 'treats', title: 'Beastmaster treats' }] : []),
+        ...(showCollars ? [{ id: 'collars', title: 'Collars' }] : []),
+        { id: 'gear', title: 'Companion gear' },
+        { id: 'armory', title: 'Armory' },
+        ...(showRevive ? [{ id: 'revive', title: 'Revive' }] : []),
+    ];
+
+    const renderGrid = items => (
         <div className="stock">
-            {items.map(it => <StockButton key={it.id} it={it} gold={gold} onBuy={buy} owned={carried[it.id] || 0} />)}
+            {items.map(it => (
+                <StockCard key={it.id} it={it} gold={gold} onBuy={buy} owned={carried[it.id] || 0} />
+            ))}
         </div>
     );
+
+    const rerollBtn = (
+        <button
+            type="button"
+            className="btn btn--ghost shop__reroll"
+            data-shop-reroll
+            disabled={gold < stock.rerollCost}
+            onClick={reroll}
+            aria-label={`Reroll the shelves for ${stock.rerollCost} gold`}
+        >
+            Reroll <span className="num">{stock.rerollCost}g</span>
+        </button>
+    );
+
     return (
-        <Modal title="Merchant camp" tone="epic"
-            actions={<button className="btn" onClick={() => ui.closeModal('shop')}>Leave camp</button>}>
+        <Modal
+            title="Merchant camp"
+            tone="epic"
+            wide
+            className="shop-modal"
+            actions={<button className="btn" onClick={() => ui.closeModal('shop')}>Leave camp</button>}
+        >
             <p className="modal__lede">“{bark}”</p>
-            <p className="modal__gold num"><GameIcon iconKey="coin" /> {gold} gold</p>
 
-            <div className="shop__head">
-                <h3 className="modal__section">Supplies</h3>
-                <button type="button" className="btn btn--ghost shop__reroll" data-shop-reroll
-                    disabled={gold < stock.rerollCost} onClick={reroll}
-                    aria-label={`Reroll the shelves for ${stock.rerollCost} gold`}>
-                    Reroll <span className="num">{stock.rerollCost}g</span>
-                </button>
+            <div className="shop-bar" data-shop-bar>
+                <div className="shop-bar__top">
+                    <p className="modal__gold num"><GameIcon iconKey="coin" /> {gold} gold</p>
+                    {msg && <p className={`shop-bar__status ${msg.ok ? 'ok' : 'warn'}`} role="status">{msg.message}</p>}
+                </div>
+                <nav className="shop-jump" aria-label="Shop sections">
+                    {shownSections.map(sec => (
+                        <button
+                            key={sec.id}
+                            type="button"
+                            className="btn btn--ghost shop-jump__chip"
+                            data-shop-jump={sec.id}
+                        >
+                            {sec.title}
+                        </button>
+                    ))}
+                </nav>
             </div>
-            <p className="muted">Potions are always stocked. Four rotating shelves change every floor{stock.rerollCount > 0 ? ` (rerolled ${stock.rerollCount}×)` : ''}.</p>
-            {list(stock.supplies)}
 
-            <h3 className="modal__section">Food</h3>
-            <p className="muted">Feeds your whole party. Favourites count double.</p>
-            {stock.foods.length === 0 ? <p className="muted">Nothing on offer this floor.</p> : list(stock.foods)}
+            <ShopSection
+                id="supplies"
+                title="Supplies"
+                icon={<Package size={16} />}
+                tone="cyan"
+                hint={`Potions are always stocked. Four rotating shelves change every floor${stock.rerollCount > 0 ? ` (rerolled ${stock.rerollCount}×)` : ''}.`}
+                actions={rerollBtn}
+            >
+                {renderGrid(stock.supplies)}
+            </ShopSection>
 
-            <h3 className="modal__section">Beastmaster</h3>
-            {list(stock.beastmasterSupplies || [])}
-            {(stock.collars || []).length > 0 && party.length > 0 && (
-                <>
+            <ShopSection
+                id="food"
+                title="Food"
+                icon={<Utensils size={16} />}
+                tone="green"
+                hint="Feeds your whole party. Favourites count double."
+            >
+                {stock.foods.length === 0 ? <p className="muted">Nothing on offer this floor.</p> : renderGrid(stock.foods)}
+            </ShopSection>
+
+            {showTreats && (
+                <ShopSection
+                    id="treats"
+                    title="Beastmaster treats"
+                    icon={<Sparkles size={16} />}
+                    tone="violet"
+                    hint="Snacks and boosts for your companions."
+                >
+                    {renderGrid(treats)}
+                </ShopSection>
+            )}
+
+            {showCollars && (
+                <ShopSection
+                    id="collars"
+                    title="Collars"
+                    icon={<Tag size={16} />}
+                    tone="violet"
+                    hint="Pick who wears it, then buy."
+                >
                     <div className="anvil__targets" role="group" aria-label="Collar wearer">
                         {party.map(c => (
-                            <button key={c.cid} type="button" data-collar-target={c.cid}
+                            <button
+                                key={c.cid}
+                                type="button"
+                                data-collar-target={c.cid}
                                 className={`btn anvil__target${collarTarget && collarTarget.cid === c.cid ? ' btn--gold' : ' btn--ghost'}`}
-                                aria-pressed={!!(collarTarget && collarTarget.cid === c.cid)} onClick={() => setTarget(c.cid)}>
+                                aria-pressed={!!(collarTarget && collarTarget.cid === c.cid)}
+                                onClick={() => setTarget(c.cid)}
+                            >
                                 <GameIcon glyph={c.icon} /> {c.name}{c.collar && c.collar.name ? ` · ${c.collar.name}` : ''}
                             </button>
                         ))}
                     </div>
                     <div className="stock">
-                        {stock.collars.map(it => {
+                        {collars.map(it => {
                             const worn = !!(collarTarget && collarTarget.collar && collarTarget.collar.id === it.id && (!it.enchant || collarTarget.collar.enchant === it.enchant));
                             return (
-                                <button key={it.id} className={`stock__item${worn ? ' stock__item--on' : ''}`} data-stock={it.id}
-                                    disabled={worn || gold < it.price}
-                                    onClick={() => setMsg(engine.buyShopItem(it.id, collarTarget && collarTarget.cid))}>
-                                    <span className="stock__icon" aria-hidden="true"><GameIcon glyph={it.icon} /></span>
-                                    <span className="stock__name">{it.name}<span className="stock__desc">{it.desc}{collarTarget ? ` For ${collarTarget.name}.` : ''}</span></span>
-                                    {worn ? <span className="stock__price">Worn</span> : <span className="stock__price num">{it.price}</span>}
-                                </button>
+                                <StockCard
+                                    key={it.id}
+                                    it={it}
+                                    gold={gold}
+                                    worn={worn}
+                                    forName={collarTarget ? collarTarget.name : ''}
+                                    onBuy={id => setMsg(engine.buyShopItem(id, collarTarget && collarTarget.cid))}
+                                />
                             );
                         })}
                     </div>
-                </>
+                </ShopSection>
             )}
-            {stock.gear.length > 0 ? list(stock.gear) : <p className="muted">No companion gear on offer this floor.</p>}
 
-            <h3 className="modal__section">Armory</h3>
-            {stock.arsenal.length === 0 ? <p className="muted">Nothing on offer this floor.</p> : list(stock.arsenal)}
+            <ShopSection
+                id="gear"
+                title="Companion gear"
+                icon={<Shield size={16} />}
+                tone="violet"
+                hint="Weapons and armour for your party."
+            >
+                {stock.gear.length > 0 ? renderGrid(stock.gear) : <p className="muted">No companion gear on offer this floor.</p>}
+            </ShopSection>
 
-            {stock.revives.length > 0 && (<><h3 className="modal__section">Revive</h3>{list(stock.revives)}</>)}
-            {msg && <p className={msg.ok ? 'ok' : 'warn'} role="status">{msg.message}</p>}
+            <ShopSection
+                id="armory"
+                title="Armory"
+                icon={<Swords size={16} />}
+                tone="gold"
+                hint="Arsenal gear for your class."
+            >
+                {stock.arsenal.length === 0 ? <p className="muted">Nothing on offer this floor.</p> : renderGrid(stock.arsenal)}
+            </ShopSection>
+
+            {showRevive && (
+                <ShopSection
+                    id="revive"
+                    title="Revive"
+                    icon={<Heart size={16} />}
+                    tone="red"
+                    hint="Bring a fallen companion back."
+                >
+                    {renderGrid(revives)}
+                </ShopSection>
+            )}
         </Modal>
     );
 }

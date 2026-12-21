@@ -430,14 +430,14 @@ await openPlay(page);
 r = await run(() => { window.game.openShop(); return true; });
 await page.waitForTimeout(300);
 r = await run(() => ({
-    heads: [...document.querySelectorAll('h3')].map(h => h.textContent.trim()),
+    heads: [...document.querySelectorAll('.shop-sec__title')].map(h => h.textContent.trim()),
     reroll: document.querySelector('[data-shop-reroll]') && document.querySelector('[data-shop-reroll]').textContent,
     supplies: [...document.querySelectorAll('.stock__item')].length,
     collarTargets: document.querySelectorAll('[data-collar-target]').length,
     revToken: !!document.querySelector('[data-stock="revive_token"]'),
 }));
-check('shop v2: 5 headings, reroll button, collar targets, revive token', ['Supplies', 'Food', 'Beastmaster', 'Armory'].every(t => r.heads.includes(t)) && /25g/.test(r.reroll || '') && r.collarTargets === 2 && r.revToken && r.supplies >= 10, JSON.stringify(r));
-const shelf = () => run(() => [...document.querySelectorAll('.stock')][0].textContent);
+check('shop v2: sectioned headings, reroll button, collar targets, revive token', ['Supplies', 'Food', 'Companion gear', 'Armory'].every(t => r.heads.includes(t)) && /25g/.test(r.reroll || '') && r.collarTargets === 2 && r.revToken && r.supplies >= 10, JSON.stringify(r));
+const shelf = () => run(() => document.querySelector('[data-shop-section="supplies"] .stock').textContent);
 const before = await shelf();
 await page.click('[data-shop-reroll]');
 await page.waitForTimeout(200);

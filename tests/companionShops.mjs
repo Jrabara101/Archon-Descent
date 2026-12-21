@@ -157,7 +157,7 @@ r = await run(async () => {
     g.ui.closeAllModals();
     return { shop, items, anvil };
 });
-check('shop renders five section headings', ['Supplies', 'Food', 'Beastmaster', 'Armory', 'Revive'].every(t => r.shop.includes(t)) && r.items > 5, JSON.stringify(r));
+check('shop renders sectioned headings', ['Supplies', 'Food', 'Companion gear', 'Armory', 'Revive'].every(t => r.shop.includes(t)) && r.items > 5, JSON.stringify(r));
 check('anvil lists Revive companions', r.anvil.includes('Revive companions'), JSON.stringify(r));
 
 // ---------- Final review fixes ----------

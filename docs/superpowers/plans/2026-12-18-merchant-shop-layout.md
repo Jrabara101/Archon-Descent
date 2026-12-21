@@ -45,7 +45,7 @@
   - Titles (exact): `Supplies`, `Food`, `Beastmaster treats`, `Collars`, `Companion gear`, `Armory`, `Revive`.
   - A sticky bar: `<div className="shop-bar" data-shop-bar>` holding `.modal__gold`, the purchase status `<p role="status">`, and `<nav className="shop-jump" aria-label="Shop sections">` with one `<button data-shop-jump={id}>` per shown section.
 
-- [ ] **Step 1: Write the failing test** `tests/merchantLayout.mjs`. Reuse the `openPlay` setup pattern from `tests/merchantV2.mjs`, with party `['wolf','golem']`, level 4 and gold 600. Then:
+- [x] **Step 1: Write the failing test** `tests/merchantLayout.mjs`. Reuse the `openPlay` setup pattern from `tests/merchantV2.mjs`, with party `['wolf','golem']`, level 4 and gold 600. Then:
 
 ```js
 // after window.game.openShop()
@@ -73,11 +73,11 @@ await page.waitForTimeout(150);
 check('layout: unaffordable cards get stock__item--poor and stay disabled', await run(() => { const c = document.querySelector('[data-stock="pot_hp"]'); return c.classList.contains('stock__item--poor') && c.disabled; }));
 ```
 
-- [ ] **Step 2: Run it and confirm it fails**
+- [x] **Step 2: Run it and confirm it fails**
 
 Run: `node tests/merchantLayout.mjs http://localhost:5173/`. Expected: FAIL on `layout: sections in spec order` (no `[data-shop-section]` yet).
 
-- [ ] **Step 3: Implement `ShopSection`, `StockCard` and the new `Shop` in `src/components/Modals.jsx`**
+- [x] **Step 3: Implement `ShopSection`, `StockCard` and the new `Shop` in `src/components/Modals.jsx`**
 
 - Section visibility:
   - `supplies`: always shown.
@@ -92,16 +92,16 @@ Run: `node tests/merchantLayout.mjs http://localhost:5173/`. Expected: FAIL on `
 - The bark `<p className="modal__lede">` stays above the bar.
 - Remove the old `StockButton`. It is used only by `Shop`; check with `grep -rn StockButton src`.
 
-- [ ] **Step 4: Update the `merchantV2.mjs` heading check** (around line 439):
+- [x] **Step 4: Update the `merchantV2.mjs` heading check** (around line 439):
   - It reads `.shop-sec__title`, not `h3`.
   - The expected titles are `['Supplies','Food','Companion gear','Armory']`.
   - The supplies shelf selector becomes `[data-shop-section="supplies"] .stock`.
 
-- [ ] **Step 5: Run the tests and confirm they pass**
+- [x] **Step 5: Run the tests and confirm they pass**
 
 Run: `node tests/merchantLayout.mjs http://localhost:5173/`, `node tests/merchantV2.mjs http://localhost:5173/` and `node tests/companionShops.mjs http://localhost:5173/`. Expected: all exit 0, with no FAIL lines.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add src/components/Modals.jsx tests/merchantLayout.mjs tests/merchantV2.mjs
