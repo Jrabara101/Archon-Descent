@@ -230,18 +230,18 @@ git commit -m "feat(merchant): section jump-chips with focus handoff, reroll foc
 - Modify: `CHANGELOG.md` (`[Unreleased]` → `### Changed`)
 - Modify: `scripts/ci-smoke.mjs` only if it lists browser suites (add `merchantLayout`).
 
-- [ ] **Step 1: Run the full regression**
+- [x] **Step 1: Run the full regression**
 
 Run: `npm test`, `npx vite build`, and each of `merchantLayout`, `merchantV2`, `companionShops`, `companionKits`, `companions`, `companionHud`, `landscapeLayout`, `phase6Polish`, `critical`, `high`, `medium`, `low`, `passives`, `partyControlE2E` and `anvilRework` via `node tests/<name>.mjs http://localhost:5173/`. Expected: every one exits 0.
 
-- [ ] **Step 2: Take screenshots** of the shop at 1280×800, 390×844 and 740×360. Save them in the session scratchpad and show them to the owner. Check visually:
+- [x] **Step 2: Take screenshots** of the shop at 1280×800, 390×844 and 740×360. Save them in the session scratchpad and show them to the owner. Check visually:
   - cards line up in rows, and the sections are clearly framed;
   - the gold readout and chips stay pinned while scrolling;
   - nothing overlaps the achievement toasts.
 
-- [ ] **Step 3: Add the changelog line** under `[Unreleased]`, `### Changed`: "**Merchant Camp** is now a wide window with a framed section for every kind of purchase (Supplies, Food, Beastmaster treats, Collars, Companion gear, Armory, Revive). Items sit side by side in cards, and a pinned bar keeps your gold and section shortcuts in view."
+- [x] **Step 3: Add the changelog line** under `[Unreleased]`, `### Changed`: "**Merchant Camp** is now a wide window with a framed section for every kind of purchase (Supplies, Food, Beastmaster treats, Collars, Companion gear, Armory, Revive). Items sit side by side in cards, and a pinned bar keeps your gold and section shortcuts in view."
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add CHANGELOG.md

@@ -14,6 +14,7 @@ export const SMOKE_SUITES = [
     'tests/companionShops.mjs',
     'tests/anvilRework.mjs',
     'tests/merchantV2.mjs',
+    'tests/merchantLayout.mjs',
     'tests/phase6Polish.mjs',
     'tests/menageriePage.mjs',
     'tests/month1Launch.mjs',

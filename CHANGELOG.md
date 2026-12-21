@@ -4,6 +4,10 @@ All notable changes to Archon's Descent are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- **Merchant Camp** is now a wide window with a framed section for every kind of purchase (Supplies, Food, Beastmaster treats, Collars, Companion gear, Armory, Revive). Items sit side by side in cards, and a pinned bar keeps your gold and section shortcuts in view.
+
 ### Fixed
 
 - **Fungal Bloom** now raises a Mushroom from a foe killed by the last tick of *any* poison, including poison from other sources such as the Plague Censer.
