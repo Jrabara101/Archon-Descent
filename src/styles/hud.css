@@ -701,7 +701,7 @@ html[data-route="play"]:has(.party-alert) .toasts {
     display: grid;
     justify-items: center;
     gap: 0.14rem;
-    width: 4.1rem;
+    width: 4.75rem;
     min-width: 0;
     text-align: center;
 }
@@ -748,16 +748,70 @@ html[data-route="play"]:has(.party-alert) .toasts {
     }
 }
 .shop-gear-slot__label {
-    display: block;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     max-width: 100%;
     font-size: var(--fs-xs);
     line-height: 1.15;
     color: var(--text-strong);
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: break-word;
+    hyphens: auto;
 }
 .shop-gear-slot--empty .shop-gear-slot__label { color: var(--muted); }
+
+/* Element badge on an enchanted collar (bottom-right of the slot box). */
+.shop-gear-slot__box { position: relative; }
+.shop-gear-slot__badge {
+    position: absolute; right: -0.35rem; bottom: -0.35rem;
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 1.35rem; height: 1.35rem; border-radius: 50%;
+    background: var(--surface-3); border: 1px solid var(--line-strong);
+    font-size: 0.8rem; line-height: 1;
+}
+.shop-gear-slot__badge .gicon { width: 0.85rem; height: 0.85rem; }
+
+/* ---- Collars: one slot + wearer picker per companion ---- */
+.shop-collar-rows {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 16.5rem), 1fr));
+    gap: 0.45rem;
+    margin-bottom: var(--space-3);
+}
+.shop-collar-row {
+    display: flex; align-items: center; gap: 0.5rem; min-width: 0;
+    padding: 0.32rem 0.42rem;
+    background: rgba(15, 23, 42, 0.45);
+    border: 1px solid var(--line);
+    border-radius: var(--r-control);
+    transition: border-color var(--dur);
+}
+.shop-collar-row--on { border-color: var(--gold); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 35%, transparent); }
+.shop-collar-row--down { opacity: 0.7; }
+.shop-collar-row__pick {
+    flex: 1 1 auto; min-width: 0; min-height: 44px;
+    display: flex; align-items: center; gap: 0.45rem;
+    padding: 0.25rem 0.5rem;
+    background: transparent; color: inherit; text-align: left;
+    border: 1px solid var(--line-strong); border-radius: var(--r-control);
+    font: inherit; cursor: pointer;
+    transition: border-color var(--dur), background-color var(--dur);
+}
+.shop-collar-row__pick:hover { border-color: var(--gold-soft); }
+.shop-collar-row__pick:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.shop-collar-row__pick[aria-pressed="true"] { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 12%, transparent); }
+.shop-collar-row__text { display: grid; min-width: 0; }
+.shop-collar-row__state { font-size: var(--fs-xs); color: var(--muted); }
+.shop-collar-row__pick[aria-pressed="true"] .shop-collar-row__state { color: var(--gold-soft); }
+.shop-collar-row .shop-gear-slot { width: 4.4rem; }
+.shop-collar-row .shop-gear-slot__box { width: 2.9rem; height: 2.9rem; font-size: 1.35rem; }
+.shop-collar-row .shop-gear-slot__box .gicon { width: 1.5rem; height: 1.5rem; }
+
+/* ---- Armory: the hero row spans the section ---- */
+.shop-gear-rows--hero { grid-template-columns: 1fr; }
+.shop-gear-row--hero .shop-gear-slot--filled .shop-gear-slot__box { border-color: var(--gold); }
 .shop-gear-row__sale {
     display: grid;
     gap: 0.16rem;
@@ -796,7 +850,7 @@ html[data-route="play"]:has(.party-alert) .toasts {
     .shop-bar { flex-wrap: nowrap; gap: var(--space-2); padding: 0.2rem var(--shop-pad-x) 0.25rem; }
     .shop-jump { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; min-width: 0; }
     .shop-jump::-webkit-scrollbar { display: none; }
-    .shop-gear-slot { width: 3.85rem; }
+    .shop-gear-slot { width: 4.3rem; }
     .shop-gear-slot__box { width: 3.25rem; height: 3.25rem; font-size: 1.5rem; }
     .shop-gear-slot__box .gicon { width: 1.7rem; height: 1.7rem; }
 }

@@ -5,6 +5,7 @@ import SkillGlyph from '../components/SkillGlyph.jsx';
 import { HUB_UPGRADES, ALL_CLASSES, CLASS_INFO } from '../game/data.js';
 import HubMenagerie from './HubMenagerie.jsx';
 import HubArsenal from './HubArsenal.jsx';
+import HubAccessCode from './HubAccessCode.jsx';
 import { SKILL_DB, MAX_TIER, skillsForClass, ownedTier, nextTierText } from '../game/skillData.js';
 
 const TIER_COPY = [
@@ -148,6 +149,7 @@ export default function Hub() {
             <SkillShop meta={meta} engine={engine} />
             <HubMenagerie meta={meta} engine={engine} />
             <HubArsenal meta={meta} engine={engine} />
+            {import.meta.env.DEV && <HubAccessCode engine={engine} />}
             <p className="page__note">Souls come from every run: 5 for each floor you reach, plus more for your level and gold. Each active mutator adds 15%. New skills and tiers apply from your next run.</p>
         </PageShell>
     );

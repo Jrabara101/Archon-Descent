@@ -167,8 +167,9 @@ try {
 
     const d1280 = await layoutAt(1280, 800);
     check(
-        'css 1280x800: >=4 cards/row, equal height, <=1100px tall, 3-line clamp, sticky bar pinned, no overflow',
-        d1280.perRow >= 4 && d1280.sameHeight && d1280.contentH <= 1100 && d1280.descClamp === '3' && d1280.stickyDelta <= 2 && !d1280.docOverflow && !d1280.modalOverflowX,
+        // Budget was 1100 px before the collar slots and the hero's Armory slots (2026-12-21); those rows add ~160 px by design.
+        'css 1280x800: >=4 cards/row, equal height, <=1300px tall, 3-line clamp, sticky bar pinned, no overflow',
+        d1280.perRow >= 4 && d1280.sameHeight && d1280.contentH <= 1300 && d1280.descClamp === '3' && d1280.stickyDelta <= 2 && !d1280.docOverflow && !d1280.modalOverflowX,
         JSON.stringify(d1280)
     );
     const p390 = await layoutAt(390, 844);

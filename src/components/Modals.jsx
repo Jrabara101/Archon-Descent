@@ -8,6 +8,7 @@ import HowToPlayModal from './HowToPlayModal.jsx';
 import SupportPrompt from './SupportPrompt.jsx';
 import { SettingsBody } from '../pages/Settings.jsx';
 import { CLASS_INFO, LORE_DB } from '../game/data.js';
+import { ENCHANT_MAP } from '../game/anvilData.js';
 import { formatDailyShare, copyShareText } from '../game/dailyShare.js';
 
 function TalentDraft({ choices, lvl }) {
@@ -88,11 +89,16 @@ function StockCard({ it, gold, onBuy, owned = 0, worn = false, forName = '' }) {
     );
 }
 
-function CompanionGearSlot({ slot, item, glowing = false }) {
-    const slotLabel = slot === 'weapon' ? 'Weapon' : 'Armour';
+const SLOT_LABEL = { weapon: 'Weapon', armor: 'Armour', shield: 'Off-hand', collar: 'Collar' };
+
+// One big equipment slot: the worn item's icon with its name below, or a dashed empty frame.
+// The full effect text lives in the tooltip and the accessible label.
+function GearSlot({ slot, item, glowing = false, badge = null }) {
+    const slotLabel = SLOT_LABEL[slot] || slot;
     if (item) {
-        const tierLabel = ROMAN[item.tier] || item.tier;
-        const tooltip = `${item.name} (Tier ${tierLabel}): ${item.text}`;
+        const tierLabel = item.tier ? (ROMAN[item.tier] || item.tier) : null;
+        const head = tierLabel ? `${item.name} (Tier ${tierLabel})` : item.name;
+        const tooltip = item.text ? `${head}: ${item.text}` : head;
         return (
             <div
                 className={`shop-gear-slot shop-gear-slot--filled${glowing ? ' shop-gear-slot--glow' : ''}`}
@@ -100,10 +106,11 @@ function CompanionGearSlot({ slot, item, glowing = false }) {
                 data-gear-id={item.id}
                 role="img"
                 title={tooltip}
-                aria-label={`${slotLabel}: ${item.name}, Tier ${tierLabel}. ${item.text}`}
+                aria-label={`${slotLabel}: ${item.name}${tierLabel ? `, Tier ${tierLabel}` : ''}.${item.text ? ` ${item.text}` : ''}`}
             >
                 <span className="shop-gear-slot__box" aria-hidden="true">
                     <GameIcon glyph={item.icon} />
+                    {badge && <span className="shop-gear-slot__badge">{badge}</span>}
                 </span>
                 <span className="shop-gear-slot__label">{item.name}</span>
             </div>
@@ -121,6 +128,71 @@ function CompanionGearSlot({ slot, item, glowing = false }) {
                 <Plus size={20} />
             </span>
             <span className="shop-gear-slot__label">{slotLabel}</span>
+        </div>
+    );
+}
+const CompanionGearSlot = GearSlot;
+
+const STAT_NAME = { atk: 'ATK', def: 'DEF', hp: 'Max HP', spd: 'SPD' };
+function collarText(col) {
+    const bits = Object.entries(col.stats || {}).map(([k, v]) => (k === 'crit' ? `+${v}% Crit` : `+${v} ${STAT_NAME[k] || k.toUpperCase()}`));
+    if (col.gaugePct) bits.push(`+${col.gaugePct}% Bond Gauge`);
+    const ench = col.enchant && ENCHANT_MAP[col.enchant];
+    if (ench) bits.push(`${ench.name} enchant (${ench.effect})`);
+    return bits.length ? `${bits.join(', ')}.` : '';
+}
+
+// A party companion's collar slot plus the button that makes it the next collar's wearer.
+function CollarRow({ c, selected, onPick, glowing }) {
+    const col = c.collar;
+    const ench = col && col.enchant && ENCHANT_MAP[col.enchant];
+    const item = col && col.id ? { id: col.id, name: col.name, icon: col.icon, text: collarText(col) } : null;
+    return (
+        <div className={`shop-collar-row${selected ? ' shop-collar-row--on' : ''}${c.down ? ' shop-collar-row--down' : ''}`} data-collar-row={c.cid}>
+            <GearSlot slot="collar" item={item} glowing={glowing} badge={ench ? <GameIcon glyph={ench.icon} /> : null} />
+            <button
+                type="button"
+                className="shop-collar-row__pick"
+                data-collar-target={c.cid}
+                aria-pressed={selected}
+                onClick={() => onPick(c.cid)}
+            >
+                <span className="shop-gear-row__icon" aria-hidden="true"><GameIcon glyph={c.icon} /></span>
+                <span className="shop-collar-row__text">
+                    <span className="shop-gear-row__name">{c.name}</span>
+                    <span className="shop-collar-row__state">{selected ? 'Next collar goes here' : (c.down ? 'Knocked down' : 'Choose')}</span>
+                </span>
+            </button>
+        </div>
+    );
+}
+
+// The hero's Armory row: Weapon and Off-hand slots, always shown, with this floor's arsenal offers.
+function HeroGearRow({ hero, offers, gold, onBuy, filledSlot }) {
+    return (
+        <div className="shop-gear-row shop-gear-row--hero" data-hero-row={hero.cls || 'hero'}>
+            <div className="shop-gear-row__head">
+                <span className="shop-gear-row__icon" aria-hidden="true"><Swords size={16} /></span>
+                <span className="shop-gear-row__name">{hero.name}</span>
+                {offers.length > 0 && <span className="shop-gear-row__sale-label">For sale</span>}
+            </div>
+            <div className="shop-gear-row__body">
+                <div className="shop-gear-slots" aria-label={`${hero.name} equipment slots`}>
+                    <GearSlot slot="weapon" item={hero.equipped.weapon} glowing={filledSlot === 'hero:weapon'} />
+                    <GearSlot slot="shield" item={hero.equipped.shield} glowing={filledSlot === 'hero:shield'} />
+                </div>
+                {offers.length > 0 ? (
+                    <div className="shop-gear-row__sale">
+                        <div className="stock">
+                            {offers.map(it => <StockCard key={it.id} it={it} gold={gold} onBuy={onBuy} />)}
+                        </div>
+                    </div>
+                ) : (
+                    <p className="shop-gear-row__empty muted" data-armory-empty>
+                        {hero.hasUnlocked ? 'No arsenal gear on offer this floor.' : `Unlock arsenal gear for ${hero.name} in the Hub's Arsenal.`}
+                    </p>
+                )}
+            </div>
         </div>
     );
 }
@@ -190,15 +262,27 @@ function Shop({ bark }) {
         || (typeof document !== 'undefined' && document.documentElement.classList.contains('reduce-motion'))
     );
 
+    const glowSlot = key => {
+        if (isReducedMotion()) return;
+        if (glowTimerRef.current) clearTimeout(glowTimerRef.current);
+        setFilledSlot(key);
+        glowTimerRef.current = setTimeout(() => setFilledSlot(null), 650);
+    };
+
     const buy = id => {
         const gearItem = (stock.gear || []).find(x => x.id === id);
+        const armsItem = (stock.arsenal || []).find(x => x.id === id);
         const res = engine.buyShopItem(id);
         setMsg(res);
-        if (res && res.ok && gearItem && !isReducedMotion()) {
-            if (glowTimerRef.current) clearTimeout(glowTimerRef.current);
-            setFilledSlot(`${gearItem.companion}:${gearItem.slot}`);
-            glowTimerRef.current = setTimeout(() => setFilledSlot(null), 650);
-        }
+        if (res && res.ok && gearItem) glowSlot(`${gearItem.companion}:${gearItem.slot}`);
+        else if (res && res.ok && armsItem) glowSlot(`hero:${armsItem.slot}`);
+    };
+
+    const buyCollar = id => {
+        const cid = collarTarget && collarTarget.cid;
+        const res = engine.buyShopItem(id, cid);
+        setMsg(res);
+        if (res && res.ok && cid) glowSlot(`${cid}:collar`);
     };
 
     useEffect(() => () => {
@@ -381,24 +465,19 @@ function Shop({ bark }) {
                     icon={<Tag size={16} />}
                     tone="violet"
                     arrived={arrivedSec === 'collars'}
-                    hint="Pick who wears it, then buy."
-                    actions={
-                        <div className="anvil__targets" role="group" aria-label="Collar wearer">
-                            {party.map(c => (
-                                <button
-                                    key={c.cid}
-                                    type="button"
-                                    data-collar-target={c.cid}
-                                    className={`btn anvil__target${collarTarget && collarTarget.cid === c.cid ? ' btn--gold' : ' btn--ghost'}`}
-                                    aria-pressed={!!(collarTarget && collarTarget.cid === c.cid)}
-                                    onClick={() => setTarget(c.cid)}
-                                >
-                                    <GameIcon glyph={c.icon} /> {c.name}{c.collar && c.collar.name ? ` · ${c.collar.name}` : ''}
-                                </button>
-                            ))}
-                        </div>
-                    }
+                    hint="Choose who wears it, then buy. A new collar keeps the old one's Anvil enchant."
                 >
+                    <div className="shop-collar-rows" role="group" aria-label="Collar wearer">
+                        {party.map(c => (
+                            <CollarRow
+                                key={c.cid}
+                                c={c}
+                                selected={!!(collarTarget && collarTarget.cid === c.cid)}
+                                onPick={setTarget}
+                                glowing={filledSlot === `${c.cid}:collar`}
+                            />
+                        ))}
+                    </div>
                     <div className="stock">
                         {collars.map(it => {
                             const worn = !!(collarTarget && collarTarget.collar && collarTarget.collar.id === it.id && (!it.enchant || collarTarget.collar.enchant === it.enchant));
@@ -409,7 +488,7 @@ function Shop({ bark }) {
                                     gold={gold}
                                     worn={worn}
                                     forName={collarTarget ? collarTarget.name : ''}
-                                    onBuy={id => setMsg(engine.buyShopItem(id, collarTarget && collarTarget.cid))}
+                                    onBuy={buyCollar}
                                 />
                             );
                         })}
@@ -448,9 +527,13 @@ function Shop({ bark }) {
                 icon={<Swords size={16} />}
                 tone="gold"
                 arrived={arrivedSec === 'armory'}
-                hint="Arsenal gear for your class."
+                hint="Arsenal gear for your class. Buying equips it, and your old piece goes to your bag."
             >
-                {stock.arsenal.length === 0 ? <p className="muted">Nothing on offer this floor.</p> : renderGrid(stock.arsenal)}
+                {stock.heroGear ? (
+                    <div className="shop-gear-rows shop-gear-rows--hero">
+                        <HeroGearRow hero={stock.heroGear} offers={stock.arsenal} gold={gold} onBuy={buy} filledSlot={filledSlot} />
+                    </div>
+                ) : (stock.arsenal.length === 0 ? <p className="muted">Nothing on offer this floor.</p> : renderGrid(stock.arsenal))}
             </ShopSection>
 
             {showRevive && (

@@ -1,3 +1,4 @@
+import { CLASS_INFO } from './data.js';
 import { MERCHANT_BARKS, UNIQUE_ITEMS_DB, WEAPON_TRAITS, RELIC_POOL, CLASS_TALENTS, TALENT_SYNERGIES, RELIC_SYNERGIES, LORE_DB, BASE_TALENTS, TALENT_DEFS } from './data.js';
 import { sfx } from './audio.js';
 import { derivePlayerStats, xpToNext, MAX_LEVEL, gearStatBonus, GEAR_RARITY_MULT, scaleEnemy } from './progression.js';
@@ -295,8 +296,26 @@ export const itemMethods = {
             const scaled = arsenalStatAtDepth(t.statBonus, this.level, a.slot);
             const statLabel = a.slot === 'shield' ? 'DEF' : 'ATK';
             const scaleNote = scaled > t.statBonus ? ` (+${scaled} ${statLabel} at B${String(this.level).padStart(2, '0')})` : '';
-            return { id, name: a.name, desc: `Tier ${tier}${scaleNote}. ${t.text}`, price: armoryPrice(tier), icon: a.icon, kind: 'arsenal' };
+            const cur = this.equipped && this.equipped[a.slot];
+            const worn = !!(cur && cur.arsenalId === id && cur.arsenalTier === tier);
+            return { id, name: a.name, desc: `Tier ${tier}${scaleNote}. ${t.text}`, price: armoryPrice(tier), icon: a.icon, kind: 'arsenal', slot: a.slot, tier, equipped: worn };
         }).filter(Boolean);
+
+        // The hero's Armory slots: what is worn now (from any source) and whether the Hub has unlocked any class arsenal.
+        const cls = this.player ? this.player.classType : null;
+        const heroSlot = (slot) => {
+            const it = this.equipped && this.equipped[slot];
+            if (!it) return null;
+            const stat = slot === 'shield' ? 'DEF' : 'ATK';
+            const tierNote = it.arsenalTier ? `Tier ${it.arsenalTier}. ` : '';
+            return { id: it.arsenalId || it.id, name: it.name, icon: it.icon, tier: it.arsenalTier || 0, slot, text: `${tierNote}+${it.statBonus || 0} ${stat}.` };
+        };
+        const heroGear = {
+            cls,
+            name: (cls && CLASS_INFO[cls] && CLASS_INFO[cls].name) || 'Hero',
+            hasUnlocked: !!cls && arsenalFor(cls).some(a => ((this.meta.arsenal || {})[a.id] || 0) > 0),
+            equipped: { weapon: heroSlot('weapon'), shield: heroSlot('shield') },
+        };
 
         const revives = this.getRevives().map(r => ({ id: `revive_${r.cid}`, name: `Revive ${r.name}`, desc: `Level ${r.level}. Returns at half health.`, price: r.price, icon: r.icon, kind: 'revive' }));
         const party = this.companions().map(c => ({
@@ -304,7 +323,7 @@ export const itemMethods = {
             collar: c.gear && c.gear.collar ? { ...c.gear.collar } : null
         }));
         return {
-            supplies, foods, gear, gearByCompanion, collars, beastmasterSupplies, arsenal, revives, party,
+            supplies, foods, gear, gearByCompanion, collars, beastmasterSupplies, arsenal, heroGear, revives, party,
             rerollCost: rerollCost(rerolls), rerollCount: rerolls
         };
     },
@@ -367,8 +386,10 @@ export const itemMethods = {
             this.refreshCompanionStats(c);
             msg = `${c.name} equips ${col.name}.`;
         } else if (it.kind === 'arsenal') {
-            if (!this.inventory.includes(null)) return refuse('Your bag is full. Drop something first.');
             const a = ARSENAL_DB[id];
+            const current = this.equipped[a.slot] || null;
+            // Auto-equip: the worn item goes to the bag, so it needs a free bag slot.
+            if (current && !this.inventory.includes(null)) return refuse(`Your bag is full. Make room for your ${current.name} first.`);
             const tier = (this.meta.arsenal || {})[id];
             const t = a.tiers[tier - 1];
             const statBonus = arsenalStatAtDepth(t.statBonus, this.level, a.slot);
@@ -377,7 +398,10 @@ export const itemMethods = {
             if (t.uniqueEffect) item.uniqueEffect = t.uniqueEffect;
             if (t.skillMod) item.arsenalSkillMod = t.skillMod;
             if (t.onKill) item.arsenalOnKill = t.onKill;
-            this.addItemToInventory(item);
+            this.equipped[a.slot] = item;
+            if (current) this.addItemToInventory(current);
+            this.updateInventoryUI(); this.updateStatsUI(); this.updateFOV();
+            msg = current ? `Equipped ${a.name}. Your ${current.name} went to your bag.` : `Equipped ${a.name}.`;
         } else if (id === 'treat' || id === 'beast_treat') {
             const standing = this.companions().filter(c => !c.down);
             if (standing.length === 0) return refuse('No standing companion to enjoy a treat.');

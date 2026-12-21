@@ -260,6 +260,14 @@ export const metaMethods = {
 
     _finishPurchase() { this.saveMeta(); sfx.playLevelUp(); return true; },
 
+    // Dev access-code reward (see accessCodes.js): adds souls and saves.
+    grantSouls(n) {
+        const amount = Math.max(0, Math.floor(Number(n) || 0));
+        if (!amount) return false;
+        this.meta.souls = (this.meta.souls || 0) + amount;
+        return this._finishPurchase();
+    },
+
     unlockCompanion(id) {
         const def = COMPANION_DB[id];
         if (!def || this.companionState(id).unlocked || !this._spendSouls(def.unlockCost)) { if (!def || this.companionState(id).unlocked) sfx.playHurt(); return false; }

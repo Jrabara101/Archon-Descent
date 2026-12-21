@@ -450,3 +450,28 @@
 .codex-badge--crimson { color: var(--red); border-color: rgba(251, 113, 133, 0.5); background: rgba(251, 113, 133, 0.12); }
 .codex-curse__up { font-size: var(--fs-xs); color: var(--gold-soft); margin: 0; line-height: 1.45; }
 .codex-curse__down { font-size: var(--fs-xs); color: #fda4af; margin: 0; line-height: 1.45; }
+
+/* ================= Hub access code (dev builds only) ================= */
+/* Dashed outline marks it as a developer tool, not part of the game. */
+.hub-access {
+    margin-top: var(--space-6);
+    padding: var(--space-4);
+    border: 1px dashed color-mix(in srgb, var(--violet) 55%, var(--line-strong));
+    border-radius: var(--r-panel);
+    max-width: 34rem;
+}
+.hub-access__title { font-family: var(--font-display); font-size: var(--fs-md); color: var(--text-strong); margin: 0; }
+.hub-access__hint { color: var(--muted); font-size: var(--fs-xs); margin: var(--space-1) 0 var(--space-3); }
+.hub-access__form { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.hub-access__input {
+    flex: 1 1 12rem; min-width: 0; min-height: 44px;
+    padding: 0 var(--space-3);
+    background: var(--surface-2); color: var(--text-strong);
+    border: 1px solid var(--line-strong); border-radius: var(--r-control);
+    font: inherit; font-size: var(--fs-md); letter-spacing: 0.04em;
+}
+.hub-access__input:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; border-color: var(--gold); }
+.hub-access__btn { min-height: 44px; }
+.hub-access__status { min-height: 1.4em; margin: var(--space-2) 0 0; font-size: var(--fs-sm); }
+.hub-access__status--ok { color: var(--green); }
+.hub-access__status--err { color: var(--red); }

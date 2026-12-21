@@ -107,22 +107,19 @@ check('beastmaster gear equips at hub tier 2 for 120', r.ok && r.gear && r.gear.
 r = await run(async () => {
     const g = window.game; window.__setup(['wolf']);
     g.shopOffer = { level: g.level, gear: [], arsenal: ['cinderjaw_greataxe'] };
-    const res = g.buyShopItem('cinderjaw_greataxe');
-    const idx = g.inventory.findIndex(i => i && i.arsenalId === 'cinderjaw_greataxe');
-    const it3 = g.inventory[idx];
+    const res = g.buyShopItem('cinderjaw_greataxe'); // Armory purchases auto-equip
+    const it3 = g.equipped.weapon;
     const t3 = { ok: res.ok, enchant: it3 && it3.enchant, type: it3 && it3.type, rarity: it3 && it3.rarity, tier: it3 && it3.arsenalTier, mod: it3 && it3.arsenalSkillMod, price: 1000 - g.player.gold };
-    g.inventory[idx] = null;
+    g.equipped.weapon = null;
     g.meta.arsenal.cinderjaw_greataxe = 4;
     g.buyShopItem('cinderjaw_greataxe');
-    const idx4 = g.inventory.findIndex(i => i && i.arsenalId === 'cinderjaw_greataxe');
-    g.equipItem(idx4);
     const e = window.__foe(g.player.x + 1, g.player.y);
     g.player.facing = 'right';
     const { SKILL_ACTIONS } = await import('/src/game/skillActions.js');
     const fired = SKILL_ACTIONS.shield_slam.call(g, { power: 1, t5: false });
     return { t3, fired, burning: g.hasStatus(e, 'burn'), equipped: g.equipped.weapon && g.equipped.weapon.arsenalTier };
 });
-check('cinderjaw tier 3: fire enchant epic weapon in bag', r.t3.ok && r.t3.enchant === 'fire' && r.t3.type === 'weapon' && r.t3.rarity === 'epic' && r.t3.tier === 3 && !r.t3.mod && r.t3.price === 200, JSON.stringify(r.t3));
+check('cinderjaw tier 3: fire enchant epic weapon, equipped on purchase', r.t3.ok && r.t3.enchant === 'fire' && r.t3.type === 'weapon' && r.t3.rarity === 'epic' && r.t3.tier === 3 && !r.t3.mod && r.t3.price === 200, JSON.stringify(r.t3));
 check('tier 4 Shield Slam burns its target', r.fired && r.burning && r.equipped === 4, JSON.stringify(r));
 
 // ---------- on-kill explode ----------

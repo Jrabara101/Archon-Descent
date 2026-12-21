@@ -8,6 +8,8 @@ All notable changes to Archon's Descent are documented in this file.
 
 - **Merchant Camp** is now a wide window with a framed section for every kind of purchase (Supplies, Food, Beastmaster treats, Collars, Companion gear, Armory, Revive). Items sit side by side in cards, and a pinned bar keeps your gold and section shortcuts in view.
 - **Merchant Camp — Companion gear rows & equipment slots:** Companion gear now lists one row per party companion in party order, with Weapon and Armour equipment slots (showing the equipped item's icon, name, and tooltip, plus a brief fill glow on purchase) and up to one unlocked weapon and one unlocked armour offered for each companion. Companions with no unlocked gear point to the Hub's Menagerie.
+- **Merchant Camp: Collar slots.** Each party companion has its own Collar slot showing the collar it wears, with an element badge when it is enchanted. Tap a companion to choose who the next collar is for.
+- **Merchant Camp: Armory slots, and Armory purchases equip straight away.** Your hero's Weapon and Off-hand slots are always shown in the Armory, even when nothing is on offer. Buying arsenal gear now equips it, and the piece you were wearing goes to your bag. If your bag is full, the purchase is refused, so nothing is lost. With no arsenal unlocked, the Armory points you to the Hub's Arsenal.
 
 ### Fixed
 
