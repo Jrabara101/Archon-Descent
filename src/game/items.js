@@ -127,10 +127,23 @@ export const itemMethods = {
 
     buildShopOffer(rerollCount = 0) {
         const seed = this.shopSeedBase();
-        const party = new Set(this.companions().map(c => c.cid));
-        const ownedGear = Object.values(COMPANION_GEAR)
-            .filter(g => party.has(g.companion) && ((this.meta.companionGear || {})[g.id] || 0) > 0)
-            .map(g => g.id);
+        const owned = this.meta.companionGear || {};
+        const allGear = Object.values(COMPANION_GEAR);
+        const gear = [];
+        this.companions().forEach((c, idx) => {
+            const weapons = allGear
+                .filter(g => g.companion === c.cid && g.slot === 'weapon' && (owned[g.id] || 0) > 0)
+                .map(g => g.id);
+            const armors = allGear
+                .filter(g => g.companion === c.cid && g.slot === 'armor' && (owned[g.id] || 0) > 0)
+                .map(g => g.id);
+            if (weapons.length > 0) {
+                gear.push(...pickSeeded(weapons, 1, shopRng(seed, this.level, rerollCount, 30 + idx * 2)));
+            }
+            if (armors.length > 0) {
+                gear.push(...pickSeeded(armors, 1, shopRng(seed, this.level, rerollCount, 31 + idx * 2)));
+            }
+        });
         const cls = this.player ? this.player.classType : null;
         const ownedArsenal = arsenalFor(cls)
             .filter(a => ((this.meta.arsenal || {})[a.id] || 0) > 0)
@@ -139,7 +152,7 @@ export const itemMethods = {
             level: this.level,
             rerollCount,
             supplies: pickSupplies(seed, this.level, rerollCount, 4),
-            gear: pickSeeded(ownedGear, 3, shopRng(seed, this.level, rerollCount, 3)),
+            gear,
             collars: pickCollars(seed, this.level, rerollCount, 2),
             arsenal: pickSeeded(ownedArsenal, 2, shopRng(seed, this.level, rerollCount, 4))
         };
@@ -204,14 +217,58 @@ export const itemMethods = {
         }
         const foods = foodIds.map(id => FOOD_DB[id]).map(f => ({ id: f.id, name: f.name, desc: 'Feeds your whole party. Favourites count double.', price: f.price, icon: f.icon, kind: 'food' }));
 
+        const ownedGear = this.meta.companionGear || {};
+        const partyCompanions = this.companions();
         const gear = (offer.gear || []).map(id => {
             const g = COMPANION_GEAR[id];
-            const tier = (this.meta.companionGear || {})[id] || 0;
-            const t = g && tier > 0 && gearTier(g, tier);
-            const wearer = this.companions().find(c => c.cid === g.companion);
+            if (!g) return null;
+            const tier = ownedGear[id] || 0;
+            const t = tier > 0 && gearTier(g, tier);
+            const wearer = partyCompanions.find(c => c.cid === g.companion);
             const worn = !!(wearer && wearer.gear && wearer.gear[g.slot] && wearer.gear[g.slot].id === id && wearer.gear[g.slot].tier === tier);
-            return t ? { id, name: g.name, desc: `${COMPANION_DB[g.companion].name} ${g.slot}, Tier ${tier}. ${t.text}`, price: beastmasterPrice(tier), icon: g.icon, kind: 'gear', equipped: worn } : null;
+            return t ? {
+                id,
+                name: g.name,
+                desc: `${COMPANION_DB[g.companion].name} ${g.slot}, Tier ${tier}. ${t.text}`,
+                price: beastmasterPrice(tier),
+                icon: g.icon,
+                kind: 'gear',
+                companion: g.companion,
+                slot: g.slot,
+                tier,
+                equipped: worn
+            } : null;
         }).filter(Boolean);
+
+        const allGearDefs = Object.values(COMPANION_GEAR);
+        const gearByCompanion = partyCompanions.map(c => {
+            const slotInfo = (slot) => {
+                const eq = c.gear && c.gear[slot];
+                const def = eq && COMPANION_GEAR[eq.id];
+                const t = def && eq.tier > 0 && gearTier(def, eq.tier);
+                return t ? {
+                    id: def.id,
+                    name: def.name,
+                    icon: def.icon,
+                    tier: eq.tier,
+                    slot,
+                    text: t.text,
+                } : null;
+            };
+            const hasUnlocked = allGearDefs.some(g => g.companion === c.cid && (ownedGear[g.id] || 0) > 0);
+            return {
+                cid: c.cid,
+                name: c.name,
+                icon: c.icon,
+                down: !!c.down,
+                hasUnlocked,
+                equipped: {
+                    weapon: slotInfo('weapon'),
+                    armor: slotInfo('armor'),
+                },
+                offers: gear.filter(it => it.companion === c.cid),
+            };
+        });
 
         const collarIds = Array.isArray(offer.collars) ? offer.collars : pickCollars(seed, this.level, rerolls, 2);
         const collars = collarIds.map(id => {
@@ -247,7 +304,7 @@ export const itemMethods = {
             collar: c.gear && c.gear.collar ? { ...c.gear.collar } : null
         }));
         return {
-            supplies, foods, gear, collars, beastmasterSupplies, arsenal, revives, party,
+            supplies, foods, gear, gearByCompanion, collars, beastmasterSupplies, arsenal, revives, party,
             rerollCost: rerollCost(rerolls), rerollCount: rerolls
         };
     },

@@ -77,7 +77,7 @@ r = await run(() => {
 check('same floor: openShop twice gives identical offer', r.same, JSON.stringify(r));
 check('offer survives saveAutosave/resumeRun', r.resumed, JSON.stringify(r));
 check('next floor makes a new offer', r.nextLevel === 8, JSON.stringify(r));
-check('offer has up to 3 gear and 2 arsenal, all in stock', r.gear === 3 && r.arsenal === 2 && r.stockGear === 3 && r.stockArsenal === 2, JSON.stringify(r));
+check('offer has 1 weapon per companion (2 total) and 2 arsenal, all in stock', r.gear === 2 && r.arsenal === 2 && r.stockGear === 2 && r.stockArsenal === 2, JSON.stringify(r));
 
 // ---------- refusals ----------
 r = await run(() => {

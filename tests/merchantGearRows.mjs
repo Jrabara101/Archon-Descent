@@ -1,0 +1,223 @@
+// Per-companion gear rows & equipment slots tests (Tasks 0-3). Dev server: http://localhost:5173/
+import { launchBrowser } from './browser.mjs';
+
+const URL = process.argv[2] || 'http://localhost:5173/';
+const browser = await launchBrowser();
+const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+const errors = [];
+page.on('pageerror', e => errors.push('pageerror: ' + e.message));
+await page.goto(URL, { waitUntil: 'domcontentloaded' });
+await page.waitForFunction(() => !!window.game, null, { timeout: 30000 });
+
+let failed = 0;
+const check = (name, ok, detail = '') => {
+    console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ' :: ' + detail}`);
+    if (!ok) failed++;
+};
+const run = (fn, arg) => page.evaluate(fn, arg).catch(e => ({ __err: e.message.split('\n')[0] }));
+
+try {
+    // ================= Task 0: Bug check =================
+    // Set meta.companionGear for one gear item of a party companion (tier 1),
+    // start a run with that companion, go to Merchant floor (level 4), open shop.
+    let r = await run(() => {
+        const g = window.game;
+        g.settings.showHowToPlay = false;
+        g.meta.companions.wolf = { unlocked: true, tier: 1, bondXp: 0 };
+        g.meta.partySlots = 1;
+        g.meta.party = ['wolf'];
+        g.meta.companionGear = { frostfang_bite: 1 };
+        g.meta.arsenal = {};
+        g.startGame('warrior');
+        g.ui.closeAllModals();
+        g.transition = null;
+        g.level = 4;
+        g.shopOffer = null;
+        g.player.gold = 600;
+        g.enemies = [];
+        g.emitHud();
+        g.openShop();
+        const stock = g.getShopStock();
+        return {
+            stockGearIds: stock.gear.map(x => x.id),
+            offerGearIds: (g.shopOffer && g.shopOffer.gear) || [],
+        };
+    });
+    await page.waitForTimeout(300);
+    const domCheck = await run(() => {
+        const card = document.querySelector('[data-shop-section="gear"] [data-stock="frostfang_bite"]');
+        return { hasCard: !!card, text: card ? card.textContent.trim() : null };
+    });
+    check(
+        'task0: unlocked tier-1 gear for party companion is offered at level 4 merchant',
+        r.stockGearIds?.includes('frostfang_bite') && domCheck.hasCard,
+        JSON.stringify({ r, domCheck })
+    );
+
+    // Also test unlocking via engine.unlockGear() in Hub before starting a run (realistic player flow)
+    r = await run(() => {
+        const g = window.game;
+        g.meta.souls = 500;
+        g.meta.companions.wolf = { unlocked: true, tier: 1, bondXp: 0 };
+        g.meta.partySlots = 1;
+        g.meta.party = ['wolf'];
+        g.meta.companionGear = {};
+        const unlocked = g.unlockGear('pack_leader_harness');
+        g.startGame('warrior');
+        g.ui.closeAllModals();
+        g.transition = null;
+        g.level = 4;
+        g.shopOffer = null;
+        g.player.gold = 600;
+        g.emitHud();
+        g.openShop();
+        return {
+            unlocked,
+            metaTier: g.meta.companionGear.pack_leader_harness,
+            stockGearIds: g.getShopStock().gear.map(x => x.id),
+        };
+    });
+    await page.waitForTimeout(300);
+    const domCheck2 = await run(() => !!document.querySelector('[data-shop-section="gear"] [data-stock="pack_leader_harness"]'));
+    check(
+        'task0: gear unlocked via engine.unlockGear() is offered at level 4 merchant',
+        r.unlocked && r.metaTier === 1 && r.stockGearIds?.includes('pack_leader_harness') && domCheck2,
+        JSON.stringify({ r, domCheck2 })
+    );
+
+    // ================= Task 1: Per-companion offer logic =================
+    // 1. Party ['wolf', 'drake'] with multiple weapons & armors unlocked for both
+    r = await run(() => {
+        const g = window.game;
+        g.meta.companions.wolf = { unlocked: true, tier: 1, bondXp: 0 };
+        g.meta.companions.drake = { unlocked: true, tier: 1, bondXp: 0 };
+        g.meta.partySlots = 2;
+        g.meta.party = ['wolf', 'drake'];
+        g.meta.companionGear = {
+            frostfang_bite: 2, bloodmoon_claws: 1, howling_fangs: 1,
+            pack_leader_harness: 2, winterhide_coat: 1, spiritweave_vest: 1,
+            cinder_talons: 2, magma_fang: 1, ashstorm_wings: 1,
+            scaleplate_of_embers: 2, obsidian_hide: 1, smoulder_cloak: 1,
+        };
+        g.startGame('warrior');
+        g.ui.closeAllModals();
+        g.transition = null;
+        g.level = 4;
+        g.runSeed = 42;
+        g.shopOffer = null;
+        g.player.gold = 2000;
+        const offer1 = g.getShopOffer();
+        const stock1 = g.getShopStock();
+        // Same seed determinism check
+        g.shopOffer = null;
+        const offerSame = g.getShopOffer();
+
+        // Reroll changes picks when >1 is unlocked (check across up to 4 rerolls)
+        const initialKey = JSON.stringify(offer1.gear);
+        let changed = false;
+        let rerollValid = true;
+        for (let i = 0; i < 4; i++) {
+            g.rerollShop();
+            const o = g.getShopOffer();
+            if (JSON.stringify(o.gear) !== initialKey) changed = true;
+            const st = g.getShopStock();
+            const rows = st.gearByCompanion || [];
+            if (rows.length !== 2) rerollValid = false;
+            for (const row of rows) {
+                const ws = row.offers.filter(x => x.slot === 'weapon');
+                const as = row.offers.filter(x => x.slot === 'armor');
+                if (ws.length !== 1 || as.length !== 1) rerollValid = false;
+                if (row.offers.some(x => x.companion !== row.cid)) rerollValid = false;
+            }
+        }
+        return {
+            flatIds: Array.isArray(offer1.gear) && offer1.gear.every(id => typeof id === 'string'),
+            offer1Gear: offer1.gear,
+            deterministic: JSON.stringify(offer1.gear) === JSON.stringify(offerSame.gear),
+            hasRows: Array.isArray(stock1.gearByCompanion),
+            rowOrder: (stock1.gearByCompanion || []).map(x => x.cid),
+            rowsSummary: (stock1.gearByCompanion || []).map(x => ({
+                cid: x.cid,
+                hasUnlocked: x.hasUnlocked,
+                weapons: x.offers.filter(o => o.slot === 'weapon').map(o => o.id),
+                armors: x.offers.filter(o => o.slot === 'armor').map(o => o.id),
+                foreign: x.offers.filter(o => o.companion !== x.cid).length,
+            })),
+            changed,
+            rerollValid,
+        };
+    });
+    check(
+        'task1: offer.gear is a flat array of ids and deterministic for same seed',
+        r.flatIds && r.deterministic && r.offer1Gear?.length === 4,
+        JSON.stringify(r)
+    );
+    check(
+        'task1: each companion gets <=1 weapon + <=1 armor belonging only to itself, in party order',
+        r.hasRows
+            && JSON.stringify(r.rowOrder) === JSON.stringify(['wolf', 'drake'])
+            && r.rowsSummary.every(x => x.weapons.length === 1 && x.armors.length === 1 && x.foreign === 0 && x.hasUnlocked),
+        JSON.stringify(r.rowsSummary)
+    );
+    check(
+        'task1: reroll re-picks every companion row when >1 unlocked',
+        r.changed && r.rerollValid,
+        JSON.stringify({ changed: r.changed, rerollValid: r.rerollValid })
+    );
+
+    // 2. Companion with none unlocked gets no offers & hasUnlocked=false
+    r = await run(() => {
+        const g = window.game;
+        g.meta.companions.wolf = { unlocked: true, tier: 1, bondXp: 0 };
+        g.meta.companions.golem = { unlocked: true, tier: 1, bondXp: 0 };
+        g.meta.partySlots = 2;
+        g.meta.party = ['wolf', 'golem'];
+        g.meta.companionGear = { frostfang_bite: 1 };
+        g.startGame('warrior');
+        g.ui.closeAllModals();
+        g.transition = null;
+        g.level = 4;
+        g.runSeed = 42;
+        g.shopOffer = null;
+        const rows = g.getShopStock().gearByCompanion || [];
+        return rows.map(x => ({ cid: x.cid, hasUnlocked: x.hasUnlocked, offers: x.offers.map(o => o.id) }));
+    });
+    check(
+        'task1: companion with no unlocked gear gets empty offers and hasUnlocked=false',
+        r.length === 2
+            && r[0].cid === 'wolf' && r[0].hasUnlocked === true && JSON.stringify(r[0].offers) === JSON.stringify(['frostfang_bite'])
+            && r[1].cid === 'golem' && r[1].hasUnlocked === false && r[1].offers.length === 0,
+        JSON.stringify(r)
+    );
+
+    // 3. Old saved offer with 3 pooled ids still renders grouped by owner
+    r = await run(() => {
+        const g = window.game;
+        g.meta.companions.wolf = { unlocked: true, tier: 1, bondXp: 0 };
+        g.meta.companions.drake = { unlocked: true, tier: 1, bondXp: 0 };
+        g.meta.partySlots = 2;
+        g.meta.party = ['wolf', 'drake'];
+        g.meta.companionGear = { frostfang_bite: 2, bloodmoon_claws: 1, cinder_talons: 3 };
+        g.startGame('warrior');
+        g.ui.closeAllModals();
+        g.transition = null;
+        g.level = 4;
+        g.shopOffer = { level: 4, rerollCount: 0, gear: ['frostfang_bite', 'bloodmoon_claws', 'cinder_talons'], arsenal: [] };
+        const rows = g.getShopStock().gearByCompanion || [];
+        return rows.map(x => ({ cid: x.cid, offers: x.offers.map(o => o.id) }));
+    });
+    check(
+        'task1: legacy saved offer with 3 pooled ids groups cleanly by owner',
+        r.length === 2
+            && JSON.stringify(r[0].offers) === JSON.stringify(['frostfang_bite', 'bloodmoon_claws'])
+            && JSON.stringify(r[1].offers) === JSON.stringify(['cinder_talons']),
+        JSON.stringify(r)
+    );
+
+    check('no page errors', errors.length === 0, errors.join('; '));
+} finally {
+    await browser.close();
+}
+
+console.log(failed ? `${failed} FAILED` : 'ALL PASSED');
+process.exit(failed ? 1 : 0);
