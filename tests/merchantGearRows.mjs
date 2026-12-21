@@ -214,6 +214,97 @@ try {
         JSON.stringify(r)
     );
 
+    // ================= Task 2: Companion gear rows & equipment slots UI =================
+    await run(() => {
+        const g = window.game;
+        g.meta.companions.wolf = { unlocked: true, tier: 1, bondXp: 0 };
+        g.meta.companions.golem = { unlocked: true, tier: 1, bondXp: 0 };
+        g.meta.partySlots = 2;
+        g.meta.party = ['wolf', 'golem'];
+        g.meta.companionGear = { frostfang_bite: 2, pack_leader_harness: 2 };
+        g.meta.arsenal = {};
+        g.startGame('warrior');
+        g.ui.closeAllModals();
+        g.transition = null;
+        g.level = 4;
+        g.runSeed = 31;
+        g.shopOffer = null;
+        g.player.gold = 800;
+        g.enemies = [];
+        g.emitHud();
+        g.openShop();
+    });
+    await page.waitForTimeout(350);
+
+    r = await run(() => {
+        const sec = document.querySelector('[data-shop-section="gear"]');
+        const rows = [...sec.querySelectorAll('[data-gear-row]')].map(el => el.getAttribute('data-gear-row'));
+        const wolfRow = sec.querySelector('[data-gear-row="wolf"]');
+        const golemRow = sec.querySelector('[data-gear-row="golem"]');
+        const wSlot = wolfRow?.querySelector('[data-gear-slot="weapon"]');
+        const aSlot = wolfRow?.querySelector('[data-gear-slot="armor"]');
+        const golemEmpty = golemRow?.querySelector('[data-gear-empty]');
+        const wolfOffers = wolfRow ? [...wolfRow.querySelectorAll('.stock__item[data-stock]')].map(b => b.dataset.stock) : [];
+        return {
+            rows,
+            wolfTitle: wolfRow?.querySelector('.shop-gear-row__name')?.textContent?.trim() || wolfRow?.textContent?.slice(0, 40) || '',
+            hasWeaponSlot: !!wSlot,
+            hasArmorSlot: !!aSlot,
+            weaponEmpty: wSlot ? !wSlot.hasAttribute('data-gear-id') && /Weapon/i.test(wSlot.textContent) : false,
+            armorEmpty: aSlot ? !aSlot.hasAttribute('data-gear-id') && /Armou?r/i.test(aSlot.textContent) : false,
+            wolfOffers,
+            golemEmptyText: golemEmpty?.textContent?.trim() || '',
+        };
+    });
+    check(
+        'task2: gear rows match party in party order',
+        JSON.stringify(r.rows) === JSON.stringify(['wolf', 'golem']) && /Spirit Wolf/.test(r.wolfTitle),
+        JSON.stringify(r)
+    );
+    check(
+        'task2: empty equipment slots show outline label Weapon & Armour and offers sit inside row',
+        r.hasWeaponSlot && r.hasArmorSlot && r.weaponEmpty && r.armorEmpty
+            && r.wolfOffers.includes('frostfang_bite') && r.wolfOffers.includes('pack_leader_harness'),
+        JSON.stringify(r)
+    );
+    check(
+        'task2: companion with no unlocked gear shows Hub Menagerie message',
+        r.golemEmptyText === "Unlock gear for Bulwark Golem in the Hub's Menagerie.",
+        JSON.stringify(r)
+    );
+
+    // Purchase weapon -> slot fills immediately with icon, name, tooltip + status stays in sticky bar
+    await page.click('[data-gear-row="wolf"] [data-stock="frostfang_bite"]');
+    await page.waitForTimeout(200);
+    r = await run(() => {
+        const wSlot = document.querySelector('[data-gear-row="wolf"] [data-gear-slot="weapon"]');
+        const aSlot = document.querySelector('[data-gear-row="wolf"] [data-gear-slot="armor"]');
+        const card = document.querySelector('[data-gear-row="wolf"] [data-stock="frostfang_bite"]');
+        const status = document.querySelector('[data-shop-bar] [role="status"]');
+        return {
+            gearId: wSlot?.getAttribute('data-gear-id') || null,
+            slotText: wSlot?.textContent?.trim() || '',
+            slotTitle: wSlot?.getAttribute('title') || '',
+            slotAria: wSlot?.getAttribute('aria-label') || '',
+            armorStillEmpty: aSlot ? !aSlot.hasAttribute('data-gear-id') : false,
+            cardDisabled: !!card?.disabled,
+            cardOn: !!card?.classList.contains('stock__item--on'),
+            statusText: status?.textContent?.trim() || '',
+        };
+    });
+    check(
+        'task2: buying fills weapon slot with name & tooltip, marks card worn/disabled, keeps status in sticky bar',
+        r.gearId === 'frostfang_bite'
+            && /Frostfang Bite/.test(r.slotText)
+            && /chill/i.test(r.slotTitle)
+            && /chill/i.test(r.slotAria)
+            && r.armorStillEmpty
+            && r.cardDisabled
+            && r.cardOn
+            && /Frostfang Bite/.test(r.statusText),
+        JSON.stringify(r)
+    );
+
     check('no page errors', errors.length === 0, errors.join('; '));
 } finally {
     await browser.close();

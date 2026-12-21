@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Home, RotateCcw, Flame, Play as PlayIcon, Settings as SettingsIcon, Star, LogOut, Skull, HelpCircle, Share2, Check, Package, Utensils, Sparkles, Tag, Shield, Swords, Heart } from 'lucide-react';
+import { Camera, Home, RotateCcw, Flame, Play as PlayIcon, Settings as SettingsIcon, Star, LogOut, Skull, HelpCircle, Share2, Check, Package, Utensils, Sparkles, Tag, Shield, Swords, Heart, Plus } from 'lucide-react';
 import { useStore, ui } from '../bridge/store.js';
 import { getEngine } from '../bridge/engine.js';
-import { Modal, ItemGlyph, GameIcon, itemStatLine, formatTime, depthCode } from './ui.jsx';
+import { Modal, ItemGlyph, GameIcon, ROMAN, itemStatLine, formatTime, depthCode } from './ui.jsx';
 import SkillGlyph from './SkillGlyph.jsx';
 import HowToPlayModal from './HowToPlayModal.jsx';
 import SupportPrompt from './SupportPrompt.jsx';
@@ -63,7 +63,7 @@ function StockCard({ it, gold, onBuy, owned = 0, worn = false, forName = '' }) {
     return (
         <button
             type="button"
-            className={`stock__item${worn ? ' stock__item--on' : ''}${poor ? ' stock__item--poor' : ''}`}
+            className={`stock__item${(worn || it.equipped) ? ' stock__item--on' : ''}${poor ? ' stock__item--poor' : ''}`}
             data-stock={it.id}
             title={fullDesc}
             disabled={locked || !afford}
@@ -88,19 +88,95 @@ function StockCard({ it, gold, onBuy, owned = 0, worn = false, forName = '' }) {
     );
 }
 
+function CompanionGearSlot({ slot, item, glowing = false }) {
+    const slotLabel = slot === 'weapon' ? 'Weapon' : 'Armour';
+    if (item) {
+        const tierLabel = ROMAN[item.tier] || item.tier;
+        const tooltip = `${item.name} (Tier ${tierLabel}): ${item.text}`;
+        return (
+            <div
+                className={`shop-gear-slot shop-gear-slot--filled${glowing ? ' shop-gear-slot--glow' : ''}`}
+                data-gear-slot={slot}
+                data-gear-id={item.id}
+                role="img"
+                title={tooltip}
+                aria-label={`${slotLabel}: ${item.name}, Tier ${tierLabel}. ${item.text}`}
+            >
+                <span className="shop-gear-slot__box" aria-hidden="true">
+                    <GameIcon glyph={item.icon} />
+                </span>
+                <span className="shop-gear-slot__label">{item.name}</span>
+            </div>
+        );
+    }
+    return (
+        <div
+            className="shop-gear-slot shop-gear-slot--empty"
+            data-gear-slot={slot}
+            role="img"
+            title={`Empty ${slotLabel.toLowerCase()} slot`}
+            aria-label={`${slotLabel}: empty`}
+        >
+            <span className="shop-gear-slot__box" aria-hidden="true">
+                <Plus size={20} />
+            </span>
+            <span className="shop-gear-slot__label">{slotLabel}</span>
+        </div>
+    );
+}
+
+function CompanionGearRow({ row, gold, onBuy, filledSlot }) {
+    const showSlots = row.hasUnlocked || !!(row.equipped?.weapon || row.equipped?.armor) || row.offers.length > 0;
+    return (
+        <div className="shop-gear-row" data-gear-row={row.cid}>
+            <div className="shop-gear-row__head">
+                <span className="shop-gear-row__icon" aria-hidden="true"><GameIcon glyph={row.icon} /></span>
+                <span className="shop-gear-row__name">{row.name}</span>
+                {showSlots && row.offers.length > 0 && <span className="shop-gear-row__sale-label">For sale</span>}
+            </div>
+            {showSlots ? (
+                <div className="shop-gear-row__body">
+                    <div className="shop-gear-slots" aria-label={`${row.name} equipment slots`}>
+                        <CompanionGearSlot slot="weapon" item={row.equipped?.weapon} glowing={filledSlot === `${row.cid}:weapon`} />
+                        <CompanionGearSlot slot="armor" item={row.equipped?.armor} glowing={filledSlot === `${row.cid}:armor`} />
+                    </div>
+                    {row.offers.length > 0 ? (
+                        <div className={`shop-gear-row__sale${row.offers.length > 1 ? ' shop-gear-row__sale--multi' : ''}`}>
+                            <div className="stock">
+                                {row.offers.map(it => (
+                                    <StockCard key={it.id} it={it} gold={gold} onBuy={onBuy} />
+                                ))}
+                            </div>
+                        </div>
+                    ) : (
+                        <p className="shop-gear-row__empty muted">No gear on offer this floor.</p>
+                    )}
+                </div>
+            ) : (
+                <p className="shop-gear-row__empty muted" data-gear-empty>
+                    Unlock gear for {row.name} in the Hub&apos;s Menagerie.
+                </p>
+            )}
+        </div>
+    );
+}
+
 function Shop({ bark }) {
     const engine = getEngine();
     const hud = useStore(s => s.hud);
     const [msg, setMsg] = useState(null);
     const [target, setTarget] = useState(null);
     const [arrivedSec, setArrivedSec] = useState(null);
+    const [filledSlot, setFilledSlot] = useState(null);
     const barRef = useRef(null);
     const rerollRef = useRef(null);
     const arriveTimerRef = useRef(null);
+    const glowTimerRef = useRef(null);
     const stock = engine.getShopStock();
     const gold = hud ? hud.gold : 0;
     const carried = (hud && hud.consumables) || {};
     const party = stock.party || [];
+    const gearRows = stock.gearByCompanion || [];
     const treats = stock.beastmasterSupplies || [];
     const collars = stock.collars || [];
     const revives = stock.revives || [];
@@ -108,10 +184,26 @@ function Shop({ bark }) {
     const showCollars = collars.length > 0 && party.length > 0;
     const showRevive = revives.length > 0;
     const collarTarget = party.find(c => c.cid === target) || party.find(c => !c.down) || party[0] || null;
-    const buy = id => setMsg(engine.buyShopItem(id));
+
+    const isReducedMotion = () => (
+        (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+        || (typeof document !== 'undefined' && document.documentElement.classList.contains('reduce-motion'))
+    );
+
+    const buy = id => {
+        const gearItem = (stock.gear || []).find(x => x.id === id);
+        const res = engine.buyShopItem(id);
+        setMsg(res);
+        if (res && res.ok && gearItem && !isReducedMotion()) {
+            if (glowTimerRef.current) clearTimeout(glowTimerRef.current);
+            setFilledSlot(`${gearItem.companion}:${gearItem.slot}`);
+            glowTimerRef.current = setTimeout(() => setFilledSlot(null), 650);
+        }
+    };
 
     useEffect(() => () => {
         if (arriveTimerRef.current) clearTimeout(arriveTimerRef.current);
+        if (glowTimerRef.current) clearTimeout(glowTimerRef.current);
     }, []);
 
     useEffect(() => {
@@ -153,11 +245,6 @@ function Shop({ bark }) {
         document.addEventListener('keydown', onKeyDown);
         return () => document.removeEventListener('keydown', onKeyDown);
     }, []);
-
-    const isReducedMotion = () => (
-        (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-        || (typeof document !== 'undefined' && document.documentElement.classList.contains('reduce-motion'))
-    );
 
     const jumpTo = id => {
         const el = document.getElementById(`shop-sec-${id}`);
@@ -338,7 +425,21 @@ function Shop({ bark }) {
                 arrived={arrivedSec === 'gear'}
                 hint="Weapons and armour for your party."
             >
-                {stock.gear.length > 0 ? renderGrid(stock.gear) : <p className="muted">No companion gear on offer this floor.</p>}
+                {gearRows.length > 0 ? (
+                    <div className="shop-gear-rows">
+                        {gearRows.map(row => (
+                            <CompanionGearRow
+                                key={row.cid}
+                                row={row}
+                                gold={gold}
+                                onBuy={buy}
+                                filledSlot={filledSlot}
+                            />
+                        ))}
+                    </div>
+                ) : (
+                    <p className="muted">No companions in your party.</p>
+                )}
             </ShopSection>
 
             <ShopSection
