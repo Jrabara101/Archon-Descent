@@ -34,7 +34,7 @@ function metaDefaults() {
         achievements: {}, stats: {}, titles: [],
         classKills: {}, bestDepthByClass: {}, deathsBy: {}, loadoutPresets: {}, tutorialsSeen: [],
         companions: { wolf: { unlocked: true, tier: 1, bondXp: 0 } }, partySlots: 1, party: ['wolf'],
-        companionGear: {}, arsenal: {}
+        companionGear: {}, arsenal: {}, floorsSeen: []
     };
 }
 

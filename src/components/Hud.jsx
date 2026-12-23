@@ -467,6 +467,9 @@ function TopBar({ hud, onCharacter }) {
                             <Target size={13} aria-hidden="true" /> {hud.bounty.name}{hud.bounty.progress ? ` ${hud.bounty.progress}` : ''}{hud.bounty.failed ? ' · failed' : ''}
                         </span>
                     )}
+                    {hud.floorChip && (
+                        <span className="topbar__floor" title={hud.floorChip.rule}>{hud.floorChip.text}</span>
+                    )}
                 </div>
                 <Vitals hud={hud} />
             </div>

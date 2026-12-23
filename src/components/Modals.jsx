@@ -814,6 +814,21 @@ function Route({ nextLevel, offer }) {
     );
 }
 
+function FloorIntro({ name, rule, counter }) {
+    useEffect(() => {
+        const onKey = e => { e.preventDefault(); e.stopPropagation(); ui.closeModal('floorIntro'); };
+        document.addEventListener('keydown', onKey, true);
+        return () => document.removeEventListener('keydown', onKey, true);
+    }, []);
+    return (
+        <Modal title={name} tone="gold" className="floor-intro"
+            actions={<button className="btn btn--primary" onClick={() => ui.closeModal('floorIntro')}>Got it</button>}>
+            <p className="floor-intro__rule">{rule}</p>
+            <p className="floor-intro__counter muted">{counter}</p>
+        </Modal>
+    );
+}
+
 function PauseMenu({ depth, classType, lvl, timeMs, canSave }) {
     const engine = getEngine();
     const [view, setView] = useState('menu');
@@ -956,7 +971,7 @@ function HowToPlayHost({ preRun = false, classType = 'warrior' }) {
 
 const MODALS = {
     talent: TalentDraft, shop: Shop, blackMarket: BlackMarket, anvil: Anvil, forge: Forge, route: Route,
-    pause: PauseMenu, howToPlay: HowToPlayHost, death: Death, bossRushVictory: BossRushVictory, trialVictory: TrialVictory, epilogue: Epilogue,
+    pause: PauseMenu, howToPlay: HowToPlayHost, death: Death, bossRushVictory: BossRushVictory, trialVictory: TrialVictory, epilogue: Epilogue, floorIntro: FloorIntro,
 };
 
 export default function ModalHost() {

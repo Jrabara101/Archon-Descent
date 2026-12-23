@@ -35,10 +35,30 @@ const TERRAIN_REACTIONS = [
     'Currents carry anyone, foes included.',
 ];
 
-function TerrainCodex() {
+function TerrainCodex({ meta, engine }) {
     const tiles = Object.entries(TERRAIN_INFO);
+    const floors = engine && engine.floorRegistry ? engine.floorRegistry() : [];
+    const seen = (meta && meta.floorsSeen) || [];
     return (
         <>
+            <h3 className="codex-section__title">Floor Atlas</h3>
+            <p className="codex__progress">{floors.filter(f => seen.includes(f.id)).length} of {floors.length} floor types found.</p>
+            <div className="codex-grid codex-grid--compact">
+                {floors.map(f => {
+                    const found = seen.includes(f.id);
+                    return (
+                        <article key={f.id} className="codex-card" data-codex-floor={f.id}>
+                            <header className="codex-card__head">
+                                <div className="codex-card__title"><h4>{found ? f.name : '???'}</h4></div>
+                            </header>
+                            {found
+                                ? <><p>{f.rule}</p><p className="muted">{f.counter}</p></>
+                                : <p className="muted">Not yet found. From B{String(f.minDepth).padStart(2, '0')}.</p>}
+                        </article>
+                    );
+                })}
+            </div>
+            <h3 className="codex-section__title">Terrain</h3>
             <p className="codex__progress">Hazards hurt everyone who steps on them, foes and companions included. Hover or long-press a tile in a run to see what it does.</p>
             <div className="codex-grid codex-grid--compact">
                 {tiles.map(([tile, info]) => (
@@ -428,7 +448,7 @@ export default function Codex({ params }) {
             <div id="codex-panel" className="codex__body" role="tabpanel" aria-labelledby={`codex-tab-${tab}`}>
                 <h2 className="sr-only">{activeLabel}</h2>
                 {tab === 'bestiary' && <Bestiary meta={meta} />}
-                {tab === 'terrain' && <TerrainCodex />}
+                {tab === 'terrain' && <TerrainCodex meta={meta} engine={engine} />}
                 {tab === 'companions' && <CompanionsCodex meta={meta} engine={engine} />}
                 {tab === 'arsenal' && <ArsenalCodex meta={meta} />}
                 {tab === 'market' && <BlackMarketCodex meta={meta} />}

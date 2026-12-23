@@ -40,6 +40,7 @@
 .topbar__biome { color: var(--muted); font-size: var(--fs-sm); font-weight: 600; }
 .topbar__time, .topbar__bounty { display: inline-flex; align-items: center; gap: 0.3rem; font-size: var(--fs-sm); color: var(--muted); }
 .topbar__bounty { color: var(--gold-soft); padding: 0.1rem 0.5rem; border: 1px solid rgba(234, 179, 8, 0.4); border-radius: 999px; }
+.topbar__floor { display: inline-flex; align-items: center; font-size: var(--fs-sm); color: var(--text); padding: 0.1rem 0.5rem; border: 1px dashed rgba(148, 163, 184, 0.55); border-radius: 999px; white-space: nowrap; }
 .topbar__bounty--failed { color: var(--red); border-color: rgba(251, 113, 133, 0.4); text-decoration: line-through; }
 .topbar__actions { flex: none; display: flex; align-items: center; gap: var(--space-2); pointer-events: auto; }
 .topbar__gold { font-weight: 700; color: var(--gold-soft); margin-right: var(--space-2); white-space: nowrap; }

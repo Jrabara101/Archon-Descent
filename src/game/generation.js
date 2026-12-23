@@ -34,6 +34,18 @@ export const generationMethods = {
         return this.floorType ? floorById(this.floorType) : null;
     },
 
+    // First visit: an intro card with the rule and its counter; later visits: one log line.
+    announceFloor(floor) {
+        if (!Array.isArray(this.meta.floorsSeen)) this.meta.floorsSeen = [];
+        if (!this.meta.floorsSeen.includes(floor.id)) {
+            this.meta.floorsSeen.push(floor.id);
+            this.saveMeta();
+            this.ui.openModal('floorIntro', { id: floor.id, name: floor.name, rule: floor.rule, counter: floor.counter });
+        } else {
+            this.logMessage(`${floor.name}: ${floor.rule}`, 'log-system');
+        }
+    },
+
     // The registry this engine generates from (the Codex Floor Atlas and tests read it).
     floorRegistry() {
         return FLOORS;
@@ -189,6 +201,7 @@ export const generationMethods = {
             if (this.unstableFloor) this.logMessage('The ground here feels wrong — hazards shift without warning.', 'log-system');
             if (this.isGauntlet) this.logMessage('A straight, narrow gauntlet. No detours — just what\'s ahead.', 'log-combat-enemy');
             if (this.isBossArena) this.logMessage(`A powerful guardian blocks the way forward!`, 'log-combat-enemy');
+            if (floorModNow) this.announceFloor(floorModNow);
             this.checkStoryBeat();
 
             if (this.level === 5 && this.runStats) {
