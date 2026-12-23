@@ -6,7 +6,7 @@ import { hazardScale } from './progression.js';
 export const TILE = {
     WALL: 0, FLOOR: 1, STAIRS: 3, BREAKABLE: 4, SPIKES: 5, VAULT_DOOR: 6, LAVA: 7, WEB: 8,
     SECRET: 9, CLASS_WALL: 10, CHASM: 11, SWITCH: 12, LADDER_DOWN: 13, LADDER_UP: 14, CURRENT: 15,
-    CRACKED: 16, RIFT: 17,
+    CRACKED: 16, RIFT: 17, RAIL: 18,
 };
 
 // Floor objects that sit on a breakable tile (4), for the inspect label and the Codex.
@@ -16,11 +16,14 @@ export const OBJECT_INFO = {
     bloodbloom: { name: 'Bloodbloom', desc: 'Pick it to heal 20% of max HP.' },
     brazier: { name: 'Brazier', desc: 'Bump it to light it. Its light freezes the Watcher.' },
     bell: { name: 'Alarm bell', desc: 'A sentry that reaches it wakes the keep. Smash it (2 hits) to silence it.' },
+    cart: { name: 'Ore cart', desc: 'Bump it from behind and it rolls along the rails, hurting everyone in its path.' },
+    lever: { name: 'Lever', desc: 'Bump it to flip its junction.' },
+    ore_vein: { name: 'Ore vein', desc: 'Hit it three times for gold.' },
     ward_pillar: { name: 'Ward pillar', desc: 'Shields foes within 3 tiles. Break all four to unseal the stairs.' },
 };
 
 // Tiles a shove can land an actor on (hazards included: pushing a foe into lava is fair play).
-export const PUSH_LANDING = new Set([1, 5, 7, 8, 12, 15, 16, 17]);
+export const PUSH_LANDING = new Set([1, 5, 7, 8, 12, 15, 16, 17, 18]);
 
 // What a tile is and does, for the inspect label and the Codex. Walls, plain floor, secret walls
 // and class-locked walls have no entry: secret and class walls must pass for ordinary rock.
@@ -38,6 +41,7 @@ export const TERRAIN_INFO = {
     15: { name: 'Water current', desc: 'Carries anyone along its arrows.' },
     16: { name: 'Cracked bridge', desc: 'Breaks into the chasm after two crossings.' },
     17: { name: 'Rift pad', desc: 'Step on it to arrive at the pad with the same mark.' },
+    18: { name: 'Mine rail', desc: 'Ore carts roll along it. Arrows on a junction show where carts turn.' },
 };
 
 // Extra path cost, in tiles, for stepping onto a hazard. Currents cost nothing.
@@ -226,7 +230,7 @@ export const terrainMethods = {
     hitFloorObject(d, by = this.player) {
         const floor = this.currentFloor && this.currentFloor();
         if (floor && floor.hitObject && floor.hitObject(this, d, by)) return true;
-        const who = by === this.player ? 'You' : by.name;
+        const who = !by ? 'The blast' : by === this.player ? 'You' : by.name; // no bumper: a barrel blast
         if (d.type === 'puffcap') { this.burstPuffcap(d); return true; }
         if (d.type === 'thornvine') {
             d.hp = (d.hp || 1) - 1;

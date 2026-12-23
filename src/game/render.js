@@ -96,6 +96,8 @@ export const renderMethods = {
         const startX = Math.max(0, Math.floor(camX)); const endX = Math.min(this.mapWidth, Math.ceil(camX + this.viewWidth));
         const startY = Math.max(0, Math.floor(camY)); const endY = Math.min(this.mapHeight, Math.ceil(camY + this.viewHeight));
 
+        const artFloor = this.currentFloor && this.currentFloor();
+        const drawTileHook = artFloor && artFloor.drawTile; // floors with their own tiles and objects (Old Mine Rails)
         for (let y = startY; y < endY; y++) {
             for (let x = startX; x < endX; x++) {
                 if (this.fog[y][x] === 0) {
@@ -103,7 +105,9 @@ export const renderMethods = {
                     continue;
                 }
                 const tile = this.map[y][x]; const variant = this.tileVariants[y][x];
-                if (tile === 1 || tile === 5) { // Floor or Spikes
+                if (drawTileHook && artFloor.drawTile(this, this.ctx, tile, x, y, x*this.tileSize+ox, y*this.tileSize+oy, this.tileSize, variant)) {
+                    // drawn by the floor
+                } else if (tile === 1 || tile === 5) { // Floor or Spikes
                     this.ctx.drawImage(this.textures.floorCanvas, (variant%4)*this.tileSize, 0, this.tileSize, this.tileSize, x*this.tileSize+ox, y*this.tileSize+oy, this.tileSize, this.tileSize);
                     if (tile === 5) { // Draw Spikes - up, retracted, or retracted with a rising warning
                         const phase = spikePhase(this.trapStates[`${x},${y}`]);

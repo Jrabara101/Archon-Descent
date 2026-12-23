@@ -634,7 +634,7 @@ export const combatMethods = {
                 if (tx < 0 || tx >= this.mapWidth || ty < 0 || ty >= this.mapHeight) continue;
                 const t = this.map[ty][tx];
                 if (FLAMMABLE_TILES.has(t) || this.flammableObjectAt(tx, ty)) this.igniteTile(tx, ty, 'an exploding barrel');
-                else if (t === 4 && BLAST_BREAKS.has(t)) this.breakDestructibleAt(tx, ty);
+                else if (t === 4 && BLAST_BREAKS.has(t)) this.breakDestructibleAt(tx, ty, null); // null: a blast, not a bump
                 else if (t === 9 && BLAST_BREAKS.has(t)) this.openSecretWallAt(tx, ty);
             }
         }
@@ -1504,8 +1504,9 @@ export const combatMethods = {
         if (obj && this.hitFloorObject && this.hitFloorObject(obj, by)) return;
         const dIdx = this.destructibles.findIndex(d => d.x === targetX && d.y === targetY);
         const isBarrel = dIdx !== -1 && this.destructibles[dIdx].type === 'barrel';
+        const under = dIdx !== -1 ? this.destructibles[dIdx].under : undefined;
         if (dIdx !== -1) this.destructibles.splice(dIdx, 1);
-        this.map[targetY][targetX] = 1;
+        this.map[targetY][targetX] = under !== undefined ? under : 1; // a barrel on mine rail leaves the rail
         if (isBarrel) {
             this.explodeBarrel(targetX, targetY);
         } else {
