@@ -17,6 +17,7 @@ export const OBJECT_INFO = {
     brazier: { name: 'Brazier', desc: 'Bump it to light it. Its light freezes the Watcher.' },
     bell: { name: 'Alarm bell', desc: 'A sentry that reaches it wakes the keep. Smash it (2 hits) to silence it.' },
     cart: { name: 'Ore cart', desc: 'Bump it from behind and it rolls along the rails, hurting everyone in its path.' },
+    hunter_seal: { name: 'Hunter seal', desc: 'Touch it to weaken the Hunter.' },
     lever: { name: 'Lever', desc: 'Bump it to flip its junction.' },
     ore_vein: { name: 'Ore vein', desc: 'Hit it three times for gold.' },
     ward_pillar: { name: 'Ward pillar', desc: 'Shields foes within 3 tiles. Break all four to unseal the stairs.' },

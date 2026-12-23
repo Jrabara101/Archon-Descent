@@ -372,7 +372,7 @@ export const renderMethods = {
                     this.ctx.beginPath(); this.ctx.arc(0, 0, radius + 4, 0, Math.PI*2); this.ctx.stroke();
                     this.ctx.shadowBlur = 0; this.ctx.lineWidth = 1;
                 }
-                this.ctx.font = enemy.isBoss ? '20px "Outfit"' : '14px "Outfit"'; this.ctx.textAlign = 'center'; this.ctx.fillText(enemy.icon, 0, 5);
+                this.ctx.font = enemy.isBoss ? '20px "Outfit"' : enemy.hunter ? '18px "Outfit"' : '14px "Outfit"'; this.ctx.textAlign = 'center'; this.ctx.fillText(enemy.icon, 0, 5); // the Hunter at 1.25x
                 this.ctx.restore();
 
                 if (!enemy.dying) {
