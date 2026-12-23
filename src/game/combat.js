@@ -228,6 +228,7 @@ export const combatMethods = {
                 enemy.x = nx; enemy.y = ny;
                 this.spawnFootstepDust(nx, ny);
                 this.checkPlayerTrapTrigger(enemy);
+                this.enterTile(enemy);
             } else if (this.blocksLine(nx, ny)) {
                 this.applyStatus(enemy, 'stun', 1, { source: src });
                 this.spawnDamageNumber(enemy.x, enemy.y, 'SLAM!', '#7dd3fc');
@@ -721,6 +722,7 @@ export const combatMethods = {
                 if (isDiag) enemy.diagDebt = (enemy.diagDebt || 0) + 4;
                 walked = true;
                 this.checkPlayerTrapTrigger(enemy);
+                this.enterTile(enemy);
             }
         }
         if (!walked && --s.wait <= 0) {
@@ -923,6 +925,7 @@ export const combatMethods = {
                     this.spawnFootstepDust(enemy.x, enemy.y);
                     enemy.x = best.x; enemy.y = best.y;
                     if (isDiag) enemy.diagDebt = (enemy.diagDebt || 0) + 4;
+                    this.enterTile(enemy);
                 }
                 return;
             }
@@ -1068,6 +1071,7 @@ export const combatMethods = {
                     enemy.x = next.x; enemy.y = next.y;
                     if (isDiag) enemy.diagDebt = (enemy.diagDebt || 0) + 4;
                     this.checkPlayerTrapTrigger(enemy);
+                    this.enterTile(enemy);
                 }
             }
         }
@@ -1154,7 +1158,7 @@ export const combatMethods = {
                     (x, y) => this.map[y][x] === 6, undefined,
                     { allowDiagonal: true, isCornerSolid: (x, y) => this.isDiagonalCornerSolid(x, y), tileCost: this.hazardPathCost(a) }
                 );
-                if (path.length > 0 && !(path[0].x === leader.x && path[0].y === leader.y) && !(path[0].x === this.player.x && path[0].y === this.player.y)) { a.x = path[0].x; a.y = path[0].y; }
+                if (path.length > 0 && !(path[0].x === leader.x && path[0].y === leader.y) && !(path[0].x === this.player.x && path[0].y === this.player.y)) { a.x = path[0].x; a.y = path[0].y; this.enterTile(a); }
             }
         }
         if (this.isCompanionLeading && this.isCompanionLeading() && this.heroAiTurn) {
@@ -1360,8 +1364,12 @@ export const combatMethods = {
         if (moved > 0) {
             actor.path = [];
             this.spawnFootstepDust(actor.x, actor.y);
-            this.logMessage(isHero ? (moved > 1 ? 'The current drags you along!' : 'The current shoves you aside.') : `The current sweeps ${actor.name} along!`, 'log-system');
-            if (this.pickupAllAt) this.pickupAllAt(actor.x, actor.y);
+            const isEnemy = this.enemies.includes(actor);
+            if (!isEnemy || (this.fog[actor.y] && this.fog[actor.y][actor.x] === 2)) {
+                this.logMessage(isHero ? (moved > 1 ? 'The current drags you along!' : 'The current shoves you aside.') : `The current sweeps ${actor.name} along!`, 'log-system');
+            }
+            // Only the party picks up loot where the current drops it
+            if (!isEnemy && (isHero || actor.type === 'companion') && this.pickupAllAt) this.pickupAllAt(actor.x, actor.y);
         }
     },
 
@@ -1693,36 +1701,8 @@ export const combatMethods = {
         sfx.playStep();
 
         const steppedTile = this.map[targetY][targetX];
-        if (steppedTile === 5) {
-            const trap = this.trapStates[`${targetX},${targetY}`];
-            if (!trap || trap.active) {
-                if (this.relics.includes('frost_walker')) {
-                    this.logMessage('Your charm turns the spikes aside.', 'log-system');
-                } else {
-                    this.lastAttacker = 'a spike trap';
-                    const dmg = this.damagePlayer(this.hazardDamage(5));
-                    this.triggerHitFlash(this.player); this.resetGhostDelay(this.player);
-                    this.logMessage('Stepped on spikes!', 'log-combat-enemy');
-                    sfx.playHurt();
-                    this.spawnDamageNumber(targetX, targetY, `-${dmg}`, '#fb7185');
-                }
-            }
-        } else if (steppedTile === 7) {
-            let base = this.hazardDamage(8);
-            if (this.relics.includes('frost_walker')) base = Math.ceil(base / 2);
-            this.lastAttacker = 'a lava pool';
-            const dmg = this.damagePlayer(base);
-            this.triggerHitFlash(this.player); this.resetGhostDelay(this.player);
-            this.logMessage('The lava scorches you!', 'log-combat-enemy');
-            sfx.playHurt();
-            this.spawnDamageNumber(targetX, targetY, `-${dmg}`, '#f97316');
-        } else if (steppedTile === 8) {
-            if (this.relics.includes('frost_walker')) {
-                this.logMessage('The webs cannot grip your frost-touched boots.', 'log-system');
-            } else {
-                if (!this.hasStatus(this.player, 'chill')) this.logMessage('Sticky webs cling to you, chilling your movement!', 'log-system');
-                this.applyStatus(this.player, 'chill', 3);
-            }
+        if (steppedTile === 5 || steppedTile === 7 || steppedTile === 8 || steppedTile === 15) {
+            this.enterTile(this.player);
         } else if (steppedTile === 12) {
             const link = this.switchLinks && this.switchLinks[`${targetX},${targetY}`];
             if (link && this.map[link.y] && this.map[link.y][link.x] === 6) {
@@ -1731,8 +1711,6 @@ export const combatMethods = {
                 this.triggerCameraShake(5, 150);
                 this.logMessage('A switch clicks — the opposite vault unseals!', 'log-loot');
             }
-        } else if (steppedTile === 15) {
-            this.rideCurrent();
         } else if (steppedTile === 13 || steppedTile === 14) {
             const link = this.shaftLinks && this.shaftLinks[`${targetX},${targetY}`];
             if (link) {

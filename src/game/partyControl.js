@@ -271,20 +271,8 @@ export const partyControlMethods = {
         sfx.playStep();
 
         const steppedTile = this.map[targetY][targetX];
-        if (steppedTile === 5) {
-            const trap = this.trapStates[`${targetX},${targetY}`];
-            if (!trap || trap.active) {
-                const dmg = this.damageCompanion(c, this.hazardDamage(5), 'a spike trap');
-                if (dmg > 0) this.logMessage(`${c.name} stepped on spikes for ${dmg}!`, 'log-combat-enemy');
-                sfx.playHurt();
-            }
-        } else if (steppedTile === 7) {
-            const dmg = this.damageCompanion(c, this.hazardDamage(8), 'a lava pool');
-            if (dmg > 0) this.logMessage(`Lava scorches ${c.name} for ${dmg}!`, 'log-combat-enemy');
-            sfx.playHurt();
-        } else if (steppedTile === 8) {
-            this.applyStatus(c, 'chill', 2);
-            this.logMessage(`${c.name} tangles in sticky webs!`, 'log-system');
+        if (steppedTile === 5 || steppedTile === 7 || steppedTile === 8 || steppedTile === 15) {
+            this.enterTile(c);
         } else if (steppedTile === 12) {
             const link = this.switchLinks && this.switchLinks[`${targetX},${targetY}`];
             if (link && this.map[link.y] && this.map[link.y][link.x] === 6) {
@@ -293,8 +281,6 @@ export const partyControlMethods = {
                 this.triggerCameraShake(5, 150);
                 this.logMessage('A switch clicks — the opposite vault unseals!', 'log-loot');
             }
-        } else if (steppedTile === 15) {
-            this.rideCurrentFor(c);
         } else if (steppedTile === 13 || steppedTile === 14) {
             const link = this.shaftLinks && this.shaftLinks[`${targetX},${targetY}`];
             if (link) {
@@ -449,7 +435,7 @@ export const partyControlMethods = {
             this.map, this.mapWidth, this.mapHeight, actor, target, blockers,
             (x, y) => !isRoamerPassableTile(this.map[y]?.[x]),
             undefined,
-            { allowDiagonal: true, isCornerSolid: (x, y) => this.isDiagonalCornerSolid(x, y) }
+            { allowDiagonal: true, isCornerSolid: (x, y) => this.isDiagonalCornerSolid(x, y), tileCost: this.hazardPathCost(actor) }
         );
         const next = path[0];
         if (!next) {
@@ -461,6 +447,7 @@ export const partyControlMethods = {
         if ((this.allies || []).some(a => a !== actor && a.x === next.x && a.y === next.y)) return false;
         actor.x = next.x;
         actor.y = next.y;
+        this.enterTile(actor);
         return true;
     },
 

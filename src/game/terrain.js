@@ -1,5 +1,6 @@
 // Terrain rules shared by the player, companions and enemies (Stage 0, terrain groundwork).
 // Pure data and rules up top; the game mixin (terrainMethods) below them.
+import { sfx } from './audio.js';
 
 export const TILE = {
     WALL: 0, FLOOR: 1, STAIRS: 3, BREAKABLE: 4, SPIKES: 5, VAULT_DOOR: 6, LAVA: 7, WEB: 8,
@@ -65,5 +66,90 @@ export const terrainMethods = {
             if (tile === TILE.SPIKES && !isSpikeDangerous(this.trapStates && this.trapStates[`${x},${y}`])) return 0;
             return cost;
         };
+    },
+
+    // Apply the tile an actor has just moved onto: spikes, lava, webs and currents, for the
+    // player, companions, other allies and enemies alike. Switches and ladders stay with the
+    // movers that already handle them. A current ride applies the landing tile once.
+    enterTile(actor, { fromCurrent = false } = {}) {
+        if (!actor || actor.dying || !this.map) return;
+        const x = actor.x, y = actor.y;
+        const tile = this.map[y] && this.map[y][x];
+        if (tile !== TILE.SPIKES && tile !== TILE.LAVA && tile !== TILE.WEB && tile !== TILE.CURRENT) return;
+        if (resistsTile(actor, tile)) return;
+        if (tile === TILE.CURRENT) {
+            if (fromCurrent) return;
+            this.rideCurrentFor(actor);
+            if (actor.x !== x || actor.y !== y) this.enterTile(actor, { fromCurrent: true });
+            return;
+        }
+        // Spikes hurt only while up; the one-turn warning only steers pathing.
+        if (tile === TILE.SPIKES && spikePhase(this.trapStates && this.trapStates[`${x},${y}`]) !== 'up') return;
+        if (actor === this.player) { this.heroEnterHazard(tile, x, y); return; }
+        if (this.enemies && this.enemies.includes(actor)) { this.enemyEnterHazard(actor, tile, x, y); return; }
+        this.allyEnterHazard(actor, tile);
+    },
+
+    heroEnterHazard(tile, x, y) {
+        const frost = Array.isArray(this.relics) && this.relics.includes('frost_walker');
+        if (tile === TILE.SPIKES) {
+            if (frost) { this.logMessage('Your charm turns the spikes aside.', 'log-system'); return; }
+            this.lastAttacker = 'a spike trap';
+            const dmg = this.damagePlayer(this.hazardDamage(5));
+            this.triggerHitFlash(this.player); this.resetGhostDelay(this.player);
+            this.logMessage('Stepped on spikes!', 'log-combat-enemy');
+            sfx.playHurt();
+            this.spawnDamageNumber(x, y, `-${dmg}`, '#fb7185');
+        } else if (tile === TILE.LAVA) {
+            let base = this.hazardDamage(8);
+            if (frost) base = Math.ceil(base / 2);
+            this.lastAttacker = 'a lava pool';
+            const dmg = this.damagePlayer(base);
+            this.triggerHitFlash(this.player); this.resetGhostDelay(this.player);
+            this.logMessage('The lava scorches you!', 'log-combat-enemy');
+            sfx.playHurt();
+            this.spawnDamageNumber(x, y, `-${dmg}`, '#f97316');
+        } else if (tile === TILE.WEB) {
+            if (frost) { this.logMessage('The webs cannot grip your frost-touched boots.', 'log-system'); return; }
+            if (!this.hasStatus(this.player, 'chill')) this.logMessage('Sticky webs cling to you, chilling your movement!', 'log-system');
+            this.applyStatus(this.player, 'chill', 3);
+        }
+    },
+
+    // Enemies take hazard damage straight (hazards ignore DEF, wards and marks); death is
+    // reaped by the next checkEnemyDeaths, with killedBy naming the hazard.
+    enemyEnterHazard(enemy, tile, x, y) {
+        const seen = this.fog && this.fog[y] && this.fog[y][x] === 2;
+        if (tile === TILE.WEB) {
+            if (seen && !this.hasStatus(enemy, 'chill')) this.logMessage(`${enemy.name} is caught in sticky webs!`, 'log-system');
+            this.applyStatus(enemy, 'chill', 3);
+            return;
+        }
+        const spikes = tile === TILE.SPIKES;
+        const dmg = this.hazardDamage(spikes ? 5 : 8);
+        enemy.hp -= dmg;
+        if (enemy.hp <= 0) enemy.killedBy = spikes ? 'a spike trap' : 'a lava pool';
+        this.triggerHitFlash(enemy); this.resetGhostDelay(enemy);
+        this.spawnDamageNumber(x, y, `-${dmg}`, spikes ? '#fb7185' : '#f97316');
+        if (seen) this.logMessage(spikes ? `${enemy.name} steps on spikes!` : `The lava scorches ${enemy.name}!`, 'log-combat-player');
+    },
+
+    // Companions take hazard damage; pets, rescued and spectral allies are only slowed and carried.
+    allyEnterHazard(ally, tile) {
+        const isCompanion = ally.type === 'companion';
+        if (tile === TILE.WEB) {
+            this.applyStatus(ally, 'chill', 2);
+            this.logMessage(`${ally.name} tangles in sticky webs!`, 'log-system');
+            return;
+        }
+        if (!isCompanion) return;
+        if (tile === TILE.SPIKES) {
+            const dmg = this.damageCompanion(ally, this.hazardDamage(5), 'a spike trap');
+            if (dmg > 0) this.logMessage(`${ally.name} stepped on spikes for ${dmg}!`, 'log-combat-enemy');
+        } else {
+            const dmg = this.damageCompanion(ally, this.hazardDamage(8), 'a lava pool');
+            if (dmg > 0) this.logMessage(`Lava scorches ${ally.name} for ${dmg}!`, 'log-combat-enemy');
+        }
+        sfx.playHurt();
     },
 };

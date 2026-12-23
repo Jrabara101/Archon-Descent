@@ -1,0 +1,152 @@
+// Stage 0 terrain: hazards affect enemies and companions, biome natives resist, currents carry once.
+// Usage: node tests/terrainHazards.mjs [url]   (default http://localhost:5174/)
+import { launchBrowser } from './browser.mjs';
+
+const browser = await launchBrowser();
+const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+const errors = [];
+page.on('pageerror', e => errors.push('pageerror: ' + e.message));
+await page.goto(process.argv[2] || 'http://localhost:5174/');
+await page.waitForFunction(() => !!window.game, null, { timeout: 20000 });
+
+let failed = 0;
+const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ' :: ' + detail}`); if (!ok) failed++; };
+
+await page.evaluate(() => {
+    const g = window.game;
+    // A blank, fully visible arena: every tile wall except the cells carved by the case.
+    window.__arena = (cells, player) => {
+        g.startGame('warrior'); g.ui.closeAllModals(); g.transition = null;
+        g.level = 7; g.enemies = []; g.allies = []; g.relics = []; g.talents = [];
+        g.chests = []; g.shrines = []; g.destructibles = []; g.itemsOnGround = []; g.secretWalls = [];
+        g.trapStates = {}; g.currents = {}; g.zones = []; g.playerTraps = []; g.captives = [];
+        for (let y = 0; y < g.mapHeight; y++) for (let x = 0; x < g.mapWidth; x++) { g.map[y][x] = 0; g.fog[y][x] = 2; }
+        for (const [x, y, t] of cells) g.map[y][x] = t;
+        g.player.x = g.player.visualX = player.x; g.player.y = g.player.visualY = player.y;
+        g.player.hp = g.player.maxHp = 100000; g.player.path = [];
+        g.updateFOV = () => {};
+        for (let y = 0; y < g.mapHeight; y++) for (let x = 0; x < g.mapWidth; x++) g.fog[y][x] = 2;
+    };
+    window.__foe = (x, y, extra = {}) => {
+        const e = { x, y, visualX: x, visualY: y, name: 'Goblin', hp: 500, maxHp: 500, atk: 1, def: 0, xpReward: 1,
+            icon: 'x', color: '#fff', codexKey: 'goblin_scout', ai: 'melee', statuses: [], aware: true, elite: false, affixes: [],
+            hitFlash: 0, knockX: 0, knockY: 0, ghostHp: 500, ghostDelay: 0, dying: false, deathTimer: 0, wardCharge: 0, wardCooldown: 0, combatTurns: 0, ...extra };
+        g.enemies.push(e); return e;
+    };
+    // Horizontal corridor y=10 from x0..x1 with optional special tiles.
+    window.__corridor = (x0, x1, specials = {}) => {
+        const cells = [];
+        for (let x = x0; x <= x1; x++) cells.push([x, 10, specials[x] ?? 1]);
+        return cells;
+    };
+    window.__withRandom = (v, fn) => { const r = Math.random; Math.random = () => v; try { return fn(); } finally { Math.random = r; } };
+    window.__logText = () => (document.querySelector('.game-log, #log, [class*="log"]')?.innerText || '');
+});
+
+// 1. Enemy walks onto lava in a 1-wide corridor (the only way to the player).
+const c1 = await page.evaluate(() => {
+    const g = window.game;
+    window.__arena(window.__corridor(4, 10, { 7: 7 }), { x: 10, y: 10 });
+    const e = window.__foe(6, 10);
+    window.__withRandom(0.5, () => g.processEnemyAI());
+    return { x: e.x, hp: e.hp, lavaDrop: 500 - e.hp, hazard8: g.hazardDamage(8) };
+});
+check('enemy walks onto lava and is burned', c1.x === 7 && c1.hp < 500, JSON.stringify(c1));
+const lavaDrop = c1.lavaDrop;
+
+// 2. Enemy detours around lava in an open room.
+const c2 = await page.evaluate(() => {
+    const g = window.game;
+    const cells = [];
+    for (let y = 8; y <= 12; y++) for (let x = 4; x <= 12; x++) cells.push([x, y, 1]);
+    cells.push([8, 10, 7]);
+    window.__arena(cells, { x: 12, y: 10 });
+    const e = window.__foe(4, 10);
+    let touched = false;
+    for (let i = 0; i < 6; i++) { window.__withRandom(0.5, () => g.processEnemyAI()); if (g.map[e.y][e.x] === 7) touched = true; }
+    return { touched, hp: e.hp, at: [e.x, e.y] };
+});
+check('enemy detours around lava when it can', !c2.touched && c2.hp === 500, JSON.stringify(c2));
+
+// 3. A lava kill is reaped with credit.
+const c3 = await page.evaluate(() => {
+    const g = window.game;
+    window.__arena(window.__corridor(4, 10, { 7: 7 }), { x: 10, y: 10 });
+    const e = window.__foe(6, 10, { hp: 1, maxHp: 1, ghostHp: 1, name: 'Lava Victim' });
+    const logs = [];
+    const orig = g.logMessage.bind(g);
+    g.logMessage = (t, c) => { logs.push(t); return orig(t, c); };
+    try { window.__withRandom(0.5, () => g.processEnemyAI()); } finally { g.logMessage = orig; }
+    return { dying: e.dying, killedBy: e.killedBy, logs };
+});
+check('lava kill is reaped with credit', c3.dying === true && c3.killedBy === 'a lava pool' && c3.logs.some(l => /lava/i.test(l)) && c3.logs.some(l => /Vanquished Lava Victim/.test(l)), JSON.stringify(c3));
+
+// 4. Lava Orcs and bosses ignore lava.
+const c4 = await page.evaluate(() => {
+    const g = window.game;
+    window.__arena(window.__corridor(4, 10, { 7: 7 }), { x: 10, y: 10 });
+    const orc = window.__foe(6, 10, { codexKey: 'lava_orc', name: 'Lava Orc' });
+    window.__withRandom(0.5, () => g.processEnemyAI());
+    const orcOut = { x: orc.x, hp: orc.hp };
+    window.__arena(window.__corridor(4, 10, { 7: 7 }), { x: 10, y: 10 });
+    const boss = window.__foe(6, 10, { isBoss: true, name: 'Test Boss' });
+    g.enterTile && (boss.x = 7, g.enterTile(boss));
+    return { orc: orcOut, boss: { x: boss.x, hp: boss.hp } };
+});
+check('lava orc walks on lava unharmed', c4.orc.x === 7 && c4.orc.hp === 500, JSON.stringify(c4.orc));
+check('bosses ignore lava', c4.boss.hp === 500 && c4.boss.x === 7, JSON.stringify(c4.boss));
+
+// 5. A companion following through a lava corridor takes damage.
+const c5 = await page.evaluate(() => {
+    const g = window.game;
+    window.__arena(window.__corridor(4, 12, { 7: 7 }), { x: 9, y: 10 });
+    const c = g.makeCompanion('wolf', 5);
+    c.x = c.visualX = 6; c.y = c.visualY = 10;
+    g.allies.push(c);
+    const before = c.hp;
+    window.__withRandom(0.5, () => g.companionTurn(c));
+    return { x: c.x, before, hp: c.hp };
+});
+check('companion AI takes lava damage', c5.x === 7 && c5.hp < c5.before, JSON.stringify(c5));
+
+// 6. A current carries an enemy onto lava, which burns it once.
+const c6 = await page.evaluate(() => {
+    const g = window.game;
+    window.__arena(window.__corridor(4, 10, { 6: 15, 7: 7 }), { x: 10, y: 10 });
+    g.currents['6,10'] = { dx: 1, dy: 0 };
+    const e = window.__foe(5, 10);
+    window.__withRandom(0.5, () => g.processEnemyAI());
+    return { x: e.x, lost: 500 - e.hp, items: g.itemsOnGround.length };
+});
+check('current carries an enemy onto lava once', c6.x === 7 && c6.lost === lavaDrop, JSON.stringify({ ...c6, lavaDrop }));
+
+// 7. Player behaviour unchanged: Frostwalker halves lava.
+const c7 = await page.evaluate(() => {
+    const g = window.game;
+    window.__arena(window.__corridor(4, 10, { 7: 7 }), { x: 6, y: 10 });
+    g.relics = ['frost_walker'];
+    const before = g.player.hp;
+    window.__withRandom(0.5, () => g.executeTurn(1, 0));
+    return { x: g.player.x, lost: before - g.player.hp, expect: Math.ceil(g.hazardDamage(8) / 2) };
+});
+check('player with Frostwalker takes half lava damage', c7.x === 7 && c7.lost === c7.expect, JSON.stringify(c7));
+
+// 8. Webs chill enemies; Void foes ignore webs.
+const c8 = await page.evaluate(() => {
+    const g = window.game;
+    window.__arena(window.__corridor(4, 10, { 7: 8 }), { x: 10, y: 10 });
+    const e = window.__foe(6, 10);
+    window.__withRandom(0.5, () => g.processEnemyAI());
+    const goblinChilled = e.x === 7 && g.hasStatus(e, 'chill');
+    window.__arena(window.__corridor(4, 10, { 7: 8 }), { x: 10, y: 10 });
+    const v = window.__foe(6, 10, { codexKey: 'void_spawn', name: 'Void Spawn' });
+    window.__withRandom(0.5, () => g.processEnemyAI());
+    return { goblinChilled, voidChilled: g.hasStatus(v, 'chill'), voidX: v.x };
+});
+check('webs chill enemies', c8.goblinChilled, JSON.stringify(c8));
+check('void foes ignore webs', c8.voidX === 7 && !c8.voidChilled, JSON.stringify(c8));
+
+check('no page errors', errors.length === 0, errors.join(' | '));
+await browser.close();
+console.log(failed ? `\n${failed} FAILED` : '\nALL PASS');
+process.exit(failed ? 1 : 0);
