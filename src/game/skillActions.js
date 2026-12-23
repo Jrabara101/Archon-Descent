@@ -530,8 +530,7 @@ export const SKILL_ACTIONS = {
         if (ctx.t5) this.applyStatus(enemy, 'stun', 2);
         applyArsenalSkillStatus(this, 'charge', enemy);
         // Heavy knockback: the enemy is shoved one tile back if there is room
-        const px = enemy.x + n.x, py = enemy.y + n.y;
-        if (enemy.hp > 0 && !enemy.isBoss && this.isFreeSpawnTile(px, py)) { enemy.x = px; enemy.y = py; this.enterTile(enemy); }
+        if (enemy.hp > 0 && !enemy.isBoss) this.pushActor(enemy, n.x, n.y, 'your charge');
         this.triggerHitFlash(enemy); this.triggerKnockback(enemy, p.x, p.y, KNOCK.heavy); this.resetGhostDelay(enemy);
         this.spawnDamageNumber(enemy.x, enemy.y, `-${dmg}`, '#ef4444');
         this.skillFx('charge', ctx, { from: { x: fromX, y: fromY }, to: { x: p.x, y: p.y }, hit: { x: enemy.x, y: enemy.y } });

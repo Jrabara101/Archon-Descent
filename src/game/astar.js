@@ -73,7 +73,7 @@ export class AStar {
             const nIdx = ny * width + nx;
             if (nIdx === startIdx) { canReachEnd = true; break; }
             const t = map[ny][nx];
-            if (t === 0 || t === 4 || t === 9 || t === 10) continue;
+            if (t === 0 || t === 4 || t === 9 || t === 10 || t === 11) continue; // chasm: never walked through
             if (avoidMask && avoidMask[nIdx]) continue;
             if (isBlocked && isBlocked(nx, ny)) continue;
             canReachEnd = true;
@@ -166,6 +166,7 @@ export class AStar {
                 if (closed[nIdx]) continue;
                 const tile = map[ny][nx];
                 if (tile === 0 || tile === 4 || tile === 9 || tile === 10) continue; // Wall, Destructible, Secret, Class-Locked
+                if (tile === 11 && nIdx !== endIdx) continue; // Chasm: only ever a deliberate destination
                 if (dx !== 0 && dy !== 0 && cornerSolid(cx + dx, cy) && cornerSolid(cx, cy + dy)) continue;
                 if (nIdx !== endIdx) {
                     if (avoidMask && avoidMask[nIdx]) continue;

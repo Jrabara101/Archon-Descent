@@ -1,7 +1,7 @@
 import { CAPTIVE_BARKS, CAPTIVE_CLASS_BARKS, CAPTIVE_ACT_LINES, CLASS_WALL_VERBS, AFFIX_NAMES, GUARDIAN_INTERVAL, RANGER_SHOT } from './data.js';
 import { sfx, music } from './audio.js';
 import { AStar } from './astar.js';
-import { FLAMMABLE_TILES, BLAST_BREAKS } from './terrain.js';
+import { FLAMMABLE_TILES, BLAST_BREAKS, PUSH_LANDING } from './terrain.js';
 import { computeHit, hazardScale, scaleMinion } from './progression.js';
 import { ENCHANT_MAP, UNDEAD_KEYS, findReaction } from './anvilData.js';
 
@@ -227,12 +227,8 @@ export const combatMethods = {
             const dx = Math.sign(enemy.x - from.x), dy = Math.sign(enemy.y - from.y);
             if (dx === 0 && dy === 0) return;
             const nx = enemy.x + dx, ny = enemy.y + dy;
-            if (this.isFreeSpawnTile(nx, ny)) {
-                enemy.x = nx; enemy.y = ny;
-                this.spawnFootstepDust(nx, ny);
-                this.checkPlayerTrapTrigger(enemy);
-                this.enterTile(enemy);
-            } else if (this.blocksLine(nx, ny)) {
+            const pushed = this.pushActor(enemy, dx, dy, 'a gust of wind');
+            if (pushed === 'blocked' && this.blocksLine(nx, ny)) {
                 this.applyStatus(enemy, 'stun', 1, { source: src });
                 this.spawnDamageNumber(enemy.x, enemy.y, 'SLAM!', '#7dd3fc');
             }
@@ -550,7 +546,9 @@ export const combatMethods = {
                     this.logMessage(`${enemy.name} bursts, scarring the floor.`, 'log-combat-enemy');
                 }
 
-                if (enemy.isBoss) {
+                if (enemy.noDrop) {
+                    // Lost to the chasm: the XP counts, the loot falls with it
+                } else if (enemy.isBoss) {
                     const item = this.generateProceduralItem('legendary');
                     item.x = enemy.x; item.y = enemy.y; item.popZ = 0; item.popVz = 5;
                     this.itemsOnGround.push(item);
@@ -575,7 +573,7 @@ export const combatMethods = {
                         this.logMessage('The champion was hoarding a relic!', 'log-loot');
                     }
                 }
-                if (!enemy.isBoss) { this.companionPilfer(enemy); this.companionKillKit(enemy); } // Nyx; Chompers, Sporeling
+                if (!enemy.isBoss && !enemy.noDrop) { this.companionPilfer(enemy); this.companionKillKit(enemy); } // Nyx; Chompers, Sporeling
                 // Burst, sound, and shake fire on the pop frame (see popEnemy in the game loop)
                 this.checkLevelUp();
             }
@@ -616,6 +614,14 @@ export const combatMethods = {
                 if (dmg > 0) this.spawnDamageNumber(c.x, c.y, `-${dmg}`, '#fb7185');
             }
         });
+
+        // On floors with blastPush (Sundered Span) the blast shoves everyone around it one tile outward
+        const blastFloor = this.currentFloor && this.currentFloor();
+        if (blastFloor && blastFloor.blastPush) {
+            const near = a => a && !a.dying && !a.down && a.hp > 0 && Math.max(Math.abs(a.x - x), Math.abs(a.y - y)) === 1;
+            [...this.enemies.filter(near), ...(this.allies || []).filter(near)]
+                .forEach(a => this.pushActor(a, Math.sign(a.x - x), Math.sign(a.y - y), 'an exploding barrel'));
+        }
 
         // The blast sets webs alight, breaks crates (chaining barrels) and cracks secret walls open
         for (let dy = -1; dy <= 1; dy++) {
@@ -1288,6 +1294,65 @@ export const combatMethods = {
     },
 
     // An open floor tile nobody stands on: no living enemy, not the player, no ally.
+    // Shove an actor one tile. Onto chasm it falls; onto open ground (hazards included) it moves.
+    // The hero and guardians are never shoved. Returns 'moved', 'fell' or 'blocked'.
+    pushActor(actor, dx, dy, source = '') {
+        if (!actor || actor === this.player || actor.isBoss || actor.dying || actor.down || actor.hp <= 0) return 'blocked';
+        if (dx === 0 && dy === 0) return 'blocked';
+        const nx = actor.x + dx, ny = actor.y + dy;
+        const t = this.map[ny] && this.map[ny][nx];
+        if (t === 11) return this.fallIntoChasm(actor, nx, ny, source);
+        if (!PUSH_LANDING.has(t)) return 'blocked';
+        const taken = (this.player.x === nx && this.player.y === ny)
+            || this.enemies.some(e => !e.dying && e.x === nx && e.y === ny)
+            || (this.allies || []).some(a => a.x === nx && a.y === ny);
+        if (taken) return 'blocked';
+        actor.x = nx; actor.y = ny;
+        if (this.spawnFootstepDust) this.spawnFootstepDust(nx, ny);
+        if (!actor.type) this.checkPlayerTrapTrigger(actor);
+        this.enterTile(actor);
+        return 'moved';
+    },
+
+    // Foes die to the fall (XP, no loot). Companions are hauled back up, knocked down, beside the leader.
+    fallIntoChasm(actor, x, y, source = '') {
+        const visible = this.fog[y] && this.fog[y][x] === 2;
+        if (!actor.type) {
+            actor.x = x; actor.y = y;
+            actor.hp = 0; actor.killedBy = 'a fall'; actor.noDrop = true;
+            if (visible) this.logMessage(`${actor.name} falls into the chasm!`, 'log-combat-player');
+            return 'fell';
+        }
+        const leader = (this.getActiveLeader && this.getActiveLeader()) || this.player;
+        const spot = this.freeTileBeside(leader.x, leader.y) || { x: leader.x, y: leader.y };
+        actor.x = actor.visualX = spot.x; actor.y = actor.visualY = spot.y;
+        if (actor.type === 'companion') {
+            this.knockDownCompanion(actor, source || 'a fall');
+            this.logMessage(`${actor.name} is pulled back up, badly hurt.`, 'log-combat-enemy');
+        }
+        return 'fell';
+    },
+
+    freeTileBeside(cx, cy) {
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+            const x = cx + dx, y = cy + dy;
+            if (!this.map[y] || this.map[y][x] !== 1) continue;
+            if ((this.player.x === x && this.player.y === y) || this.enemies.some(e => !e.dying && e.x === x && e.y === y)
+                || (this.allies || []).some(a => a.x === x && a.y === y)) continue;
+            return { x, y };
+        }
+        return null;
+    },
+
+    // Floors with a fall cost (Sundered Span): the drop takes a share of max HP, never the last point.
+    applyFloorFallDamage() {
+        const floor = this.currentFloor && this.currentFloor();
+        if (!floor || !floor.fallDamage) return;
+        const loss = Math.round(this.player.maxHp * floor.fallDamage);
+        this.player.hp = Math.max(1, this.player.hp - loss);
+        this.spawnDamageNumber(this.player.x, this.player.y, `-${loss}`, '#fb7185');
+    },
+
     isFreeSpawnTile(x, y) {
         if (!this.map[y] || this.map[y][x] !== 1) return false;
         if (this.player && this.player.x === x && this.player.y === y) return false;
@@ -1614,6 +1679,7 @@ export const combatMethods = {
         if (tile === 11 && !this.chasmFalling) {
             this.chasmFalling = true;
             this.logMessage('The floor gives way beneath you!', 'log-system');
+            this.applyFloorFallDamage();
             this.triggerCameraShake(10, 250);
             sfx.playHurt();
             this.startLevelTransition(() => {

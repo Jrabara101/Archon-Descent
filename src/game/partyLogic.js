@@ -19,7 +19,7 @@ const POI_PRIORITY = Object.freeze({
 
 // Tiles an AI Search roamer may step through (never walls, crates, locked doors,
 // secret/class walls, chasms, vertical shaft ladders, or currents).
-const ROAMER_PASSABLE = new Set([1, 3, 5, 7, 8, 12]);
+const ROAMER_PASSABLE = new Set([1, 3, 5, 7, 8, 12, 16, 17]);
 
 export function isRoamerPassableTile(tile) {
     return ROAMER_PASSABLE.has(tile);

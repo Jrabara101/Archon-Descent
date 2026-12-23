@@ -6,7 +6,11 @@ import { hazardScale } from './progression.js';
 export const TILE = {
     WALL: 0, FLOOR: 1, STAIRS: 3, BREAKABLE: 4, SPIKES: 5, VAULT_DOOR: 6, LAVA: 7, WEB: 8,
     SECRET: 9, CLASS_WALL: 10, CHASM: 11, SWITCH: 12, LADDER_DOWN: 13, LADDER_UP: 14, CURRENT: 15,
+    CRACKED: 16, RIFT: 17,
 };
+
+// Tiles a shove can land an actor on (hazards included: pushing a foe into lava is fair play).
+export const PUSH_LANDING = new Set([1, 5, 7, 8, 12, 15, 16, 17]);
 
 // What a tile is and does, for the inspect label and the Codex. Walls, plain floor, secret walls
 // and class-locked walls have no entry: secret and class walls must pass for ordinary rock.
@@ -22,6 +26,7 @@ export const TERRAIN_INFO = {
     13: { name: 'Ladder down', desc: 'Climbs down to a hidden chamber.' },
     14: { name: 'Ladder up', desc: 'Climbs back up to the main floor.' },
     15: { name: 'Water current', desc: 'Carries anyone along its arrows.' },
+    16: { name: 'Cracked bridge', desc: 'Breaks into the chasm after two crossings.' },
 };
 
 // Extra path cost, in tiles, for stepping onto a hazard. Currents cost nothing.

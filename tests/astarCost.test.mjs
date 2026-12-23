@@ -42,3 +42,18 @@ test('a costed search that runs out of budget falls back to the plain path', () 
     const p = AStar.findPath(big, W, H, { x: 5, y: 5 }, { x: 55, y: 5 }, [], null, 300, { allowDiagonal: true, tileCost: cost });
     assert.ok(p.length > 0, 'costed search still returns a path');
 });
+
+test('chasm tiles are never walked through, only targeted as the end tile', () => {
+    const m = [
+        [1, 1, 1, 1, 1],
+        [1, 11, 11, 11, 1],
+        [1, 1, 1, 1, 1],
+    ];
+    // Crossing the chasm row is never needed: the path goes around through floor.
+    const p = AStar.findPath(m, 5, 3, { x: 0, y: 1 }, { x: 4, y: 1 }, [], null, undefined, { allowDiagonal: true });
+    assert.ok(p.length > 0 && !p.some(s => m[s.y][s.x] === 11));
+    // With no way around, there is no path over the void.
+    assert.deepEqual(AStar.findPath([[1, 11, 1]], 3, 1, { x: 0, y: 0 }, { x: 2, y: 0 }), []);
+    // A chasm can still be the destination (a deliberate step into it).
+    assert.deepEqual(AStar.findPath([[1, 11]], 2, 1, { x: 0, y: 0 }, { x: 1, y: 0 }), [{ x: 1, y: 0 }]);
+});

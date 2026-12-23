@@ -161,6 +161,21 @@ export const renderMethods = {
                     const px = x*this.tileSize+ox, py = y*this.tileSize+oy;
                     this.ctx.fillStyle = '#020309'; this.ctx.fillRect(px, py, this.tileSize, this.tileSize);
                     this.ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)'; this.ctx.strokeRect(px+3, py+3, this.tileSize-6, this.tileSize-6);
+                } else if (tile === 16) { // Cracked bridge: hairline cracks, more of them once it has been crossed
+                    const px = x*this.tileSize+ox, py = y*this.tileSize+oy, T = this.tileSize;
+                    const left = this.floorState && this.floorState.cracks ? this.floorState.cracks[`${x},${y}`] : 2;
+                    this.ctx.drawImage(this.textures.floorCanvas, (variant%4)*T, 0, T, T, px, py, T, T);
+                    this.ctx.save();
+                    this.ctx.strokeStyle = 'rgba(15, 10, 8, 0.85)'; this.ctx.lineWidth = 1.5;
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(px + T*0.15, py + T*0.3); this.ctx.lineTo(px + T*0.45, py + T*0.45); this.ctx.lineTo(px + T*0.55, py + T*0.8);
+                    this.ctx.moveTo(px + T*0.45, py + T*0.45); this.ctx.lineTo(px + T*0.85, py + T*0.35);
+                    if (left !== undefined && left < 2) {
+                        this.ctx.moveTo(px + T*0.2, py + T*0.85); this.ctx.lineTo(px + T*0.5, py + T*0.62); this.ctx.lineTo(px + T*0.9, py + T*0.75);
+                        this.ctx.moveTo(px + T*0.6, py + T*0.1); this.ctx.lineTo(px + T*0.55, py + T*0.42);
+                    }
+                    this.ctx.stroke();
+                    this.ctx.restore();
                 } else if (tile === 12) { // Mirror-vault floor switch
                     const px = x*this.tileSize+ox, py = y*this.tileSize+oy;
                     this.ctx.drawImage(this.textures.floorCanvas, (variant%4)*this.tileSize, 0, this.tileSize, this.tileSize, px, py, this.tileSize, this.tileSize);

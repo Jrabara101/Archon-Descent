@@ -130,12 +130,13 @@ const i5 = await page.evaluate(async () => {
     return {
         tab: !!document.querySelector('[data-codex-tab="terrain"]'),
         cards: document.querySelectorAll('[data-codex-terrain]').length,
+        expected: Object.keys((await import('/src/game/terrain.js')).TERRAIN_INFO).length,
         guardians: text.includes('Bosses ignore all hazards.') && text.includes('Drowned foes are not carried by currents.') && !text.includes('ride currents freely'),
         fire: text.includes('Fire spreads along webs, one tile further each turn.'),
     };
 });
 check('the Codex has a Terrain tab', i5.tab, JSON.stringify(i5));
-check('the Terrain page lists all 11 terrains', i5.cards === 11, JSON.stringify(i5));
+check('the Terrain page lists every terrain', i5.cards >= 11 && i5.cards === i5.expected, JSON.stringify(i5));
 check('the Terrain page explains reactions and resistances', i5.guardians && i5.fire, JSON.stringify(i5));
 
 check('no page errors', errors.length === 0, errors.join(' | '));
