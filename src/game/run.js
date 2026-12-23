@@ -540,7 +540,7 @@ export const runMethods = {
             v: 3,
             level: this.level, player: this.player, inventory: this.inventory, equipped: this.equipped, bagBonus: this.bagBonus || 0,
             loadout: this.loadout,
-            zones: this.zones || [], smokeClouds: this.smokeClouds || [],
+            zones: this.zones || [], smokeClouds: this.smokeClouds || [], pendingIgnites: this.pendingIgnites || [],
             talents: this.talents, relics: this.relics,
             // lastTarget points at a live enemy object: never write it (it would duplicate the enemy into the save)
             allies: this.allies.map(a => { if (!a || !('lastTarget' in a)) return a; const { lastTarget, ...rest } = a; return rest; }),
@@ -662,6 +662,7 @@ export const runMethods = {
         // Field effects belong to this run only; one-turn skill flags never survive a reload
         this.zones = Array.isArray(data.zones) ? data.zones : [];
         this.smokeClouds = Array.isArray(data.smokeClouds) ? data.smokeClouds : [];
+        this.pendingIgnites = Array.isArray(data.pendingIgnites) ? data.pendingIgnites : [];
         this.spellCast = null; this.resetSlotCooldown = false;
         this.refreshSkillCooldowns();
 

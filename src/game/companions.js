@@ -582,6 +582,7 @@ export const companionMethods = {
     // Timed burning floor (a zone with no damage of its own): burns enemies standing on it, never the party.
     addBurningFloor(x, y, turns, source) {
         if (!this.zones) this.zones = [];
+        if (this.igniteTile) this.igniteTile(x, y, source); // fire on a web sets it alight
         const old = this.zones.find(z => z.burnFloor && z.x === x && z.y === y);
         if (old) { old.turns = Math.max(old.turns, turns); return; }
         this.zones.push({ x, y, r: 0, turns, dmg: 0, burnFloor: true, source });

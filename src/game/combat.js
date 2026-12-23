@@ -1,6 +1,7 @@
 import { CAPTIVE_BARKS, CAPTIVE_CLASS_BARKS, CAPTIVE_ACT_LINES, CLASS_WALL_VERBS, AFFIX_NAMES, GUARDIAN_INTERVAL, RANGER_SHOT } from './data.js';
 import { sfx, music } from './audio.js';
 import { AStar } from './astar.js';
+import { FLAMMABLE_TILES, BLAST_BREAKS } from './terrain.js';
 import { computeHit, hazardScale, scaleMinion } from './progression.js';
 import { ENCHANT_MAP, UNDEAD_KEYS, findReaction } from './anvilData.js';
 
@@ -606,20 +607,23 @@ export const combatMethods = {
             }
         });
 
-        // Chain-trigger neighboring barrels
+        (this.allies || []).forEach(c => {
+            if (c.type !== 'companion' || c.down) return;
+            if (Math.abs(c.x - x) <= 1 && Math.abs(c.y - y) <= 1) {
+                const dmg = this.damageCompanion(c, this.hazardDamage(18), 'an exploding barrel');
+                if (dmg > 0) this.spawnDamageNumber(c.x, c.y, `-${dmg}`, '#fb7185');
+            }
+        });
+
+        // The blast sets webs alight, breaks crates (chaining barrels) and cracks secret walls open
         for (let dy = -1; dy <= 1; dy++) {
             for (let dx = -1; dx <= 1; dx++) {
-                if (dx === 0 && dy === 0) continue;
                 const tx = x + dx, ty = y + dy;
                 if (tx < 0 || tx >= this.mapWidth || ty < 0 || ty >= this.mapHeight) continue;
-                if (this.map[ty][tx] === 4) {
-                    const idx = this.destructibles.findIndex(d => d.x === tx && d.y === ty && d.type === 'barrel');
-                    if (idx !== -1) {
-                        this.destructibles.splice(idx, 1);
-                        this.map[ty][tx] = 1;
-                        this.explodeBarrel(tx, ty);
-                    }
-                }
+                const t = this.map[ty][tx];
+                if (FLAMMABLE_TILES.has(t)) this.igniteTile(tx, ty, 'an exploding barrel');
+                else if (t === 4 && BLAST_BREAKS.has(t)) this.breakDestructibleAt(tx, ty);
+                else if (t === 9 && BLAST_BREAKS.has(t)) this.openSecretWallAt(tx, ty);
             }
         }
 
@@ -782,10 +786,19 @@ export const combatMethods = {
         const p = this.player;
         if (p && p.immuneTurns > 0) p.immuneTurns--;
         this.tickTitanWall();
+        // Fire spreads along webs one ring per turn, and burning actors light the web they stand on
+        this.tickWildfire();
+        this.igniteUnderBurningActors();
         // Holy zones (Consecration) burn every enemy standing inside
         if (this.zones && this.zones.length) {
             this.zones.forEach(z => {
                 if (z.sanctuary) { this.tickSanctuary(z); z.turns--; return; }
+                // Wildfire (from terrain) burns the party too; skill-made fire spares it
+                if (z.wildfire) {
+                    const inZone = a => a && !a.down && Math.abs(a.x - z.x) <= z.r && Math.abs(a.y - z.y) <= z.r;
+                    if (inZone(this.player)) this.applyStatus(this.player, 'burn', 3, { source: z.source });
+                    (this.allies || []).forEach(a => { if (inZone(a)) this.applyStatus(a, 'burn', 3, { source: z.source }); });
+                }
                 this.enemies.forEach(e => {
                     if (e.dying || e.hp <= 0 || Math.abs(e.x - z.x) > z.r || Math.abs(e.y - z.y) > z.r) return;
                     if (z.burnFloor) { this.applyStatus(e, 'burn', 3, { source: z.source }); return; }

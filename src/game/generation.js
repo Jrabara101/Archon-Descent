@@ -52,7 +52,7 @@ export const generationMethods = {
         this.captives = []; this.trapStates = {}; this.playerTraps = [];
         this.ambushTriggers = []; this.secretWalls = []; this.classLockedWalls = []; this.switchLinks = {};
         this.shaftLinks = {}; this.shaftChamber = null; this.currents = {};
-        this.smokeClouds = []; this.zones = [];
+        this.smokeClouds = []; this.zones = []; this.pendingIgnites = [];
         this.hordeTriggers = []; this.hordeState = null; this.hordeBreatherTimer = 0;
         this.activeBounty = null;
         this.allies = (this.allies || []).filter(a => a.type === 'pet' || a.type === 'companion');

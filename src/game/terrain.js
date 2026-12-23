@@ -134,6 +134,38 @@ export const terrainMethods = {
         if (seen) this.logMessage(spikes ? `${enemy.name} steps on spikes!` : `The lava scorches ${enemy.name}!`, 'log-combat-player');
     },
 
+    // Fire meets a flammable tile (webs): it burns away into a wildfire patch, and the fire
+    // reaches its neighbours next turn. Each web burns once, so a spread always ends.
+    igniteTile(x, y, source = 'wildfire') {
+        const tile = this.map && this.map[y] && this.map[y][x];
+        if (!FLAMMABLE_TILES.has(tile)) return false;
+        this.map[y][x] = TILE.FLOOR;
+        if (!this.zones) this.zones = [];
+        this.zones.push({ x, y, r: 0, turns: 3, dmg: 0, burnFloor: true, wildfire: true, source });
+        if (!this.pendingIgnites) this.pendingIgnites = [];
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+            if (dx || dy) this.pendingIgnites.push({ x: x + dx, y: y + dy });
+        }
+        if (this.fog && this.fog[y] && this.fog[y][x] === 2 && this.spawnShards) this.spawnShards(x, y, '#f97316');
+        return true;
+    },
+
+    // One ring of spread per turn: light everything queued last turn.
+    tickWildfire() {
+        const queue = this.pendingIgnites || [];
+        this.pendingIgnites = [];
+        for (const p of queue) this.igniteTile(p.x, p.y);
+    },
+
+    // Burning actors set alight the flammable tile they stand on.
+    igniteUnderBurningActors() {
+        const actors = [this.player, ...(this.allies || []), ...(this.enemies || []).filter(e => !e.dying)];
+        for (const a of actors) {
+            if (!a || !a.statuses || !a.statuses.some(s => s.type === 'burn')) continue;
+            this.igniteTile(a.x, a.y);
+        }
+    },
+
     // Companions take hazard damage; pets, rescued and spectral allies are only slowed and carried.
     allyEnterHazard(ally, tile) {
         const isCompanion = ally.type === 'companion';
