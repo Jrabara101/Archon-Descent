@@ -131,6 +131,7 @@ export const GUIDE_ENEMIES = [
             'Glowing red floor tiles warn of a heavy boss or Void Archon blast landing next turn — step off them immediately.',
             'Watch the floor: rhythmic spikes, scorching lava, chilling webs, and Drowned Depths currents that push you downstream.',
             'Fire Elementals burst on death, damaging adjacent tiles — finish them at range or brace your HP.',
+            'Hazards hurt your foes too: lure them through lava and spikes. Hover or long-press a tile to see what it does.',
         ],
     },
     {

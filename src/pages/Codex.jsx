@@ -9,9 +9,11 @@ import { arsenalFor, ARSENAL_DB } from '../game/arsenalData.js';
 import { ENCHANTS, REACTIONS } from '../game/anvilData.js';
 import { BLACK_MARKET_ITEMS, COLLAR_ITEMS, ROTATING_SUPPLIES, BEASTMASTER_SUPPLIES } from '../game/merchantData.js';
 import { MAX_TIER } from '../game/skillData.js';
+import { TERRAIN_INFO } from '../game/terrain.js';
 
 const TABS = [
     { id: 'bestiary', label: 'Bestiary' },
+    { id: 'terrain', label: 'Terrain' },
     { id: 'companions', label: 'Companions' },
     { id: 'arsenal', label: 'Arsenal & Forge' },
     { id: 'market', label: 'Black Market' },
@@ -26,6 +28,37 @@ const REACTION_DESC = {
     toxic_flare: { pair: 'Venom + Ember', desc: 'Detonates Poison in a 2-tile blast and spreads Burn.' },
     hemorrhage: { pair: 'Bloodletter + Void', desc: 'Doubles Bleed duration and triggers heavy haemorrhage damage.' }
 };
+
+const TERRAIN_REACTIONS = [
+    'Fire spreads along webs, one tile further each turn.',
+    'Explosions break crates and secret walls, and set webs alight.',
+    'Currents carry anyone, foes included.',
+];
+
+function TerrainCodex() {
+    const tiles = Object.entries(TERRAIN_INFO);
+    return (
+        <>
+            <p className="codex__progress">Hazards hurt everyone who steps on them, foes and companions included. Hover or long-press a tile in a run to see what it does.</p>
+            <div className="codex-grid codex-grid--compact">
+                {tiles.map(([tile, info]) => (
+                    <article key={tile} className="codex-card" data-codex-terrain={tile}>
+                        <header className="codex-card__head">
+                            <div className="codex-card__title"><h4>{info.name}</h4></div>
+                        </header>
+                        <p className="muted">{info.desc}</p>
+                    </article>
+                ))}
+            </div>
+            <h3 className="codex-section__title">Reactions</h3>
+            <ul className="codex-list">
+                {TERRAIN_REACTIONS.map(line => <li key={line}>{line}</li>)}
+            </ul>
+            <h3 className="codex-section__title">Who ignores what</h3>
+            <p className="muted">Lava Orcs and Fire Elementals ignore lava. Void foes and Hex Weavers ignore webs. Drowned foes ride currents freely. Guardians ignore all hazards.</p>
+        </>
+    );
+}
 
 function Bestiary({ meta }) {
     const keys = Object.keys(BESTIARY_DB);
@@ -395,6 +428,7 @@ export default function Codex({ params }) {
             <div id="codex-panel" className="codex__body" role="tabpanel" aria-labelledby={`codex-tab-${tab}`}>
                 <h2 className="sr-only">{activeLabel}</h2>
                 {tab === 'bestiary' && <Bestiary meta={meta} />}
+                {tab === 'terrain' && <TerrainCodex />}
                 {tab === 'companions' && <CompanionsCodex meta={meta} engine={engine} />}
                 {tab === 'arsenal' && <ArsenalCodex meta={meta} />}
                 {tab === 'market' && <BlackMarketCodex meta={meta} />}

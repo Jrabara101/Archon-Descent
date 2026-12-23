@@ -13,6 +13,13 @@ All notable changes to Archon's Descent are documented in this file.
 
 ### Added
 
+- **Hazards hurt everyone.** Enemies and AI companions now take damage from spikes and lava, get slowed by webs and get carried by currents, just like you. Lure foes across a spike trap or through lava. Lava Orcs and Fire Elementals ignore lava, Void foes and Hex Weavers ignore webs, Drowned foes ride currents freely, and Guardians ignore all hazards.
+- **Smarter paths.** Enemies, companions and tap-to-walk route around lava, raised spikes and webs when there's another way.
+- **Fire spreads along webs.** Fire that touches a web burns it away and spreads to the next web each turn. Wildfire burns anyone standing in it, you included.
+- **Bigger barrel blasts.** Exploding barrels now set webs alight, break crates, crack secret walls open (with their hidden cache) and hurt companions caught in the blast.
+- **Spike warning.** Spike traps show amber corner marks the turn before they rise.
+- **Inspect any tile.** Hover with the mouse, or press and hold on a touch screen, to see what a tile is and does.
+- **Codex: Terrain.** A new Codex page lists every terrain, how they react, and which foes ignore which hazards.
 - **Archon Hub: Upgrade all.** Every item you own with two or more tiers left (Stat Upgrades, Skills, Companions, Companion gear and Arsenal) has an **Upgrade all** button beside Upgrade. A confirmation shows the tiers you'll get, the cost and the souls you'll have left. It costs exactly what upgrading one tier at a time would. If you can't afford every tier, it goes as far as your souls allow and tells you what the rest costs.
 
 ### Fixed

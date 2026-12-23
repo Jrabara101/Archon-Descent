@@ -115,6 +115,22 @@ const i4 = await page.evaluate(async () => {
 });
 check('a short tap still walks the hero', i4.path > 0 || i4.at[0] !== i4.start[0], JSON.stringify(i4));
 
+// 5. The Codex has a Terrain page listing every terrain, the reactions and who resists what.
+const i5 = await page.evaluate(async () => {
+    window.game.ui.navigate('codex', { tab: 'terrain' });
+    await new Promise(r => setTimeout(r, 600));
+    const text = document.body.innerText;
+    return {
+        tab: !!document.querySelector('[data-codex-tab="terrain"]'),
+        cards: document.querySelectorAll('[data-codex-terrain]').length,
+        guardians: text.includes('Guardians ignore all hazards.'),
+        fire: text.includes('Fire spreads along webs, one tile further each turn.'),
+    };
+});
+check('the Codex has a Terrain tab', i5.tab, JSON.stringify(i5));
+check('the Terrain page lists all 11 terrains', i5.cards === 11, JSON.stringify(i5));
+check('the Terrain page explains reactions and resistances', i5.guardians && i5.fire, JSON.stringify(i5));
+
 check('no page errors', errors.length === 0, errors.join(' | '));
 await browser.close();
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASS');

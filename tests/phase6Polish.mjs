@@ -206,13 +206,15 @@ r = await run(() => {
         labelledBy: panel ? panel.getAttribute('aria-labelledby') : null
     };
 });
-check('Codex exposes all 7 tabs with WAI-ARIA roving tabIndex and panel wiring',
-    JSON.stringify(r.ids) === JSON.stringify(['bestiary', 'companions', 'arsenal', 'market', 'lore', 'achievements', 'history']) &&
-    JSON.stringify(r.tabIndexes) === JSON.stringify([0, -1, -1, -1, -1, -1, -1]) &&
+check('Codex exposes all 8 tabs with WAI-ARIA roving tabIndex and panel wiring',
+    JSON.stringify(r.ids) === JSON.stringify(['bestiary', 'terrain', 'companions', 'arsenal', 'market', 'lore', 'achievements', 'history']) &&
+    JSON.stringify(r.tabIndexes) === JSON.stringify([0, -1, -1, -1, -1, -1, -1, -1]) &&
     r.controlsOk && r.labelledBy === 'codex-tab-bestiary', JSON.stringify(r));
 
-// ArrowRight from Bestiary moves to Companions
+// ArrowRight from Bestiary moves to Terrain, then to Companions
 await page.focus('[data-codex-tab="bestiary"]');
+await page.keyboard.press('ArrowRight');
+await page.waitForSelector('[data-codex-terrain]', { timeout: 5000 });
 await page.keyboard.press('ArrowRight');
 await page.waitForSelector('[data-codex-companion]', { timeout: 5000 });
 r = await run(() => ({
