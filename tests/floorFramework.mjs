@@ -90,7 +90,7 @@ const r4 = await page.evaluate(() => {
     };
     const a = pass(), b = pass();
     g.dailyMode = false;
-    return { same: JSON.stringify(a) === JSON.stringify(b), anyFloor: a.some(s => s.startsWith('test')), a: a.map(s => s.slice(0, 12)) };
+    return { same: JSON.stringify(a) === JSON.stringify(b), anyFloor: a.some(s => !s.startsWith('null')), a: a.map(s => s.slice(0, 12)) };
 });
 check('Daily seed gives the same floors and maps', r4.same, JSON.stringify(r4));
 check('Daily rolls floor types', r4.anyFloor, JSON.stringify(r4.a));

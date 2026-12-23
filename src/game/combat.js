@@ -849,6 +849,8 @@ export const combatMethods = {
     // [old] 
     runEnemyAction(enemy) {
         const target = this.pickEnemyTarget(enemy) || this.player;
+        const turnFloor = this.currentFloor && this.currentFloor();
+        if (turnFloor && turnFloor.enemyTurn && turnFloor.enemyTurn(this, enemy, target)) return; // floor rules (leashes, the Watcher)
         const isCompTarget = target !== this.player;
         const dist = Math.hypot(target.x - enemy.x, target.y - enemy.y);
         const inView = !!(this.fog[enemy.y] && this.fog[enemy.y][enemy.x] === 2);
@@ -1636,6 +1638,9 @@ export const combatMethods = {
     },
 
     descendStairsAt(targetX, targetY) {
+        const stairFloor = this.currentFloor && this.currentFloor();
+        const sealedMsg = stairFloor && stairFloor.onStairs && stairFloor.onStairs(this);
+        if (sealedMsg) { this.logMessage(sealedMsg, 'log-system'); return false; }
         const guardian = this.isBossArena && this.enemies.find(e => e.isBoss);
         if (guardian) {
             this.logMessage(guardian.dying

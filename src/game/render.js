@@ -198,6 +198,7 @@ export const renderMethods = {
         this.renderAmbientMotes(ox, oy, startX, endX, startY, endY);
 
         this.renderFieldEffects(ox, oy);
+        this.renderFloorOverlay(ox, oy);
         this.renderRangerAim(ox, oy);
 
         // Telegraphs - pulsing fill with a shrinking border to count down the strike
@@ -764,14 +765,43 @@ export const renderMethods = {
         }
     },
 
+    // Floor-type overlays drawn over the map: ward links (Sealed Sanctum).
+    renderFloorOverlay(ox, oy) {
+        if (!this.floorType) return;
+        const ctx = this.ctx, T = this.tileSize;
+        const pillars = this.destructibles.filter(d => d.type === 'ward_pillar' && this.fog[d.y] && this.fog[d.y][d.x] === 2);
+        if (pillars.length) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(125, 211, 252, 0.55)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]);
+            if (!(this.settings && this.settings.reduceMotion)) ctx.lineDashOffset = -Date.now() * 0.02;
+            for (const p of pillars) {
+                for (const e of this.enemies) {
+                    if (e.dying || Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y)) > 3 || !this.fog[e.y] || this.fog[e.y][e.x] !== 2) continue;
+                    ctx.beginPath();
+                    ctx.moveTo(p.x * T + ox + T / 2, p.y * T + oy + T * 0.4);
+                    ctx.lineTo((e.visualX ?? e.x) * T + ox + T / 2, (e.visualY ?? e.y) * T + oy + T / 2);
+                    ctx.stroke();
+                }
+            }
+            ctx.restore();
+        }
+    },
+
     // Floor objects on a breakable tile that are not crates or barrels. Returns false for those.
     drawFloorObject(x, y, ox, oy, variant) {
         const d = this.destructibles.find(o => o.x === x && o.y === y);
-        if (!d || (d.type !== 'puffcap' && d.type !== 'thornvine' && d.type !== 'bloodbloom')) return false;
+        if (!d || (d.type !== 'puffcap' && d.type !== 'thornvine' && d.type !== 'bloodbloom' && d.type !== 'ward_pillar')) return false;
         const ctx = this.ctx, T = this.tileSize, px = x * T + ox, py = y * T + oy;
         ctx.drawImage(this.textures.floorCanvas, (variant % 4) * T, 0, T, T, px, py, T, T);
         ctx.save();
-        if (d.type === 'puffcap') { // a domed cap with pale spots
+        if (d.type === 'ward_pillar') { // a carved obelisk with a glowing rune; cracks show damage taken
+            ctx.fillStyle = '#334155'; ctx.fillRect(px + T * 0.3, py + T * 0.12, T * 0.4, T * 0.78);
+            ctx.fillStyle = '#475569'; ctx.fillRect(px + T * 0.22, py + T * 0.8, T * 0.56, T * 0.12);
+            ctx.fillStyle = `rgba(125, 211, 252, ${0.65 + 0.25 * Math.sin(Date.now() * 0.004)})`;
+            ctx.beginPath(); ctx.moveTo(px + T / 2, py + T * 0.28); ctx.lineTo(px + T * 0.6, py + T * 0.45); ctx.lineTo(px + T / 2, py + T * 0.62); ctx.lineTo(px + T * 0.4, py + T * 0.45); ctx.closePath(); ctx.fill();
+            if (d.hp < 3) { ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(px + T * 0.33, py + T * 0.2); ctx.lineTo(px + T * 0.45, py + T * 0.38); ctx.lineTo(px + T * 0.38, py + T * 0.55); ctx.stroke(); }
+            if (d.hp < 2) { ctx.beginPath(); ctx.moveTo(px + T * 0.67, py + T * 0.6); ctx.lineTo(px + T * 0.55, py + T * 0.72); ctx.lineTo(px + T * 0.62, py + T * 0.86); ctx.stroke(); }
+        } else if (d.type === 'puffcap') { // a domed cap with pale spots
             const swell = this.settings && this.settings.reduceMotion ? 0 : Math.sin(Date.now() * 0.003 + x + y) * 1.2;
             ctx.fillStyle = '#e7e5c6'; ctx.fillRect(px + T * 0.44, py + T * 0.5, T * 0.12, T * 0.32);
             ctx.fillStyle = '#65a30d';

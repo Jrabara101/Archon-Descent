@@ -14,6 +14,7 @@ export const OBJECT_INFO = {
     puffcap: { name: 'Puffcap', desc: 'Bursts into a poison cloud when anything steps beside it.' },
     thornvine: { name: 'Thornvine', desc: 'Blocks the way. Cut it twice or burn it.' },
     bloodbloom: { name: 'Bloodbloom', desc: 'Pick it to heal 20% of max HP.' },
+    ward_pillar: { name: 'Ward pillar', desc: 'Shields foes within 3 tiles. Break all four to unseal the stairs.' },
 };
 
 // Tiles a shove can land an actor on (hazards included: pushing a foe into lava is fair play).
@@ -211,6 +212,8 @@ export const terrainMethods = {
 
     // Bumping a floor object. Returns true when handled here (plants), false for crates and barrels.
     hitFloorObject(d, by = this.player) {
+        const floor = this.currentFloor && this.currentFloor();
+        if (floor && floor.hitObject && floor.hitObject(this, d, by)) return true;
         const who = by === this.player ? 'You' : by.name;
         if (d.type === 'puffcap') { this.burstPuffcap(d); return true; }
         if (d.type === 'thornvine') {
