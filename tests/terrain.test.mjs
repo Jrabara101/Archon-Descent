@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+    TILE,
+    TERRAIN_INFO,
+    HAZARD_PATH_COST,
+    FLAMMABLE_TILES,
+    BLAST_BREAKS,
+    resistsTile,
+    spikePhase,
+    isSpikeDangerous,
+} from '../src/game/terrain.js';
+
+test('spikePhase: missing or active is up, inactive with 1 turn left warns, else down', () => {
+    assert.equal(spikePhase(undefined), 'up');
+    assert.equal(spikePhase({ active: true, timer: 3 }), 'up');
+    assert.equal(spikePhase({ active: false, timer: 1 }), 'warn');
+    assert.equal(spikePhase({ active: false, timer: 2 }), 'down');
+    assert.equal(isSpikeDangerous({ active: false, timer: 1 }), true);
+    assert.equal(isSpikeDangerous({ active: false, timer: 3 }), false);
+});
+
+test('resistsTile: bosses resist all hazards; natives resist their biome hazard only', () => {
+    assert.equal(resistsTile({ isBoss: true }, TILE.LAVA), true);
+    assert.equal(resistsTile({ isBoss: true }, TILE.SPIKES), true);
+    assert.equal(resistsTile({ codexKey: 'lava_orc' }, TILE.LAVA), true);
+    assert.equal(resistsTile({ codexKey: 'lava_orc' }, TILE.WEB), false);
+    assert.equal(resistsTile({ codexKey: 'void_spawn' }, TILE.WEB), true);
+    assert.equal(resistsTile({ codexKey: 'siren' }, TILE.CURRENT), true);
+    assert.equal(resistsTile({ codexKey: 'goblin_scout' }, TILE.SPIKES), false);
+    assert.equal(resistsTile({}, TILE.LAVA), false);
+});
+
+test('tables: hazard costs, flammables, blast-breakables and info entries', () => {
+    assert.deepEqual(HAZARD_PATH_COST, { 5: 3, 7: 6, 8: 2 });
+    assert.ok(FLAMMABLE_TILES.has(TILE.WEB));
+    assert.ok(BLAST_BREAKS.has(TILE.BREAKABLE) && BLAST_BREAKS.has(TILE.SECRET));
+    for (const t of [3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 15]) assert.ok(TERRAIN_INFO[t]?.name && TERRAIN_INFO[t]?.desc, `info for ${t}`);
+    for (const t of [0, 1, 9, 10]) assert.equal(TERRAIN_INFO[t], undefined, `no info for ${t}`);
+});
