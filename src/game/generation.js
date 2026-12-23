@@ -106,7 +106,7 @@ export const generationMethods = {
         this.darknessFloor = false;
         this.unstableFloor = false;
         this.isGauntlet = false;
-        this.floorType = null; this.floorState = {};
+        this.floorType = null; this.floorState = {}; this.watcherWarning = null;
 
         if (this.bossRushMode) {
             const biome = this.bossRushOrder[this.bossRushIndex];

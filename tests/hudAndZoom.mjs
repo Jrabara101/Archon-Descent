@@ -439,6 +439,7 @@ try {
         g.panCamera(256, 128);
         g.level++;
         g.generateLevel();
+        g.ui.closeAllModals(); // a new floor type may open its first-visit intro card
         g.render(16);
         const afterFloorFocused = g.cameraFocused === true;
         const floorErr = Math.hypot(((g.player.visualX + 0.5) - g.camX) - g.viewWidth / 2, ((g.player.visualY + 0.5) - g.camY) - g.viewHeight / 2);

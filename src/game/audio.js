@@ -145,6 +145,11 @@ export class SoundEngine {
     playHit() { this.playTone(300, 'triangle', 0.12, 0.15, 80); this.playNoise(0.1, 0.08); }
     playHurt() { this.playTone(180, 'sawtooth', 0.25, 0.25, 40); this.playNoise(0.2, 0.15, true); }
     playLoot() { this.playTone(400, 'sine', 0.1, 0.1, 800); }
+    // Two low thumps: lub-dub. Goes through playTone, so mute and the volume setting apply.
+    playHeartbeat() {
+        this.playTone(55, 'sine', 0.12, 0.35, 45);
+        setTimeout(() => this.playTone(50, 'sine', 0.1, 0.25, 40), 170);
+    }
     playLevelUp() {
         [261.63, 329.63, 392.00, 523.25].forEach((f, i) => {
             setTimeout(() => this.playTone(f, 'triangle', 0.15, 0.1), i * 60);

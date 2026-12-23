@@ -14,6 +14,7 @@ export const OBJECT_INFO = {
     puffcap: { name: 'Puffcap', desc: 'Bursts into a poison cloud when anything steps beside it.' },
     thornvine: { name: 'Thornvine', desc: 'Blocks the way. Cut it twice or burn it.' },
     bloodbloom: { name: 'Bloodbloom', desc: 'Pick it to heal 20% of max HP.' },
+    brazier: { name: 'Brazier', desc: 'Bump it to light it. Its light freezes the Watcher.' },
     ward_pillar: { name: 'Ward pillar', desc: 'Shields foes within 3 tiles. Break all four to unseal the stairs.' },
 };
 

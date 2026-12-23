@@ -1375,7 +1375,8 @@ export const combatMethods = {
                 const tx = Math.floor(rx), ty = Math.floor(ry);
                 if (tx < 0 || tx >= this.mapWidth || ty < 0 || ty >= this.mapHeight) break;
                 this.fog[ty][tx] = 2;
-                if (this.map[ty][tx] === 0 || this.map[ty][tx] === 4 || this.map[ty][tx] === 9 || this.map[ty][tx] === 10) break;
+                const atOrigin = tx === ox && ty === oy; // a light on a solid tile (brazier) still shines out
+                if (!atOrigin && (this.map[ty][tx] === 0 || this.map[ty][tx] === 4 || this.map[ty][tx] === 9 || this.map[ty][tx] === 10)) break;
                 rx += dx * 0.25; ry += dy * 0.25;
             }
         }
@@ -1403,6 +1404,8 @@ export const combatMethods = {
         if (this.partyAlert && Number.isFinite(this.partyAlert.x) && Number.isFinite(this.partyAlert.y)) {
             this.castFovFrom(this.partyAlert.x, this.partyAlert.y, Math.min(4, secondaryRadius), 72);
         }
+        const fovFloor = this.currentFloor && this.currentFloor();
+        if (fovFloor && fovFloor.afterFOV) fovFloor.afterFOV(this); // extra light sources (braziers)
         this.checkChampionTelegraph();
     },
 

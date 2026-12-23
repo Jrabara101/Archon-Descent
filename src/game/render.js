@@ -535,6 +535,7 @@ export const renderMethods = {
         this.renderHeroShields(px + 16, py + 16 + bobP);
 
         this.renderLightingOverlay(ox, oy, startX, endX, startY, endY, step60, shakeX, shakeY);
+        this.renderWatcherMarker(ox, oy);
 
         const screenParticles = [];
         this.particles.forEach(p => {
@@ -803,10 +804,47 @@ export const renderMethods = {
         }
     },
 
+    // Lantern Labyrinth: an eye on the rim of your light, pointing at the hidden Watcher.
+    renderWatcherMarker(ox, oy) {
+        const w = this.watcherWarning;
+        if (!w || this.floorType !== 'labyrinth') return;
+        const ctx = this.ctx, T = this.tileSize;
+        const leader = this.getActiveLeader ? this.getActiveLeader() : this.player;
+        const lx = (leader.visualX ?? leader.x) * T + ox + T / 2, ly = (leader.visualY ?? leader.y) * T + oy + T / 2;
+        const dx = (w.x - leader.x), dy = (w.y - leader.y);
+        const len = Math.hypot(dx, dy) || 1;
+        // the Watcher is always within 6 tiles, so the eye sits on the rim of your light, facing it
+        const rim = T * 3.5;
+        const mx = lx + dx / len * rim, my = ly + dy / len * rim;
+        const still = this.settings && this.settings.reduceMotion;
+        const pulse = still ? 1 : 0.75 + 0.25 * Math.sin(Date.now() * 0.012);
+        ctx.save();
+        ctx.translate(mx, my);
+        ctx.globalAlpha = pulse;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.beginPath(); ctx.arc(0, 0, T * 0.55, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#fca5a5'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.ellipse(0, 0, T * 0.36, T * 0.2, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(0, 0, T * 0.1, 0, Math.PI * 2); ctx.fill();
+        // a small arrow on the rim, pointing at the Watcher
+        const a = Math.atan2(dy / len, dx / len);
+        ctx.rotate(a);
+        ctx.fillStyle = '#fca5a5';
+        ctx.beginPath(); ctx.moveTo(T * 0.72, 0); ctx.lineTo(T * 0.56, -T * 0.12); ctx.lineTo(T * 0.56, T * 0.12); ctx.closePath(); ctx.fill();
+        ctx.restore();
+    },
+
     // Floor-type overlays drawn over the map: ward links (Sealed Sanctum).
     renderFloorOverlay(ox, oy) {
         if (!this.floorType) return;
         const ctx = this.ctx, T = this.tileSize;
+        const watcher = this.enemies.find(e => e.watcher && !e.dying && this.fog[e.y] && this.fog[e.y][e.x] === 2);
+        if (watcher) { // a pale halo: it is held still while you look at it
+            const wx = (watcher.visualX ?? watcher.x) * T + ox + T / 2, wy = (watcher.visualY ?? watcher.y) * T + oy + T / 2;
+            const glow = ctx.createRadialGradient(wx, wy, T * 0.2, wx, wy, T * 0.9);
+            glow.addColorStop(0, 'rgba(226, 232, 240, 0.35)'); glow.addColorStop(1, 'rgba(226, 232, 240, 0)');
+            ctx.save(); ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(wx, wy, T * 0.9, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+        }
         const pillars = this.destructibles.filter(d => d.type === 'ward_pillar' && this.fog[d.y] && this.fog[d.y][d.x] === 2);
         if (pillars.length) {
             ctx.save();
@@ -828,11 +866,25 @@ export const renderMethods = {
     // Floor objects on a breakable tile that are not crates or barrels. Returns false for those.
     drawFloorObject(x, y, ox, oy, variant) {
         const d = this.destructibles.find(o => o.x === x && o.y === y);
-        if (!d || (d.type !== 'puffcap' && d.type !== 'thornvine' && d.type !== 'bloodbloom' && d.type !== 'ward_pillar')) return false;
+        if (!d || (d.type !== 'puffcap' && d.type !== 'thornvine' && d.type !== 'bloodbloom' && d.type !== 'ward_pillar' && d.type !== 'brazier')) return false;
         const ctx = this.ctx, T = this.tileSize, px = x * T + ox, py = y * T + oy;
         ctx.drawImage(this.textures.floorCanvas, (variant % 4) * T, 0, T, T, px, py, T, T);
         ctx.save();
-        if (d.type === 'ward_pillar') { // a carved obelisk with a glowing rune; cracks show damage taken
+        if (d.type === 'brazier') { // an iron bowl on legs; a flame once lit, cold ash before
+            ctx.strokeStyle = '#57534e'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(px + T * 0.3, py + T * 0.9); ctx.lineTo(px + T * 0.42, py + T * 0.6); ctx.moveTo(px + T * 0.7, py + T * 0.9); ctx.lineTo(px + T * 0.58, py + T * 0.6); ctx.stroke();
+            ctx.fillStyle = '#44403c';
+            ctx.beginPath(); ctx.moveTo(px + T * 0.2, py + T * 0.5); ctx.lineTo(px + T * 0.8, py + T * 0.5); ctx.lineTo(px + T * 0.66, py + T * 0.66); ctx.lineTo(px + T * 0.34, py + T * 0.66); ctx.closePath(); ctx.fill();
+            if (d.lit) {
+                const f = this.settings && this.settings.reduceMotion ? 0 : Math.sin(Date.now() * 0.02 + x) * T * 0.04;
+                ctx.fillStyle = '#f97316';
+                ctx.beginPath(); ctx.moveTo(px + T * 0.28, py + T * 0.5); ctx.quadraticCurveTo(px + T * 0.5 + f, py + T * 0.05, px + T * 0.72, py + T * 0.5); ctx.closePath(); ctx.fill();
+                ctx.fillStyle = '#fde68a';
+                ctx.beginPath(); ctx.moveTo(px + T * 0.4, py + T * 0.5); ctx.quadraticCurveTo(px + T * 0.5 - f, py + T * 0.22, px + T * 0.6, py + T * 0.5); ctx.closePath(); ctx.fill();
+            } else {
+                ctx.fillStyle = '#78716c'; ctx.fillRect(px + T * 0.32, py + T * 0.46, T * 0.36, T * 0.05);
+            }
+        } else if (d.type === 'ward_pillar') { // a carved obelisk with a glowing rune; cracks show damage taken
             ctx.fillStyle = '#334155'; ctx.fillRect(px + T * 0.3, py + T * 0.12, T * 0.4, T * 0.78);
             ctx.fillStyle = '#475569'; ctx.fillRect(px + T * 0.22, py + T * 0.8, T * 0.56, T * 0.12);
             ctx.fillStyle = `rgba(125, 211, 252, ${0.65 + 0.25 * Math.sin(Date.now() * 0.004)})`;
