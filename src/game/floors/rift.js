@@ -237,11 +237,7 @@ export const rift = {
         const blockers = g.enemies.filter(e => !e.dying && e !== enemy).concat(g.allies);
         const path = AStar.findPath(g.map, g.mapWidth, g.mapHeight, enemy, { x: px, y: py }, blockers, null, undefined,
             { allowDiagonal: true, isCornerSolid: (x, y) => g.isDiagonalCornerSolid(x, y) });
-        const next = path[0];
-        if (next && !(next.x === g.player.x && next.y === g.player.y)) {
-            enemy.x = next.x; enemy.y = next.y;
-            g.enterTile(enemy);
-        }
+        if (path[0]) g.floorEnemyStep(enemy, path[0]);
         return true;
     },
 

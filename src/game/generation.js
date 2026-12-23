@@ -142,7 +142,8 @@ export const generationMethods = {
             let floorMod = null;
             if (!isBossFloor && !isCamp) {
                 const pending = this.pendingFloorType;
-                floorMod = pending ? floorById(pending) : rollRandomFloor(this.level, this.recentFloors || [], Math.random);
+                // a standard route the player picked (vault, shrine, gauntlet, shortcut) is never rolled over
+                floorMod = pending ? floorById(pending) : (this.routeModifier ? null : rollRandomFloor(this.level, this.recentFloors || [], Math.random));
             }
             this.pendingFloorType = null;
 

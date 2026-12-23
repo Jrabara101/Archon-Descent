@@ -273,8 +273,8 @@ export const partyControlMethods = {
         sfx.playStep();
 
         const steppedTile = this.map[targetY][targetX];
-        if (steppedTile === 5 || steppedTile === 7 || steppedTile === 8 || steppedTile === 15) {
-            this.enterTile(c);
+        if (steppedTile !== 12 && steppedTile !== 13 && steppedTile !== 14) {
+            this.enterTile(c); // hazards, and floor rules (pads, cracks, puffcaps) on any tile
         } else if (steppedTile === 12) {
             const link = this.switchLinks && this.switchLinks[`${targetX},${targetY}`];
             if (link && this.map[link.y] && this.map[link.y][link.x] === 6) {

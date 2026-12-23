@@ -189,13 +189,11 @@ export const labyrinth = {
         if (frozen(g, enemy)) return true;
         if (cheb(enemy, target) <= 1) return false; // strike through the normal melee path
         const blockers = g.enemies.filter(e => !e.dying && e !== enemy).concat(g.allies);
-        const path = AStar.findPath(g.map, g.mapWidth, g.mapHeight, enemy, target, blockers, null, undefined,
+        // a long maze route can need more than the default search budget
+        const path = AStar.findPath(g.map, g.mapWidth, g.mapHeight, enemy, target, blockers, null, g.mapWidth * g.mapHeight,
             { allowDiagonal: false });
         const next = path[0];
-        if (next && !(next.x === target.x && next.y === target.y) && !(next.x === g.player.x && next.y === g.player.y)) {
-            enemy.x = next.x; enemy.y = next.y;
-            g.enterTile(enemy);
-        }
+        if (next && !(next.x === target.x && next.y === target.y)) g.floorEnemyStep(enemy, next);
         return true;
     },
 

@@ -181,6 +181,9 @@ export const span = {
         const k = `${actor.x},${actor.y}`;
         const cracks = g.floorState.cracks || {};
         if (g.map[actor.y][actor.x] !== TILE.CRACKED || !(cracks[k] > 0)) return;
+        // Only the party's leader wears a crack; followers trailing behind would otherwise strand it.
+        const leader = g.getActiveLeader ? g.getActiveLeader() : g.player;
+        if (actor !== leader && (actor === g.player || (g.allies || []).includes(actor))) return;
         cracks[k]--;
         if (cracks[k] === 0) {
             (g.floorState.breaking = g.floorState.breaking || []).push({ key: k, name: actor === g.player ? 'you' : actor.name });

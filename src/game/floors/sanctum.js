@@ -110,11 +110,7 @@ export const sanctum = {
             .find(p => g.map[p.y] && g.map[p.y][p.x] === TILE.FLOOR) || enemy.anchor;
         const path = AStar.findPath(g.map, g.mapWidth, g.mapHeight, enemy, goal, blockers, (x, y) => g.map[y][x] === TILE.VAULT_DOOR, undefined,
             { allowDiagonal: true, isCornerSolid: (x, y) => g.isDiagonalCornerSolid(x, y), tileCost: g.hazardPathCost(enemy) });
-        const next = path[0];
-        if (next && !(next.x === g.player.x && next.y === g.player.y)) {
-            enemy.x = next.x; enemy.y = next.y;
-            g.enterTile(enemy);
-        }
+        if (path[0]) g.floorEnemyStep(enemy, path[0]);
         return true;
     },
 

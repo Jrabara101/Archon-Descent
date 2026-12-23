@@ -1101,6 +1101,24 @@ export const combatMethods = {
         }
     },
 
+    // One step for an enemy moved by a floor rule, with the normal step rules: diagonal debt,
+    // the chill stumble, no stepping onto the hero or anyone else, traps and terrain.
+    floorEnemyStep(enemy, next) {
+        if (!next) return false;
+        if (enemy.diagDebt >= 10) { enemy.diagDebt -= 10; return false; }
+        if (this.hasStatus(enemy, 'chill') && Math.random() < 0.4) return false;
+        if (this.player.x === next.x && this.player.y === next.y) return false;
+        if (this.allies.some(a => a.x === next.x && a.y === next.y)) return false;
+        if (this.enemies.some(e => e !== enemy && !e.dying && e.x === next.x && e.y === next.y)) return false;
+        const isDiag = next.x !== enemy.x && next.y !== enemy.y;
+        this.spawnFootstepDust(enemy.x, enemy.y);
+        enemy.x = next.x; enemy.y = next.y;
+        if (isDiag) enemy.diagDebt = (enemy.diagDebt || 0) + 4;
+        this.checkPlayerTrapTrigger(enemy);
+        this.enterTile(enemy);
+        return true;
+    },
+
     // [old] 
     checkPlayerTrapTrigger(enemy) {
         const idx = this.playerTraps.findIndex(t => t.x === enemy.x && t.y === enemy.y);
@@ -1810,8 +1828,8 @@ export const combatMethods = {
         this.playStepFor(this.map[targetY][targetX]);
 
         const steppedTile = this.map[targetY][targetX];
-        if (steppedTile === 5 || steppedTile === 7 || steppedTile === 8 || steppedTile === 15) {
-            this.enterTile(this.player);
+        if (steppedTile !== 12 && steppedTile !== 13 && steppedTile !== 14) {
+            this.enterTile(this.player); // hazards, and floor rules (pads, cracks, puffcaps) on any tile
         } else if (steppedTile === 12) {
             const link = this.switchLinks && this.switchLinks[`${targetX},${targetY}`];
             if (link && this.map[link.y] && this.map[link.y][link.x] === 6) {
@@ -1934,6 +1952,9 @@ export const combatMethods = {
             if (Math.random() < 0.5) skipEnemyTurn = true;
         }
 
+        // Floors with their own enemy rules (the Watcher) must judge this turn's vision, not last turn's.
+        const aiFloor = this.currentFloor && this.currentFloor();
+        if (aiFloor && aiFloor.enemyTurn) this.updateFOV();
         if (!skipEnemyTurn) this.processEnemyAI();
         this.updateAllies();
         this.tickFieldEffects();

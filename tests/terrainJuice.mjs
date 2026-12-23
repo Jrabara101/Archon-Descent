@@ -71,7 +71,8 @@ check('stepping onto a web plays the web step', step === 'web', JSON.stringify(s
 // 4. The minimap paints lava in the lava colour
 const mm = await page.evaluate(() => {
     const g = window.game; window.__start();
-    const s = window.__beside(); g.map[s.y][s.x] = 7; g.fog[s.y][s.x] = 2;
+    // a tile 3 away, so the hero's minimap marker never overlaps the pixel we read
+    const s = { x: g.player.x + 3, y: g.player.y }; g.map[s.y][s.x] = 7; g.fog[s.y][s.x] = 2;
     g.drawMinimap();
     const size = g.minimapCanvas.width, scale = size / Math.max(g.mapWidth, g.mapHeight);
     const px = Math.floor(s.x * scale + scale / 2), py = Math.floor(s.y * scale + scale / 2);
