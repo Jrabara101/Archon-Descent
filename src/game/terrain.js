@@ -15,6 +15,7 @@ export const OBJECT_INFO = {
     thornvine: { name: 'Thornvine', desc: 'Blocks the way. Cut it twice or burn it.' },
     bloodbloom: { name: 'Bloodbloom', desc: 'Pick it to heal 20% of max HP.' },
     brazier: { name: 'Brazier', desc: 'Bump it to light it. Its light freezes the Watcher.' },
+    bell: { name: 'Alarm bell', desc: 'A sentry that reaches it wakes the keep. Smash it (2 hits) to silence it.' },
     ward_pillar: { name: 'Ward pillar', desc: 'Shields foes within 3 tiles. Break all four to unseal the stairs.' },
 };
 

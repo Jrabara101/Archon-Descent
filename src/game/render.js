@@ -375,14 +375,15 @@ export const renderMethods = {
                     const nowA = this.fxNow();
                     if (enemy.aware !== false && enemy._wasAware === false && !(enemy.alertUntil > nowA)) enemy.alertUntil = nowA + 900;
                     enemy._wasAware = enemy.aware !== false;
-                    if (enemy.aware !== false && enemy.alertUntil > nowA) {
+                    if (enemy.keepState === 'alarm' || (enemy.aware !== false && enemy.alertUntil > nowA)) {
                         this.ctx.font = '12px serif';
                         this.ctx.fillText('❗', ex+24, ey-2);
                     }
-                    if (enemy.aware === false) {
-                        // Searching enemies show ❓ (spec 5.12); idle ones sleep
-                        this.ctx.font = enemy.search ? '12px serif' : '10px serif';
-                        this.ctx.fillText(enemy.search ? '❓' : '💤', ex+24, ey-2);
+                    if (enemy.aware === false && !(enemy.patrol && !enemy.asleep && enemy.keepState === 'patrol')) {
+                        // Searching (and suspicious sentries) show ❓ (spec 5.12); idle ones sleep; patrols show nothing
+                        const asks = enemy.search || enemy.keepState === 'suspicious';
+                        this.ctx.font = asks ? '12px serif' : '10px serif';
+                        this.ctx.fillText(asks ? '❓' : '💤', ex+24, ey-2);
                     }
 
                     // Status visuals: circling stars for stun, icons for DOTs/chill
@@ -927,11 +928,20 @@ export const renderMethods = {
     // Floor objects on a breakable tile that are not crates or barrels. Returns false for those.
     drawFloorObject(x, y, ox, oy, variant) {
         const d = this.destructibles.find(o => o.x === x && o.y === y);
-        if (!d || (d.type !== 'puffcap' && d.type !== 'thornvine' && d.type !== 'bloodbloom' && d.type !== 'ward_pillar' && d.type !== 'brazier')) return false;
+        if (!d || (d.type !== 'puffcap' && d.type !== 'thornvine' && d.type !== 'bloodbloom' && d.type !== 'ward_pillar' && d.type !== 'brazier' && d.type !== 'bell')) return false;
         const ctx = this.ctx, T = this.tileSize, px = x * T + ox, py = y * T + oy;
         ctx.drawImage(this.textures.floorCanvas, (variant % 4) * T, 0, T, T, px, py, T, T);
         ctx.save();
-        if (d.type === 'brazier') { // an iron bowl on legs; a flame once lit, cold ash before
+        if (d.type === 'bell') { // a bronze bell hung from a beam; a dent once struck
+            ctx.fillStyle = '#57534e'; ctx.fillRect(px + T * 0.18, py + T * 0.12, T * 0.64, T * 0.08);
+            ctx.fillStyle = '#b45309';
+            ctx.beginPath(); ctx.moveTo(px + T * 0.5, py + T * 0.2);
+            ctx.quadraticCurveTo(px + T * 0.28, py + T * 0.24, px + T * 0.28, py + T * 0.55);
+            ctx.lineTo(px + T * 0.2, py + T * 0.74); ctx.lineTo(px + T * 0.8, py + T * 0.74); ctx.lineTo(px + T * 0.72, py + T * 0.55);
+            ctx.quadraticCurveTo(px + T * 0.72, py + T * 0.24, px + T * 0.5, py + T * 0.2); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(px + T * 0.5, py + T * 0.8, T * 0.07, 0, Math.PI * 2); ctx.fill();
+            if (d.hp < 2) { ctx.strokeStyle = '#1c1917'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(px + T * 0.4, py + T * 0.36); ctx.lineTo(px + T * 0.5, py + T * 0.5); ctx.lineTo(px + T * 0.44, py + T * 0.62); ctx.stroke(); }
+        } else if (d.type === 'brazier') { // an iron bowl on legs; a flame once lit, cold ash before
             ctx.strokeStyle = '#57534e'; ctx.lineWidth = 2;
             ctx.beginPath(); ctx.moveTo(px + T * 0.3, py + T * 0.9); ctx.lineTo(px + T * 0.42, py + T * 0.6); ctx.moveTo(px + T * 0.7, py + T * 0.9); ctx.lineTo(px + T * 0.58, py + T * 0.6); ctx.stroke();
             ctx.fillStyle = '#44403c';
