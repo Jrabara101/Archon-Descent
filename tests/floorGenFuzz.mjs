@@ -18,7 +18,7 @@ const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
 // Normal (non-camp, non-boss) depths per biome — B12 is a camp, so the plan's B12 runs as B14; a floor only runs where its min depth allows.
 const BIOME_LEVELS = { catacombs: [2, 3], forges: [6, 7, 9], drowned: [11, 13, 14], void: [17, 18] };
 const floors = await page.evaluate(() => window.game.floorRegistry().map(f => ({ id: f.id, minDepth: f.minDepth })));
-check('five floor types registered', floors.length === 5, JSON.stringify(floors));
+check('the floor types are registered', floors.length >= 5, JSON.stringify(floors));
 
 for (const f of floors) {
     for (const [biome, levels] of Object.entries(BIOME_LEVELS)) {

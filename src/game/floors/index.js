@@ -3,7 +3,8 @@
 //   onTurn?(g), onEnter?(g, actor), pathCost?(g, actor, x, y) => number,
 //   fovRadius?(g) => number, hud?(g) => string, onStairs?(g) => string | null,
 //   unawareTurn?(g, enemy) => boolean, onEnemyDeath?(g, enemy), stepCost?(g, actor, x, y) => 0 | 1,
-//   hudPulse?(g) => boolean, oncePerBiome?: true, noBlackMarket?: true }
+//   hudPulse?(g) => boolean, oncePerBiome?: true, noBlackMarket?: true,
+//   tileInfo?(g, x, y) => {name, desc} | null, renderOverlay?(g, ctx, ox, oy, T), minimapOverlay?(g, ctx, scale) }
 // Live floor state lives in g.floorState (plain JSON) so save and resume are uniform.
 
 import { span } from './span.js';
@@ -11,12 +12,13 @@ import { spores } from './spores.js';
 import { sanctum } from './sanctum.js';
 import { rift } from './rift.js';
 import { labyrinth } from './labyrinth.js';
+import { collapse } from './collapse.js';
 
 export const FLOOR_RATE = 0.4;     // chance of a new floor type on other random floors
 export const FLOOR_RATE_B02 = 0.6; // ...and on B02
 export const RECENT_LIMIT = 3;     // no type repeats within the last three new floors
 
-export const FLOORS = [span, spores, sanctum, rift, labyrinth];
+export const FLOORS = [span, spores, sanctum, rift, labyrinth, collapse];
 
 export function floorById(id, registry = FLOORS) {
     return registry.find(f => f.id === id) || null;

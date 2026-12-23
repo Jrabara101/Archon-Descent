@@ -180,6 +180,9 @@ export const terrainMethods = {
         if ((this.zones || []).some(z => z.wildfire && Math.abs(z.x - x) <= z.r && Math.abs(z.y - y) <= z.r)) {
             return { name: 'Fire', desc: 'Burns anyone standing in it.' };
         }
+        const infoFloor = this.currentFloor && this.currentFloor();
+        const floorInfo = infoFloor && infoFloor.tileInfo && infoFloor.tileInfo(this, x, y);
+        if (floorInfo) return floorInfo; // floor rules on a tile (crumbling floor, flood depth)
         const tile = this.map[y][x];
         if (tile === TILE.BREAKABLE) {
             const obj = (this.destructibles || []).find(d => d.x === x && d.y === y && OBJECT_INFO[d.type]);

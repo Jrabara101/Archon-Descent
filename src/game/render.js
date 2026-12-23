@@ -895,6 +895,10 @@ export const renderMethods = {
     renderFloorOverlay(ox, oy) {
         if (!this.floorType) return;
         const ctx = this.ctx, T = this.tileSize;
+        const overlayFloor = this.currentFloor && this.currentFloor();
+        if (overlayFloor && overlayFloor.renderOverlay) { // a floor's own art (cracks, floods, sight cones, cart paths)
+            ctx.save(); overlayFloor.renderOverlay(this, ctx, ox, oy, T); ctx.restore();
+        }
         const watcher = this.enemies.find(e => e.watcher && !e.dying && this.fog[e.y] && this.fog[e.y][e.x] === 2);
         if (watcher) { // a pale halo: it is held still while you look at it
             const wx = (watcher.visualX ?? watcher.x) * T + ox + T / 2, wy = (watcher.visualY ?? watcher.y) * T + oy + T / 2;
@@ -1016,6 +1020,8 @@ export const renderMethods = {
             }
             ctx.restore();
         }
+        const mmFloor = this.currentFloor && this.currentFloor();
+        if (mmFloor && mmFloor.minimapOverlay) { ctx.save(); mmFloor.minimapOverlay(this, ctx, scale); ctx.restore(); }
         ctx.fillStyle = '#38bdf8';
         ctx.fillRect(this.player.x * scale - 1, this.player.y * scale - 1, scale + 2, scale + 2);
     },
