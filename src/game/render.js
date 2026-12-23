@@ -1,4 +1,5 @@
 import { itemIconKey } from './iconArt.js';
+import { spikePhase } from './terrain.js';
 import { COMPANION_DB, isEvolved } from './companionData.js';
 import { computeViewTiles, computeCameraTarget, clampFreeCamera, zoomAnchoredCamera } from './cameraZoom.js';
 
@@ -83,12 +84,13 @@ export const renderMethods = {
                 const tile = this.map[y][x]; const variant = this.tileVariants[y][x];
                 if (tile === 1 || tile === 5) { // Floor or Spikes
                     this.ctx.drawImage(this.textures.floorCanvas, (variant%4)*this.tileSize, 0, this.tileSize, this.tileSize, x*this.tileSize+ox, y*this.tileSize+oy, this.tileSize, this.tileSize);
-                    if (tile === 5) { // Draw Spikes - extended (active) or retracted
-                        const trap = this.trapStates[`${x},${y}`];
-                        const active = !trap || trap.active;
+                    if (tile === 5) { // Draw Spikes - up, retracted, or retracted with a rising warning
+                        const phase = spikePhase(this.trapStates[`${x},${y}`]);
+                        const active = phase === 'up';
                         this.ctx.fillStyle = active ? '#94a3b8' : '#475569';
                         const inset = active ? 12 : 14, size = active ? 8 : 4;
                         this.ctx.fillRect(x*this.tileSize+ox+inset, y*this.tileSize+oy+inset, size, size);
+                        if (phase === 'warn') this.drawSpikeWarning(x*this.tileSize+ox, y*this.tileSize+oy);
                     }
                 } else if (tile === 0 || tile === 9 || tile === 10) { // Secret and class-locked walls look like ordinary rock
                     this.ctx.drawImage(this.textures.wallCanvas, (variant%3)*this.tileSize, 0, this.tileSize, this.tileSize, x*this.tileSize+ox, y*this.tileSize+oy, this.tileSize, this.tileSize);
@@ -793,6 +795,24 @@ export const renderMethods = {
                 ctx.beginPath(); ctx.arc((x + 0.5) * T + ox, (y + 0.5) * T + oy, T * 0.62, 0, Math.PI * 2); ctx.fill();
             }
         });
+        ctx.restore();
+    },
+
+    // Spikes rising next turn: four corner ticks (a shape, not just a colour), pulsing unless Reduce Motion is on.
+    drawSpikeWarning(px, py) {
+        const T = this.tileSize, ctx = this.ctx;
+        const calm = !!(this.settings && this.settings.reduceMotion);
+        const pulse = calm ? 1 : 0.55 + 0.45 * Math.sin(this.fxNow() / 140);
+        const m = 3, L = Math.max(5, Math.round(T * 0.22));
+        ctx.save();
+        ctx.globalAlpha = pulse;
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (const [cx, cy, sx, sy] of [[px + m, py + m, 1, 1], [px + T - m, py + m, -1, 1], [px + m, py + T - m, 1, -1], [px + T - m, py + T - m, -1, -1]]) {
+            ctx.moveTo(cx, cy + sy * L); ctx.lineTo(cx, cy); ctx.lineTo(cx + sx * L, cy);
+        }
+        ctx.stroke();
         ctx.restore();
     },
 

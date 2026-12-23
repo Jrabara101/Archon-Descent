@@ -146,6 +146,28 @@ const c8 = await page.evaluate(() => {
 check('webs chill enemies', c8.goblinChilled, JSON.stringify(c8));
 check('void foes ignore webs', c8.voidX === 7 && !c8.voidChilled, JSON.stringify(c8));
 
+// 9. Spikes warn one turn before rising: the warning steers enemies away and rises next tick.
+const c9 = await page.evaluate(() => {
+    const g = window.game;
+    const room = () => { const cells = []; for (let y = 8; y <= 12; y++) for (let x = 4; x <= 12; x++) cells.push([x, y, 1]); cells.push([5, 10, 5]); return cells; };
+    window.__arena(room(), { x: 12, y: 10 });
+    g.trapStates['5,10'] = { active: false, timer: 1 };
+    const e = window.__foe(4, 10);
+    window.__withRandom(0.5, () => g.processEnemyAI());
+    const avoidedWarn = !(e.x === 5 && e.y === 10);
+    window.__withRandom(0.5, () => g.postTurnSystems());
+    const roseNextTick = g.trapStates['5,10'].active === true;
+    // Down spikes (3 turns left) are safe to cross and do not hurt.
+    window.__arena(room(), { x: 12, y: 10 });
+    g.trapStates['5,10'] = { active: false, timer: 3 };
+    const d = window.__foe(5, 10);
+    d.x = 5; g.enterTile(d);
+    return { avoidedWarn, at: [e.x, e.y], roseNextTick, downHp: d.hp };
+});
+check('enemies avoid spikes that are about to rise', c9.avoidedWarn, JSON.stringify(c9));
+check('warning spikes rise on the next tick', c9.roseNextTick, JSON.stringify(c9));
+check('retracted spikes do not hurt', c9.downHp === 500, JSON.stringify(c9));
+
 check('no page errors', errors.length === 0, errors.join(' | '));
 await browser.close();
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASS');
