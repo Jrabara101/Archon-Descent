@@ -61,15 +61,19 @@ export const terrainMethods = {
     // A* tileCost for this actor: extra path cost for hazards it would actually suffer.
     hazardPathCost(actor) {
         const frostWalker = actor === this.player && Array.isArray(this.relics) && this.relics.includes('frost_walker');
-        return (x, y) => {
-            const tile = this.map[y] && this.map[y][x];
-            const cost = HAZARD_PATH_COST[tile];
-            if (!cost) return 0;
-            if (resistsTile(actor, tile)) return 0;
-            if (frostWalker && (tile === TILE.SPIKES || tile === TILE.WEB)) return 0;
-            if (tile === TILE.SPIKES && !isSpikeDangerous(this.trapStates && this.trapStates[`${x},${y}`])) return 0;
-            return cost;
-        };
+        const floor = this.currentFloor && this.currentFloor();
+        const floorCost = floor && floor.pathCost ? (x, y) => floor.pathCost(this, actor, x, y) || 0 : () => 0;
+        return (x, y) => floorCost(x, y) + this.tileHazardCost(actor, x, y, frostWalker);
+    },
+
+    tileHazardCost(actor, x, y, frostWalker) {
+        const tile = this.map[y] && this.map[y][x];
+        const cost = HAZARD_PATH_COST[tile];
+        if (!cost) return 0;
+        if (resistsTile(actor, tile)) return 0;
+        if (frostWalker && (tile === TILE.SPIKES || tile === TILE.WEB)) return 0;
+        if (tile === TILE.SPIKES && !isSpikeDangerous(this.trapStates && this.trapStates[`${x},${y}`])) return 0;
+        return cost;
     },
 
     // Hazard damage to foes and companions: depth-scaled like the hero's, without the hero's
@@ -83,6 +87,9 @@ export const terrainMethods = {
     // movers that already handle them. A current ride applies the landing tile once.
     enterTile(actor, { fromCurrent = false } = {}) {
         if (!actor || actor.dying || actor.down || !this.map) return;
+        const floor = this.currentFloor && this.currentFloor();
+        if (floor && floor.onEnter && !fromCurrent) floor.onEnter(this, actor);
+        if (actor.dying || actor.down || actor.hp <= 0) return;
         const x = actor.x, y = actor.y;
         const tile = this.map[y] && this.map[y][x];
         if (tile !== TILE.SPIKES && tile !== TILE.LAVA && tile !== TILE.WEB && tile !== TILE.CURRENT) return;

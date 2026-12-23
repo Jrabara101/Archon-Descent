@@ -122,6 +122,7 @@ export class DungeonEngine {
         this.phoenixUsed = false; this.luckyCounter = 0; this.momentumReady = false;
         this.bossRushMode = false; this.bossRushIndex = 0; this.bossRushOrder = ['catacombs', 'forges', 'drowned', 'void']; this.ascensionTier = 0;
         this.routeModifier = null;
+        this.floorType = null; this.floorState = {}; this.recentFloors = []; this.pendingFloorType = null;
         this.stagedMutators = []; this.activeMutators = [];
         this.endlessMode = false; this.endlessWave = 0; this.endlessBreatherTimer = 0;
         this.depthLabel = '';
@@ -645,6 +646,7 @@ export class DungeonEngine {
             equipped: { ...this.equipped },
             depthLabel: this.depthLabel,
             bounty,
+            floorChip: (() => { const f = this.currentFloor && this.currentFloor(); return f && f.hud ? { name: f.name, text: f.hud(this), rule: f.rule } : null; })(),
             timeMs: this.runStats ? this.runStats.activeMs : 0,
             mutators: (this.activeMutators || []).map(id => MUTATOR_POOL.find(m => m.id === id)).filter(Boolean),
             trial: this.trialMode ? (TRIALS_DB.find(t => t.id === this.trialId) || null) : null,

@@ -15,6 +15,8 @@ export const combatMethods = {
         if (this.relics.includes('hunters_instinct')) r += 2;
         if (this.equipped.armor && this.equipped.armor.uniqueEffect === 'vision') r += 2;
         if (this.darknessFloor) r -= 2;
+        const floor = this.currentFloor && this.currentFloor();
+        if (floor && floor.fovRadius) return floor.fovRadius(this); // the floor's own light rule wins
         return Math.max(3, r);
     },
 
@@ -1792,6 +1794,9 @@ export const combatMethods = {
             t.timer--;
             if (t.timer <= 0) { t.active = !t.active; t.timer = 2 + Math.floor(Math.random() * 3); }
         });
+
+        const floorMod = this.currentFloor && this.currentFloor();
+        if (floorMod && floorMod.onTurn) floorMod.onTurn(this);
 
         this.processStatuses(this.player);
         if (this.player.hp <= 0) { this.worldPhase = false; this.updateStatsUI(); this.handleGameOver(); return; }

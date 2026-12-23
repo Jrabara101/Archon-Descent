@@ -1,3 +1,4 @@
+import { floorById, rollRandomFloor, RECENT_LIMIT } from './floors/index.js';
 import { TRIALS_DB, BOUNTY_POOL, AFFIX_POOL, AFFIX_NAMES, BOSS_ACT_LORE, LORE_DB, mulberry32, BIOME_INFO, BIOME_ORDER, GUARDIAN_INTERVAL, biomeForDepth } from './data.js';
 import { sfx, music } from './audio.js';
 import { AStar } from './astar.js';
@@ -28,6 +29,11 @@ export const BOSS_BIOME_BASES = {
 };
 
 export const generationMethods = {
+    // The live floor-type module for this floor, or null on standard floors.
+    currentFloor() {
+        return this.floorType ? floorById(this.floorType) : null;
+    },
+
     // [old] 
     generateLevel() {
         this.cancelVisuals(); // nothing from the last floor or run plays on this one
@@ -74,6 +80,7 @@ export const generationMethods = {
         this.darknessFloor = false;
         this.unstableFloor = false;
         this.isGauntlet = false;
+        this.floorType = null; this.floorState = {};
 
         if (this.bossRushMode) {
             const biome = this.bossRushOrder[this.bossRushIndex];
@@ -105,11 +112,26 @@ export const generationMethods = {
             this.unstableFloor = !isBossFloor && !isCamp && !this.darknessFloor && this.level >= 4 && Math.random() < 0.15;
             this.unstableTimer = 8 + Math.floor(Math.random() * 6);
 
+            // New floor types (spec "Scheduling"): a route choice, else a roll. Bosses and camps never.
+            let floorMod = null;
+            if (!isBossFloor && !isCamp) {
+                const pending = this.pendingFloorType;
+                floorMod = pending ? floorById(pending) : rollRandomFloor(this.level, this.recentFloors || [], Math.random);
+            }
+            this.pendingFloorType = null;
+
             this.isGauntlet = false;
             if (isBossFloor) {
                 this.generateBossArena();
             } else if (isCamp) {
                 this.generateCamp();
+            } else if (floorMod) {
+                // Each floor type already has its own rule: Dark and Unstable never stack on it
+                this.darknessFloor = false; this.unstableFloor = false;
+                this.routeModifier = null;
+                this.floorType = floorMod.id; this.floorState = {};
+                this.recentFloors = [...(this.recentFloors || []), floorMod.id].slice(-RECENT_LIMIT);
+                floorMod.generate(this);
             } else if (this.level >= 4 && Math.random() < 0.1) {
                 this.generateGauntlet();
             } else if (this.level > 1 && Math.random() < 0.3) {
@@ -142,6 +164,8 @@ export const generationMethods = {
         if (this.darknessFloor) biomeName += ' · DARK';
         if (this.unstableFloor) biomeName += ' · UNSTABLE';
         if (this.isGauntlet) biomeName += ' · GAUNTLET';
+        const floorModNow = this.currentFloor();
+        if (floorModNow) biomeName += ` · ${floorModNow.name.toUpperCase()}`;
 
         if (this.bossRushMode) {
             const ascendLabel = this.ascensionTier > 0 ? ` [Ascension ${this.ascensionTier}]` : '';

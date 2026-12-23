@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { availableFloors, pickFloorType, rollRandomFloor, FLOOR_RATE, FLOOR_RATE_B02 } from '../src/game/floors/index.js';
+
+const R = [
+    { id: 'a', minDepth: 2, weight: 1 },
+    { id: 'b', minDepth: 3, weight: 3 },
+    { id: 'c', minDepth: 6, weight: 1 },
+];
+
+test('rates match the spec', () => {
+    assert.equal(FLOOR_RATE, 0.4);
+    assert.equal(FLOOR_RATE_B02, 0.6);
+});
+
+test('availableFloors filters by min depth and the recent list', () => {
+    assert.deepEqual(availableFloors(3, [], R).map(f => f.id), ['a', 'b']);
+    assert.deepEqual(availableFloors(3, ['b'], R).map(f => f.id), ['a']);
+    assert.deepEqual(availableFloors(6, [], R).map(f => f.id), ['a', 'b', 'c']);
+});
+
+test('pickFloorType is weighted and returns null when nothing qualifies', () => {
+    assert.equal(pickFloorType(3, [], () => 0, R).id, 'a');
+    assert.equal(pickFloorType(3, [], () => 0.99, R).id, 'b');
+    assert.equal(pickFloorType(1, [], () => 0, R), null);
+    assert.equal(pickFloorType(3, ['a', 'b'], () => 0, R), null);
+});
+
+test('rollRandomFloor: never on B01, 60% on B02, 40% after', () => {
+    assert.equal(rollRandomFloor(1, [], () => 0, R), null);
+    assert.equal(rollRandomFloor(2, [], () => 0.55, R).id, 'a');
+    assert.equal(rollRandomFloor(4, [], () => 0.55, R), null);
+    assert.equal(rollRandomFloor(4, [], () => 0.1, R).id, 'a');
+});

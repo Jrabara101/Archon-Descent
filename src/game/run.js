@@ -23,6 +23,7 @@ export const runMethods = {
     // Shared player setup used by every run mode. Callers set this.level and the
     // mode flags before calling launchRun().
     initNewPlayer(playerClass) {
+        this.floorType = null; this.floorState = {}; this.recentFloors = []; this.pendingFloorType = null;
         this.gameOverHandled = false;
         this.playerDeathAnim = null; this.levelUpDeferred = false;
         this.paused = false;
@@ -554,6 +555,7 @@ export const runMethods = {
             shrines: this.shrines, destructibles: this.destructibles, captives: this.captives, trapStates: this.trapStates,
             stairs: this.stairs, isBossArena: this.isBossArena, darknessFloor: this.darknessFloor, isGauntlet: this.isGauntlet,
             unstableFloor: this.unstableFloor, unstableTimer: this.unstableTimer, routeModifier: this.routeModifier,
+            floorType: this.floorType || null, floorState: this.floorState || {}, recentFloors: this.recentFloors || [], pendingFloorType: this.pendingFloorType || null,
             dailyMode: this.dailyMode, dailyKey: this.dailyKey, dailySeed: this.dailySeed,
             activeMutators: this.activeMutators, activeBounty: this.activeBounty,
             phoenixUsed: this.phoenixUsed, luckyCounter: this.luckyCounter || 0, momentumReady: !!this.momentumReady, seenRelicSynergies: this.seenRelicSynergies,
@@ -646,6 +648,8 @@ export const runMethods = {
         this.darknessFloor = !!data.darknessFloor; this.isGauntlet = !!data.isGauntlet;
         this.unstableFloor = !!data.unstableFloor; this.unstableTimer = data.unstableTimer || 0;
         this.routeModifier = data.routeModifier || null;
+        this.floorType = data.floorType || null; this.floorState = data.floorState || {};
+        this.recentFloors = Array.isArray(data.recentFloors) ? data.recentFloors.slice() : []; this.pendingFloorType = data.pendingFloorType || null;
         this.activeMutators = data.activeMutators || [];
         this.activeBounty = data.activeBounty || null;
         this.dailyMode = !!data.dailyMode; this.dailyKey = data.dailyKey || null; this.dailySeed = data.dailySeed || 0;
