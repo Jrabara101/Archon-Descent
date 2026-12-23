@@ -5,6 +5,27 @@ import { computeViewTiles, computeCameraTarget, clampFreeCamera, zoomAnchoredCam
 
 
 
+// One glyph per rift-pad pair, so pairs read by shape as well as colour.
+function drawRiftShape(ctx, shape, cx, cy, r) {
+    ctx.beginPath();
+    const poly = (n, rot = -Math.PI / 2, rr = r) => { for (let i = 0; i < n; i++) { const a = rot + i * Math.PI * 2 / n; i ? ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr) : ctx.moveTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } ctx.closePath(); };
+    switch (shape) {
+        case 'diamond': poly(4); break;
+        case 'triangle': poly(3); break;
+        case 'square': poly(4, Math.PI / 4); break;
+        case 'hex': poly(6); break;
+        case 'star': for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; i ? ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr) : ctx.moveTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } ctx.closePath(); break;
+        case 'cross': ctx.rect(cx - r, cy - r * 0.3, r * 2, r * 0.6); ctx.rect(cx - r * 0.3, cy - r, r * 0.6, r * 2); break;
+        case 'plus': ctx.rect(cx - r * 0.8, cy - r * 0.18, r * 1.6, r * 0.36); ctx.rect(cx - r * 0.18, cy - r * 0.8, r * 0.36, r * 1.6); break;
+        case 'bar': ctx.rect(cx - r, cy - r * 0.3, r * 2, r * 0.6); break;
+        case 'ring': ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.arc(cx, cy, r * 0.5, 0, Math.PI * 2, true); break;
+        case 'chevron': ctx.moveTo(cx - r, cy - r * 0.6); ctx.lineTo(cx, cy + r * 0.4); ctx.lineTo(cx + r, cy - r * 0.6); ctx.lineTo(cx + r, cy); ctx.lineTo(cx, cy + r); ctx.lineTo(cx - r, cy); ctx.closePath(); break;
+        case 'moon': ctx.arc(cx, cy, r, Math.PI * 0.3, Math.PI * 1.7); ctx.arc(cx + r * 0.45, cy, r * 0.75, Math.PI * 1.6, Math.PI * 0.4, true); ctx.closePath(); break;
+        default: ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    }
+    ctx.fill('evenodd');
+}
+
 export const renderMethods = {
     // [old] 
     render(dt = 1000 / 60) {
@@ -177,6 +198,23 @@ export const renderMethods = {
                         this.ctx.moveTo(px + T*0.6, py + T*0.1); this.ctx.lineTo(px + T*0.55, py + T*0.42);
                     }
                     this.ctx.stroke();
+                    this.ctx.restore();
+                } else if (tile === 17) { // Rift pad: a ring in its pair's colour with the pair's shape inside
+                    const px = x*this.tileSize+ox, py = y*this.tileSize+oy, T = this.tileSize;
+                    const pad = this.floorState && this.floorState.pads ? this.floorState.pads[`${x},${y}`] : null;
+                    this.ctx.drawImage(this.textures.floorCanvas, (variant%4)*T, 0, T, T, px, py, T, T);
+                    const color = pad ? pad.color : '#94a3b8';
+                    const warn = pad && pad.pair === this.floorState.unstable && this.floorState.reshuffleIn <= 2;
+                    const still = this.settings && this.settings.reduceMotion;
+                    this.ctx.save();
+                    this.ctx.globalAlpha = warn && !still ? 0.5 + 0.5 * Math.abs(Math.sin(Date.now() * 0.01)) : 1;
+                    this.ctx.strokeStyle = color; this.ctx.lineWidth = warn ? 3 : 2;
+                    this.ctx.setLineDash(warn ? [3, 3] : []);
+                    this.ctx.beginPath(); this.ctx.arc(px + T/2, py + T/2, T * 0.42, 0, Math.PI * 2); this.ctx.stroke();
+                    this.ctx.setLineDash([]);
+                    this.ctx.fillStyle = color;
+                    drawRiftShape(this.ctx, pad ? pad.shape : 'circle', px + T/2, py + T/2, T * 0.22);
+                    if (pad && pad.oneWay) { this.ctx.fillStyle = '#0f172a'; this.ctx.fillRect(px + T * 0.42, py + T * 0.78, T * 0.16, T * 0.1); }
                     this.ctx.restore();
                 } else if (tile === 12) { // Mirror-vault floor switch
                     const px = x*this.tileSize+ox, py = y*this.tileSize+oy;
@@ -855,6 +893,20 @@ export const renderMethods = {
         if (this.stairs && this.stairs.x >= 0 && this.fog[this.stairs.y][this.stairs.x] > 0) {
             ctx.fillStyle = '#facc15';
             ctx.fillRect(this.stairs.x * scale - 1, this.stairs.y * scale - 1, scale + 2, scale + 2);
+        }
+        if (this.floorState && this.floorState.pads) { // Rift Isles: pads, and found links as dotted lines
+            const pads = this.floorState.pads, found = this.floorState.found || [];
+            ctx.save(); ctx.setLineDash([2, 2]); ctx.lineWidth = 1;
+            for (const [k, p] of Object.entries(pads)) {
+                const [x, y] = k.split(',').map(Number);
+                if (!this.fog[y] || this.fog[y][x] === 0) continue;
+                ctx.fillStyle = p.color; ctx.fillRect(x * scale - 1, y * scale - 1, scale + 2, scale + 2);
+                if (found.includes(p.pair)) {
+                    const [tx, ty] = p.to.split(',').map(Number);
+                    ctx.strokeStyle = p.color; ctx.beginPath(); ctx.moveTo(x * scale + scale / 2, y * scale + scale / 2); ctx.lineTo(tx * scale + scale / 2, ty * scale + scale / 2); ctx.stroke();
+                }
+            }
+            ctx.restore();
         }
         ctx.fillStyle = '#38bdf8';
         ctx.fillRect(this.player.x * scale - 1, this.player.y * scale - 1, scale + 2, scale + 2);

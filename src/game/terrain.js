@@ -35,6 +35,7 @@ export const TERRAIN_INFO = {
     14: { name: 'Ladder up', desc: 'Climbs back up to the main floor.' },
     15: { name: 'Water current', desc: 'Carries anyone along its arrows.' },
     16: { name: 'Cracked bridge', desc: 'Breaks into the chasm after two crossings.' },
+    17: { name: 'Rift pad', desc: 'Step on it to arrive at the pad with the same mark.' },
 };
 
 // Extra path cost, in tiles, for stepping onto a hazard. Currents cost nothing.
