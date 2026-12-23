@@ -1,7 +1,9 @@
 // Floor-type registry (spec: "Approaches" A). One module per floor type; generation picks from FLOORS.
 // A module: { id, name, rule, counter, minDepth, weight, generate(g),
 //   onTurn?(g), onEnter?(g, actor), pathCost?(g, actor, x, y) => number,
-//   fovRadius?(g) => number, hud?(g) => string, onStairs?(g) => string | null }
+//   fovRadius?(g) => number, hud?(g) => string, onStairs?(g) => string | null,
+//   unawareTurn?(g, enemy) => boolean, onEnemyDeath?(g, enemy), stepCost?(g, actor, x, y) => 0 | 1,
+//   hudPulse?(g) => boolean, oncePerBiome?: true, noBlackMarket?: true }
 // Live floor state lives in g.floorState (plain JSON) so save and resume are uniform.
 
 import { span } from './span.js';
@@ -20,8 +22,9 @@ export function floorById(id, registry = FLOORS) {
     return registry.find(f => f.id === id) || null;
 }
 
-export function availableFloors(depth, recent = [], registry = FLOORS) {
-    return registry.filter(f => f.minDepth <= depth && !recent.includes(f.id));
+// blocked: ids ruled out here (The Hunt, at most once per biome)
+export function availableFloors(depth, recent = [], registry = FLOORS, blocked = []) {
+    return registry.filter(f => f.minDepth <= depth && !recent.includes(f.id) && !blocked.includes(f.id));
 }
 
 export function weightedPick(list, rng) {
@@ -35,14 +38,14 @@ export function weightedPick(list, rng) {
     return list[list.length - 1];
 }
 
-export function pickFloorType(depth, recent, rng, registry = FLOORS) {
-    return weightedPick(availableFloors(depth, recent, registry), rng);
+export function pickFloorType(depth, recent, rng, registry = FLOORS, blocked = []) {
+    return weightedPick(availableFloors(depth, recent, registry, blocked), rng);
 }
 
-export function rollRandomFloor(depth, recent, rng, registry = FLOORS) {
+export function rollRandomFloor(depth, recent, rng, registry = FLOORS, blocked = []) {
     if (depth < 2) return null;
     if (rng() >= (depth === 2 ? FLOOR_RATE_B02 : FLOOR_RATE)) return null;
-    return pickFloorType(depth, recent, rng, registry);
+    return pickFloorType(depth, recent, rng, registry, blocked);
 }
 
 // Standard paths offered beside floor types on route-choice floors.
@@ -55,8 +58,8 @@ export const STANDARD_ROUTES = [
 const PRIMARY_STANDARD = ['vault', 'shrine', 'gauntlet'];
 
 // Two floor types (weighted, no repeats) plus one standard path; missing floor slots become standard paths.
-export function buildRouteOffer(depth, recent, rng, registry = FLOORS) {
-    const pool = availableFloors(depth, recent, registry);
+export function buildRouteOffer(depth, recent, rng, registry = FLOORS, blocked = []) {
+    const pool = availableFloors(depth, recent, registry, blocked);
     const floors = [];
     while (floors.length < 2 && pool.length) {
         const f = weightedPick(pool, rng);

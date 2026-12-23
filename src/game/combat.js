@@ -80,6 +80,8 @@ export const combatMethods = {
             return 0;
         }
         let mult = 1;
+        // A sleeping foe takes double damage from the hit that wakes it (Sentry Keep)
+        if (enemy.asleep) { mult *= 2; enemy.asleep = false; enemy.aware = true; }
         if (enemy.affixes && enemy.affixes.includes('armored')) mult *= 0.6;
         // Tank enemies guard nearby allies, soaking some of the damage meant for them
         if (enemy.ai !== 'tank' && this.enemies.some(e => e !== enemy && e.ai === 'tank' && !e.dying && e.hp > 0 && Math.abs(e.x - enemy.x) <= 2 && Math.abs(e.y - enemy.y) <= 2)) {
@@ -484,6 +486,8 @@ export const combatMethods = {
                 this.recordKill(enemy);
                 if (this.onKillPassives(enemy)) blasted = true;
                 this.spreadPoisonOnDeath(enemy);
+                const deathFloor = this.currentFloor && this.currentFloor();
+                if (deathFloor && deathFloor.onEnemyDeath) deathFloor.onEnemyDeath(this, enemy); // the Hunter's trophy
 
                 // On-kill relic and talent effects
                 const siphon = this.relics.includes('soul_siphon');
@@ -656,6 +660,9 @@ export const combatMethods = {
                 if (enemy.hp <= 0 || this.hasStatus(enemy, 'stun')) return;
             }
 
+            // Floors with their own idle rules (Sentry Keep: sleepers, patrols) run unaware foes themselves
+            const idleFloor = !enemy.aware && this.currentFloor && this.currentFloor();
+            if (idleFloor && idleFloor.unawareTurn && idleFloor.unawareTurn(this, enemy)) return;
             this.updateEnemyAwareness(enemy);
             const tickMoveBleed = (ox, oy) => {
                 if ((enemy.x !== ox || enemy.y !== oy) && enemy.hp > 0 && !enemy.dying && this.hasStatus(enemy, 'bleed')) {
@@ -1720,17 +1727,7 @@ export const combatMethods = {
         const tile = this.map[targetY][targetX];
         if (tile === 0) return false;
         if (tile === 11 && !this.chasmFalling) {
-            this.chasmFalling = true;
-            this.logMessage('The floor gives way beneath you!', 'log-system');
-            this.applyFloorFallDamage();
-            this.vibrate(120);
-            this.triggerCameraShake(10, 250);
-            sfx.playHurt();
-            this.startLevelTransition(() => {
-                this.chasmFalling = false;
-                this.level++;
-                this.generateLevel();
-            });
+            this.dropPartyToNextFloor('The floor gives way beneath you!');
             return true;
         }
         if (tile === 4) {
@@ -1859,20 +1856,57 @@ export const combatMethods = {
 
         const isDiagStep = stepDx !== 0 && stepDy !== 0;
         if (isDiagStep) this.player.diagDebt = (this.player.diagDebt || 0) + 4;
+        const waded = this.floorWadeAt(this.player, targetX, targetY);
 
         this.postTurnSystems();
 
         // Diagonal steps cover ~1.4x Euclidean distance: once +4/10 debt reaches 10, enemies take a catch-up turn.
-        if (isDiagStep && this.player && this.player.hp > 0 && !this.gameOverHandled && !this.transition && this.player.diagDebt >= 10) {
+        const canCatchUp = () => this.player && this.player.hp > 0 && !this.gameOverHandled && !this.transition;
+        if (isDiagStep && canCatchUp() && this.player.diagDebt >= 10) {
             this.player.diagDebt -= 10;
-            const hasteSkipped = this.player.hasteTurns > 0 && Math.random() < 0.5;
-            if (!hasteSkipped) this.processEnemyAI(false);
-            this.updateFOV();
-            this.updateStatsUI();
-            this.drawMinimap();
-            if (this.player.hp <= 0) this.handleGameOver();
-            this.saveAutosave();
+            this.runCatchUpTurn();
         }
+        if (waded && canCatchUp()) this.runCatchUpTurn(); // flooded ground costs an extra turn (Rising Tide)
+        return true;
+    },
+
+    // The enemies' extra turn after a slow step (a diagonal's debt, wading through flood).
+    runCatchUpTurn() {
+        const hasteSkipped = this.player.hasteTurns > 0 && Math.random() < 0.5;
+        if (!hasteSkipped) this.processEnemyAI(false);
+        this.updateFOV();
+        this.updateStatsUI();
+        this.drawMinimap();
+        if (this.player.hp <= 0) this.handleGameOver();
+        this.saveAutosave();
+    },
+
+    // True when this step lands on ground the floor makes slow (stepCost 1); notes it once per floor.
+    floorWadeAt(actor, x, y) {
+        const floor = this.currentFloor && this.currentFloor();
+        if (!floor || !floor.stepCost || actor.x !== x || actor.y !== y || !floor.stepCost(this, actor, x, y)) return false;
+        if (!this.floorState.waded) {
+            this.floorState.waded = true;
+            this.logMessage('You wade through the flood. Every step here costs an extra turn.', 'log-system');
+        }
+        return true;
+    },
+
+    // The whole party drops one floor (a chasm step, a collapsing floor). Once per fall; the hero
+    // loses the floor's fall share of max HP (never the last point) unless fallDamage is false.
+    dropPartyToNextFloor(message, { fallDamage = true } = {}) {
+        if (this.chasmFalling) return false;
+        this.chasmFalling = true;
+        this.logMessage(message, 'log-system');
+        if (fallDamage) this.applyFloorFallDamage();
+        this.vibrate(120);
+        this.triggerCameraShake(10, 250);
+        sfx.playHurt();
+        this.startLevelTransition(() => {
+            this.chasmFalling = false;
+            this.level++;
+            this.generateLevel();
+        });
         return true;
     },
 

@@ -55,6 +55,13 @@ export const generationMethods = {
         }
     },
 
+    // Floor types ruled out at this depth: once-per-biome floors (The Hunt) already met in its biome.
+    blockedFloors(depth) {
+        const biome = biomeForDepth(depth);
+        const log = this.floorLog || [];
+        return FLOORS.filter(f => f.oncePerBiome && log.some(l => l.id === f.id && l.biome === biome)).map(f => f.id);
+    },
+
     // The registry this engine generates from (the Codex Floor Atlas and tests read it).
     floorRegistry() {
         return FLOORS;
@@ -143,7 +150,7 @@ export const generationMethods = {
             if (!isBossFloor && !isCamp) {
                 const pending = this.pendingFloorType;
                 // a standard route the player picked (vault, shrine, gauntlet, shortcut) is never rolled over
-                floorMod = pending ? floorById(pending) : (this.routeModifier ? null : rollRandomFloor(this.level, this.recentFloors || [], Math.random));
+                floorMod = pending ? floorById(pending) : (this.routeModifier ? null : rollRandomFloor(this.level, this.recentFloors || [], Math.random, undefined, this.blockedFloors(this.level)));
             }
             this.pendingFloorType = null;
 
@@ -158,6 +165,7 @@ export const generationMethods = {
                 this.routeModifier = null;
                 this.floorType = floorMod.id; this.floorState = {};
                 this.recentFloors = [...(this.recentFloors || []), floorMod.id].slice(-RECENT_LIMIT);
+                this.floorLog = [...(this.floorLog || []), { id: floorMod.id, biome: this.textures.currentBiome }];
                 floorMod.generate(this);
             } else if (this.level >= 4 && Math.random() < 0.1) {
                 this.generateGauntlet();
@@ -287,6 +295,8 @@ export const generationMethods = {
     // Rolled from the run seed (never Math.random) so the daily dungeon stream is untouched.
     maybeSpawnBlackMarket({ isCamp = false, isBossFloor = false } = {}) {
         if (isBossFloor || this.bossRushMode || this.endlessMode || this.trialMode || this.isGauntlet) return false;
+        const bmFloor = this.currentFloor && this.currentFloor();
+        if (bmFloor && bmFloor.noBlackMarket) return false; // no stall on The Collapse or The Hunt
         const chance = isCamp ? 0.25 : (this.level >= 3 ? 0.12 : 0);
         if (chance <= 0) return false;
         const seed = this.dailyMode ? (this.dailySeed || 1337) : (this.runSeed || 1337);

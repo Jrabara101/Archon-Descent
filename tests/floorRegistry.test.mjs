@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { availableFloors, pickFloorType, rollRandomFloor, FLOOR_RATE, FLOOR_RATE_B02 } from '../src/game/floors/index.js';
+import { availableFloors, pickFloorType, rollRandomFloor, buildRouteOffer, FLOOR_RATE, FLOOR_RATE_B02 } from '../src/game/floors/index.js';
 
 const R = [
     { id: 'a', minDepth: 2, weight: 1 },
@@ -31,4 +31,13 @@ test('rollRandomFloor: never on B01, 60% on B02, 40% after', () => {
     assert.equal(rollRandomFloor(2, [], () => 0.55, R).id, 'a');
     assert.equal(rollRandomFloor(4, [], () => 0.55, R), null);
     assert.equal(rollRandomFloor(4, [], () => 0.1, R).id, 'a');
+});
+
+test('blocked ids are never available, rolled or offered (The Hunt: once per biome)', () => {
+    assert.deepEqual(availableFloors(3, [], R, ['b']).map(f => f.id), ['a']);
+    assert.equal(pickFloorType(3, [], () => 0.99, R, ['b']).id, 'a');
+    assert.equal(rollRandomFloor(4, [], () => 0.1, R, ['a', 'b']), null);
+    const offer = buildRouteOffer(6, [], () => 0, R, ['a', 'b']);
+    assert.ok(!offer.some(o => o.id === 'floor:a' || o.id === 'floor:b'), JSON.stringify(offer));
+    assert.ok(offer.some(o => o.id === 'floor:c'));
 });

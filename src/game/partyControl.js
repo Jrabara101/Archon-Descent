@@ -174,15 +174,7 @@ export const partyControlMethods = {
         const tile = this.map[targetY][targetX];
         if (tile === 0) return false;
         if (tile === 11 && !this.chasmFalling) {
-            this.chasmFalling = true;
-            this.logMessage(`The floor gives way beneath ${c.name}!`, 'log-system');
-            this.triggerCameraShake(10, 250);
-            sfx.playHurt();
-            this.startLevelTransition(() => {
-                this.chasmFalling = false;
-                this.level++;
-                this.generateLevel();
-            });
+            this.dropPartyToNextFloor(`The floor gives way beneath ${c.name}!`, { fallDamage: false });
             return true;
         }
         if (tile === 4) {
@@ -303,8 +295,10 @@ export const partyControlMethods = {
 
         const isDiagStep = stepDx !== 0 && stepDy !== 0;
         if (isDiagStep) c.diagDebt = (c.diagDebt || 0) + 4;
+        const waded = this.floorWadeAt ? this.floorWadeAt(c, targetX, targetY) : false;
 
         this.postTurnSystems();
+        if (waded && !c.down && this.player && this.player.hp > 0 && !this.gameOverHandled && !this.transition) this.runCatchUpTurn();
 
         if (isDiagStep && !c.down && this.player && this.player.hp > 0 && !this.gameOverHandled && !this.transition && c.diagDebt >= 10) {
             c.diagDebt -= 10;

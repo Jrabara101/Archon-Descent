@@ -41,6 +41,9 @@
 .topbar__time, .topbar__bounty { display: inline-flex; align-items: center; gap: 0.3rem; font-size: var(--fs-sm); color: var(--muted); }
 .topbar__bounty { color: var(--gold-soft); padding: 0.1rem 0.5rem; border: 1px solid rgba(234, 179, 8, 0.4); border-radius: 999px; }
 .topbar__floor { display: inline-flex; align-items: center; font-size: var(--fs-sm); color: var(--text); padding: 0.1rem 0.5rem; border: 1px dashed rgba(148, 163, 184, 0.55); border-radius: 999px; white-space: nowrap; }
+.topbar__floor--pulse { border-style: solid; border-color: #f87171; color: #fecaca; animation: floorChipPulse 1.1s ease-in-out infinite; }
+@keyframes floorChipPulse { 50% { box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.35); } }
+:root.reduce-motion .topbar__floor--pulse { animation: none; }
 .topbar__bounty--failed { color: var(--red); border-color: rgba(251, 113, 133, 0.4); text-decoration: line-through; }
 .topbar__actions { flex: none; display: flex; align-items: center; gap: var(--space-2); pointer-events: auto; }
 .topbar__gold { font-weight: 700; color: var(--gold-soft); margin-right: var(--space-2); white-space: nowrap; }

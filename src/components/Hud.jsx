@@ -468,7 +468,7 @@ function TopBar({ hud, onCharacter }) {
                         </span>
                     )}
                     {hud.floorChip && (
-                        <span className="topbar__floor" title={hud.floorChip.rule}>{hud.floorChip.text}</span>
+                        <span className={`topbar__floor${hud.floorChip.pulse ? ' topbar__floor--pulse' : ''}`} title={hud.floorChip.rule}>{hud.floorChip.text}</span>
                     )}
                 </div>
                 <Vitals hud={hud} />

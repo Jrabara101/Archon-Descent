@@ -104,6 +104,10 @@ export const terrainMethods = {
         if (!actor || actor.dying || actor.down || !this.map) return;
         const floor = this.currentFloor && this.currentFloor();
         if (floor && floor.onEnter && !fromCurrent) floor.onEnter(this, actor);
+        // Slow ground (flood): an enemy that wades in loses its next action
+        if (floor && floor.stepCost && this.enemies && this.enemies.includes(actor) && floor.stepCost(this, actor, actor.x, actor.y)) {
+            actor.diagDebt = (actor.diagDebt || 0) + 10;
+        }
         if (actor.dying || actor.down || actor.hp <= 0) return;
         const x = actor.x, y = actor.y;
         const tile = this.map[y] && this.map[y][x];
