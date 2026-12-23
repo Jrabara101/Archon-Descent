@@ -58,6 +58,43 @@ const cases = {
         const w = g.enemies.find(e => e.watcher); w.x += 0; // the Watcher's position and flags must persist
         return () => { const w2 = g.enemies.find(e => e.watcher); return { lit: g.destructibles.filter(d => d.type === 'brazier' && d.lit).length, watcher: w2 ? [w2.x, w2.y, w2.ai, w2.name] : null, braziers: g.destructibles.filter(d => d.type === 'brazier').length }; };
     },
+    collapse: () => {
+        const g = window.game; g.enemies = [];
+        for (let i = 0; i < 9; i++) g.currentFloor().onTurn(g);
+        return () => { const s = g.floorState; let chasm = 0; for (const row of g.map) for (const t of row) if (t === 11) chasm++; return { turn: s.turn, front: s.front, axis: s.axis, chasm }; };
+    },
+    tide: () => {
+        const g = window.game; g.floorState.level = 1; g.floorState.risesIn = 4;
+        return () => ({ level: g.floorState.level, risesIn: g.floorState.risesIn, kind: g.floorState.kind, heights: g.floorState.heights.length });
+    },
+    keep: () => {
+        const g = window.game; const sentries = g.enemies.filter(e => e.keepRole === 'sentry');
+        sentries[0].keepState = 'suspicious'; sentries[1].patrolIdx = 2;
+        const bell = g.destructibles.find(d => d.type === 'bell'); g.breakDestructibleAt(bell.x, bell.y); g.breakDestructibleAt(bell.x, bell.y);
+        return () => ({
+            sentries: g.enemies.filter(e => e.keepRole === 'sentry').map(e => [e.keepState, e.patrolIdx, e.facing.join(','), e.patrol.length]),
+            sleepers: g.enemies.filter(e => e.keepRole === 'sleeper' && e.asleep).length,
+            bells: g.destructibles.filter(d => d.type === 'bell').length, rung: g.floorState.rung,
+            vault: (g.chests.find(c => c.x === g.floorState.vault.x && c.y === g.floorState.vault.y) || {}).guaranteed,
+        });
+    },
+    rails: () => {
+        const g = window.game; const c = g.destructibles.find(d => d.type === 'cart');
+        c.windup = 1; c.dir = [1, 0];
+        const [k] = Object.keys(g.floorState.junctions); const j = g.floorState.junctions[k]; j.exit = (j.exit + 1) % j.exits.length;
+        return () => ({
+            carts: g.destructibles.filter(d => d.type === 'cart').map(d => [d.x, d.y, d.under, d.windup || 0, (d.dir || []).join(',')]),
+            junction: JSON.stringify(g.floorState.junctions[k]), levers: g.destructibles.filter(d => d.type === 'lever').length,
+            veins: g.destructibles.filter(d => d.type === 'ore_vein').map(d => d.hp).join(','),
+        });
+    },
+    hunt: () => {
+        const g = window.game; const f = g.currentFloor(); g.enemies = [];
+        for (let i = 0; i < 5; i++) g.floorState.scent.push({ x: i, y: i });
+        f.spawnHunter(g);
+        const seal = g.destructibles.find(d => d.type === 'hunter_seal'); g.player.x = seal.x - 1; g.player.y = seal.y; f.hitObject(g, seal, g.player);
+        return () => { const h = g.enemies.find(e => e.hunter); return { hunter: h && [h.name, h.hp, h.maxHp, h.atk, h.noDrop, h.aware], seals: g.floorState.seals, scent: g.floorState.scent.length, spawned: g.floorState.spawned, left: g.destructibles.filter(d => d.type === 'hunter_seal').length, log: g.floorLog.map(l => l.id + '@' + l.biome).join(' ') }; };
+    },
 };
 
 for (const [id, fn] of Object.entries(cases)) {

@@ -18,7 +18,7 @@ const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
 // Normal (non-camp, non-boss) depths per biome — B12 is a camp, so the plan's B12 runs as B14; a floor only runs where its min depth allows.
 const BIOME_LEVELS = { catacombs: [2, 3], forges: [6, 7, 9], drowned: [11, 13, 14], void: [17, 18] };
 const floors = await page.evaluate(() => window.game.floorRegistry().map(f => ({ id: f.id, minDepth: f.minDepth })));
-check('the floor types are registered', floors.length >= 5, JSON.stringify(floors));
+check('all ten floor types are registered', floors.length === 10, JSON.stringify(floors.map(f => f.id)));
 
 for (const f of floors) {
     for (const [biome, levels] of Object.entries(BIOME_LEVELS)) {
@@ -47,6 +47,12 @@ for (const f of floors) {
                 }
                 if (!seen.has(g.stairs.x + ',' + g.stairs.y)) bad.push(`${i}: stairs unreachable at B${g.level}`);
                 if (g.map[g.player.y][g.player.x] === 0 || BLOCK.has(g.map[g.player.y][g.player.x])) bad.push(`${i}: start on a solid tile`);
+                // Floor-specific promises (Stage 2)
+                const f = g.currentFloor(), s = g.floorState, beside = p => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => seen.has((p.x + dx) + ',' + (p.y + dy)));
+                if (id === 'tide' && (f.tierAt(s, g.stairs.x, g.stairs.y, 60) !== 2 || f.tierAt(s, g.player.x, g.player.y, 60) !== 0)) bad.push(`${i}: tide tiers`);
+                if (id === 'keep' && g.enemies.some(e => e.keepRole === 'sentry' && f.sightTiles(g, e).some(t => t.x === g.player.x && t.y === g.player.y))) bad.push(`${i}: start seen`);
+                if (id === 'rails' && !g.destructibles.filter(d => d.type === 'lever').every(beside)) bad.push(`${i}: lever cut off`);
+                if (id === 'hunt' && (g.destructibles.filter(d => d.type === 'hunter_seal').length !== 3 || !g.destructibles.filter(d => d.type === 'hunter_seal').every(beside))) bad.push(`${i}: seals`);
             }
             return { bad, avg: ms / seeds };
         }, { id: f.id, usable, seeds: SEEDS });

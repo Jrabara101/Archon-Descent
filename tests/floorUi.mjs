@@ -36,6 +36,9 @@ const before = await page.$eval('[data-codex-floor="uitest"]', e => e.textConten
 check('Floor Atlas lists an unseen floor as not yet found', before && /Not yet found/.test(before) && !/Ui test rule/.test(before), String(before));
 const heading = await page.$$eval('h3', hs => hs.map(h => h.textContent));
 check('Floor Atlas heading exists', heading.includes('Floor Atlas'), JSON.stringify(heading));
+const atlas = await page.$$eval('[data-codex-floor]', es => es.map(e => e.getAttribute('data-codex-floor')));
+const ten = ['span', 'spores', 'sanctum', 'rift', 'labyrinth', 'collapse', 'tide', 'keep', 'rails', 'hunt'];
+check('Floor Atlas lists all ten floors', ten.every(id => atlas.includes(id)), JSON.stringify(atlas));
 
 // First visit
 await page.evaluate(() => {
