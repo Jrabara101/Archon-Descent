@@ -23,6 +23,8 @@ const CHORD_WINDOW_MS = 70;
 const HOLD_REPEAT_MS = 130;
 // Pointer movement past this threshold enters drag-to-pan instead of tap-to-walk (while Unfocused).
 const DRAG_THRESHOLD_PX = 8;
+const LONG_PRESS_MS = 450;     // hold this long on a tile to inspect it
+const INSPECT_SHOW_MS = 2500;  // how long the long-press label stays up
 
 const clampDir = v => Math.max(-1, Math.min(1, v));
 
@@ -175,6 +177,24 @@ export const inputMethods = {
         this._onMouseMove = e => { this.hoverTile = this.map ? tileAt(e.clientX, e.clientY) : null; };
         this._onMouseLeave = () => { this.hoverTile = null; };
 
+        // Long-press (touch): hold still on a tile to see what it is, without walking there
+        this.inspectTile = null;
+        const press = { timer: null, fired: false, x: 0, y: 0 };
+        const cancelPress = () => { if (press.timer) clearTimeout(press.timer); press.timer = null; };
+        this._cancelLongPress = () => { cancelPress(); press.fired = false; };
+        const startPress = (clientX, clientY) => {
+            cancelPress();
+            press.fired = false; press.x = clientX; press.y = clientY;
+            press.timer = setTimeout(() => {
+                press.timer = null;
+                if (!this.map) return;
+                const pos = tileAt(press.x, press.y);
+                if (!pos) return;
+                press.fired = true;
+                this.inspectTile = { x: pos.x, y: pos.y, until: Date.now() + INSPECT_SHOW_MS };
+            }, LONG_PRESS_MS);
+        };
+
         // Tap / click a visible tile to walk there along an A* path
         const handleTapMove = (clientX, clientY) => {
             if (!this.canAct()) return;
@@ -271,6 +291,7 @@ export const inputMethods = {
             const touches = e.targetTouches || e.touches;
             if (touches.length >= 2) {
                 e.preventDefault();
+                this._cancelLongPress();
                 touchDrag.active = false;
                 touchDrag.moved = false;
                 touchDrag.cancelledAfterMove = false;
@@ -280,6 +301,7 @@ export const inputMethods = {
                 pinch.startZoom = this.targetZoom || 1;
             } else if (touches.length === 1 && !pinch.active) {
                 pinch.suppressTap = false;
+                startPress(touches[0].clientX, touches[0].clientY);
                 touchDrag.cancelledAfterMove = false;
                 if (this.cameraFocused === false) {
                     touchDrag.active = true;
@@ -295,6 +317,10 @@ export const inputMethods = {
             }
         };
         this._onTouchMove = e => {
+            if (press.timer) {
+                const tm = (e.targetTouches || e.touches)[0];
+                if (!tm || Math.hypot(tm.clientX - press.x, tm.clientY - press.y) >= DRAG_THRESHOLD_PX) cancelPress();
+            }
             if (pinch.active) {
                 if (!this.player || this.ui.isBlocking()) {
                     pinch.active = false;
@@ -334,6 +360,15 @@ export const inputMethods = {
             this.panCamera(dx, dy);
         };
         this._onTouchEnd = e => {
+            cancelPress();
+            if (press.fired) {
+                press.fired = false;
+                e.preventDefault();
+                touchDrag.active = false;
+                touchDrag.moved = false;
+                touchDrag.cancelledAfterMove = false;
+                return;
+            }
             const remaining = (e.targetTouches || e.touches).length;
             if (pinch.suppressTap) {
                 e.preventDefault();
@@ -366,6 +401,7 @@ export const inputMethods = {
             handleTapMove(t.clientX, t.clientY);
         };
         this._onTouchCancel = e => {
+            this._cancelLongPress();
             const remaining = e ? (e.targetTouches || e.touches || []).length : 0;
             if (pinch.suppressTap || pinch.active) {
                 pinch.active = false;
@@ -424,6 +460,7 @@ export const inputMethods = {
         this.canvas.removeEventListener('touchmove', this._onTouchMove);
         this.canvas.removeEventListener('touchend', this._onTouchEnd);
         this.canvas.removeEventListener('touchcancel', this._onTouchCancel);
+        if (this._cancelLongPress) this._cancelLongPress();
         this.canvas.removeEventListener('mousemove', this._onMouseMove);
         this.canvas.removeEventListener('mouseleave', this._onMouseLeave);
     },

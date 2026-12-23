@@ -570,8 +570,59 @@ export const renderMethods = {
             this.ctx.restore();
         }
 
+        this.renderTileInfo();
         this.renderTransition();
         this.renderLevelUpCinematic();
+    },
+
+    // Hover (mouse) or long-press (touch) label: what the tile is and does. Drawn in screen
+    // space so it stays readable at any zoom, and kept inside the canvas.
+    renderTileInfo() {
+        let at = null;
+        if (this.inspectTile) {
+            if (Date.now() > this.inspectTile.until) this.inspectTile = null;
+            else at = this.inspectTile;
+        }
+        if (!at && this.hoverTile) at = this.hoverTile;
+        if (!at || this.transition || (this.ui && this.ui.isBlocking && this.ui.isBlocking())) return;
+        const info = this.tileInfoAt(at.x, at.y);
+        if (!info) return;
+        const ctx = this.ctx, z = this.zoom || 1, T = this.tileSize;
+        const tileX = (at.x - this.camX) * T * z, tileY = (at.y - this.camY) * T * z;
+        const pad = 8, maxW = Math.min(260, this.canvas.width - 16);
+        ctx.save();
+        ctx.font = 'bold 13px system-ui, sans-serif';
+        const words = info.desc.split(' '), lines = [];
+        ctx.font = '12px system-ui, sans-serif';
+        let line = '';
+        for (const w of words) {
+            const next = line ? `${line} ${w}` : w;
+            if (ctx.measureText(next).width > maxW - pad * 2 && line) { lines.push(line); line = w; } else line = next;
+        }
+        if (line) lines.push(line);
+        ctx.font = 'bold 13px system-ui, sans-serif';
+        let w = ctx.measureText(info.name).width;
+        ctx.font = '12px system-ui, sans-serif';
+        for (const l of lines) w = Math.max(w, ctx.measureText(l).width);
+        const boxW = Math.ceil(w) + pad * 2, boxH = 20 + lines.length * 16 + pad;
+        let bx = tileX + (T * z) / 2 - boxW / 2, by = tileY - boxH - 6;
+        if (by < 4) by = tileY + T * z + 6;
+        bx = Math.max(4, Math.min(this.canvas.width - boxW - 4, bx));
+        by = Math.max(4, Math.min(this.canvas.height - boxH - 4, by));
+        ctx.fillStyle = 'rgba(8, 11, 20, 0.92)';
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(bx, by, boxW, boxH, 6); else ctx.rect(bx, by, boxW, boxH);
+        ctx.fill(); ctx.stroke();
+        ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+        ctx.fillStyle = '#f1f5f9';
+        ctx.font = 'bold 13px system-ui, sans-serif';
+        ctx.fillText(info.name, bx + pad, by + pad);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '12px system-ui, sans-serif';
+        lines.forEach((l, i) => ctx.fillText(l, bx + pad, by + pad + 18 + i * 16));
+        ctx.restore();
     },
 
     // [old] 

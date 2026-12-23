@@ -134,6 +134,25 @@ export const terrainMethods = {
         if (seen) this.logMessage(spikes ? `${enemy.name} steps on spikes!` : `The lava scorches ${enemy.name}!`, 'log-combat-player');
     },
 
+    // What a visible tile is and does, for the hover / long-press label. Null for walls, plain
+    // floor, unexplored tiles, and secret or class walls (which must pass for rock).
+    tileInfoAt(x, y) {
+        if (!this.map || y < 0 || y >= this.mapHeight || x < 0 || x >= this.mapWidth) return null;
+        if (!this.fog || !this.fog[y] || this.fog[y][x] === 0) return null;
+        if ((this.zones || []).some(z => z.wildfire && Math.abs(z.x - x) <= z.r && Math.abs(z.y - y) <= z.r)) {
+            return { name: 'Fire', desc: 'Burns anyone standing in it.' };
+        }
+        const tile = this.map[y][x];
+        const info = TERRAIN_INFO[tile];
+        if (!info) return null;
+        if (tile === TILE.SPIKES) {
+            const phase = spikePhase(this.trapStates && this.trapStates[`${x},${y}`]);
+            const when = phase === 'up' ? 'Up now.' : phase === 'warn' ? 'Rising next turn.' : 'Down now.';
+            return { name: info.name, desc: `${info.desc} ${when}` };
+        }
+        return { name: info.name, desc: info.desc };
+    },
+
     // Fire meets a flammable tile (webs): it burns away into a wildfire patch, and the fire
     // reaches its neighbours next turn. Each web burns once, so a spread always ends.
     igniteTile(x, y, source = 'wildfire') {
