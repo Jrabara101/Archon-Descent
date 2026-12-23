@@ -34,6 +34,15 @@ export const generationMethods = {
         return this.floorType ? floorById(this.floorType) : null;
     },
 
+    // Wipe what a generator placed, for floors that re-roll a layout that failed their checks.
+    clearFloorContents() {
+        this.enemies = []; this.chests = []; this.itemsOnGround = []; this.torches = [];
+        this.shrines = []; this.destructibles = []; this.captives = []; this.trapStates = {};
+        this.ambushTriggers = []; this.secretWalls = []; this.classLockedWalls = []; this.switchLinks = {};
+        this.shaftLinks = {}; this.shaftChamber = null; this.currents = {}; this.hordeTriggers = [];
+        for (let y = 0; y < this.mapHeight; y++) for (let x = 0; x < this.mapWidth; x++) this.map[y][x] = 0;
+    },
+
     // First visit: an intro card with the rule and its counter; later visits: one log line.
     announceFloor(floor) {
         if (!Array.isArray(this.meta.floorsSeen)) this.meta.floorsSeen = [];

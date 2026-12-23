@@ -5,12 +5,13 @@
 // Live floor state lives in g.floorState (plain JSON) so save and resume are uniform.
 
 import { span } from './span.js';
+import { spores } from './spores.js';
 
 export const FLOOR_RATE = 0.4;     // chance of a new floor type on other random floors
 export const FLOOR_RATE_B02 = 0.6; // ...and on B02
 export const RECENT_LIMIT = 3;     // no type repeats within the last three new floors
 
-export const FLOORS = [span];
+export const FLOORS = [span, spores];
 
 export function floorById(id, registry = FLOORS) {
     return registry.find(f => f.id === id) || null;

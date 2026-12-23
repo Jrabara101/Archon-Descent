@@ -9,6 +9,13 @@ export const TILE = {
     CRACKED: 16, RIFT: 17,
 };
 
+// Floor objects that sit on a breakable tile (4), for the inspect label and the Codex.
+export const OBJECT_INFO = {
+    puffcap: { name: 'Puffcap', desc: 'Bursts into a poison cloud when anything steps beside it.' },
+    thornvine: { name: 'Thornvine', desc: 'Blocks the way. Cut it twice or burn it.' },
+    bloodbloom: { name: 'Bloodbloom', desc: 'Pick it to heal 20% of max HP.' },
+};
+
 // Tiles a shove can land an actor on (hazards included: pushing a foe into lava is fair play).
 export const PUSH_LANDING = new Set([1, 5, 7, 8, 12, 15, 16, 17]);
 
@@ -165,6 +172,10 @@ export const terrainMethods = {
             return { name: 'Fire', desc: 'Burns anyone standing in it.' };
         }
         const tile = this.map[y][x];
+        if (tile === TILE.BREAKABLE) {
+            const obj = (this.destructibles || []).find(d => d.x === x && d.y === y && OBJECT_INFO[d.type]);
+            if (obj) return { ...OBJECT_INFO[obj.type] };
+        }
         const info = TERRAIN_INFO[tile];
         if (!info) return null;
         if (tile === TILE.SPIKES && this.fog[y][x] === 2) {
@@ -179,7 +190,12 @@ export const terrainMethods = {
     // reaches its neighbours next turn. Each web burns once, so a spread always ends.
     igniteTile(x, y, source = 'wildfire') {
         const tile = this.map && this.map[y] && this.map[y][x];
-        if (!FLAMMABLE_TILES.has(tile)) return false;
+        const plant = this.flammableObjectAt(x, y);
+        if (!FLAMMABLE_TILES.has(tile) && !plant) return false;
+        if (plant) {
+            if (plant.type === 'puffcap') this.burstPuffcap(plant);
+            else this.destructibles.splice(this.destructibles.indexOf(plant), 1);
+        }
         this.map[y][x] = TILE.FLOOR;
         if (!this.zones) this.zones = [];
         this.zones.push({ x, y, r: 0, turns: 3, dmg: 0, burnFloor: true, wildfire: true, source });
@@ -191,6 +207,75 @@ export const terrainMethods = {
         }
         if (this.fog && this.fog[y] && this.fog[y][x] === 2 && this.spawnShards) this.spawnShards(x, y, '#f97316');
         return true;
+    },
+
+    // Bumping a floor object. Returns true when handled here (plants), false for crates and barrels.
+    hitFloorObject(d, by = this.player) {
+        const who = by === this.player ? 'You' : by.name;
+        if (d.type === 'puffcap') { this.burstPuffcap(d); return true; }
+        if (d.type === 'thornvine') {
+            d.hp = (d.hp || 1) - 1;
+            sfx.playHit();
+            if (d.hp > 0) { this.logMessage(`${who} hack${by === this.player ? '' : 's'} at the Thornvine. One more cut.`, 'log-system'); return true; }
+            this.destructibles.splice(this.destructibles.indexOf(d), 1);
+            this.map[d.y][d.x] = TILE.FLOOR;
+            if (this.spawnShards) this.spawnShards(d.x, d.y, '#4d7c0f');
+            this.logMessage(`${who} cut${by === this.player ? '' : 's'} through the Thornvine.`, 'log-system');
+            return true;
+        }
+        if (d.type === 'bloodbloom') {
+            this.destructibles.splice(this.destructibles.indexOf(d), 1);
+            this.map[d.y][d.x] = TILE.FLOOR;
+            const target = by || this.player;
+            const heal = Math.round((target.maxHp || 0) * 0.2);
+            target.hp = Math.min(target.maxHp, target.hp + heal);
+            if (this.spawnDamageNumber) this.spawnDamageNumber(target.x, target.y, `+${heal}`, '#34d399');
+            sfx.playLoot();
+            this.logMessage(`${who} pick${by === this.player ? '' : 's'} a Bloodbloom (+${heal} HP).`, 'log-loot');
+            return true;
+        }
+        return false;
+    },
+
+    // A flammable floor object (Spore Garden plants) on a breakable tile, or null.
+    flammableObjectAt(x, y) {
+        if (!this.map || !this.map[y] || this.map[y][x] !== TILE.BREAKABLE) return null;
+        return (this.destructibles || []).find(d => d.x === x && d.y === y && d.flammable) || null;
+    },
+
+    // A Puffcap bursts into a 3x3 poison cloud for 3 turns.
+    burstPuffcap(d) {
+        const i = this.destructibles.indexOf(d);
+        if (i < 0) return;
+        this.destructibles.splice(i, 1);
+        this.map[d.y][d.x] = TILE.FLOOR;
+        if (!this.zones) this.zones = [];
+        this.zones.push({ x: d.x, y: d.y, r: 1, turns: 3, dmg: 0, poisonCloud: true, source: 'a Puffcap' });
+        if (this.fog && this.fog[d.y] && this.fog[d.y][d.x] === 2) {
+            this.logMessage('A Puffcap bursts into a poison cloud!', 'log-combat-enemy');
+            if (this.spawnShards) this.spawnShards(d.x, d.y, '#84cc16');
+        }
+    },
+
+    // Poison clouds poison everyone inside; the Sporeling feeds on them instead.
+    tickPoisonCloud(z) {
+        const inZone = a => a && !a.down && !a.dying && Math.max(Math.abs(a.x - z.x), Math.abs(a.y - z.y)) <= z.r;
+        if (inZone(this.player)) this.applyStatus(this.player, 'poison', 3, { source: z.source });
+        for (const a of this.allies || []) {
+            if (!inZone(a)) continue;
+            if (a.cid === 'sporeling') {
+                const heal = Math.max(1, Math.round((a.maxHp || 1) * 0.05));
+                a.hp = Math.min(a.maxHp || a.hp, (a.hp || 0) + heal);
+                if (this.spawnDamageNumber) this.spawnDamageNumber(a.x, a.y, `+${heal}`, '#34d399');
+            } else {
+                this.applyStatus(a, 'poison', 3, { source: z.source });
+            }
+        }
+        for (const e of this.enemies || []) {
+            if (!inZone(e) || e.hp <= 0) continue;
+            this.applyStatus(e, 'poison', 3, { source: z.source });
+            e.aware = true;
+        }
     },
 
     // One ring of spread per turn: light everything queued last turn.

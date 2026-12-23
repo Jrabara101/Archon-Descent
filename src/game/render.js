@@ -108,6 +108,8 @@ export const renderMethods = {
                     this.ctx.fillStyle = '#1e293b'; this.ctx.fillRect(x*this.tileSize+ox, y*this.tileSize+oy, this.tileSize, this.tileSize);
                     this.ctx.strokeStyle = '#38bdf8'; this.ctx.strokeRect(x*this.tileSize+ox+4, y*this.tileSize+oy+4, this.tileSize-8, this.tileSize-8);
                     this.ctx.fillStyle = '#38bdf8'; this.ctx.font = '10px "Outfit"'; this.ctx.fillText('DOWN', x*this.tileSize+ox+6, y*this.tileSize+oy+20);
+                } else if (tile === 4 && this.drawFloorObject(x, y, ox, oy, variant)) { // Plants and other floor objects
+                    // drawn by drawFloorObject
                 } else if (tile === 4) { // Destructible Crate or volatile Barrel
                     const isBarrel = this.destructibles.some(d => d.x === x && d.y === y && d.type === 'barrel');
                     this.ctx.drawImage(this.textures.floorCanvas, 0, 0, this.tileSize, this.tileSize, x*this.tileSize+ox, y*this.tileSize+oy, this.tileSize, this.tileSize);
@@ -762,6 +764,43 @@ export const renderMethods = {
         }
     },
 
+    // Floor objects on a breakable tile that are not crates or barrels. Returns false for those.
+    drawFloorObject(x, y, ox, oy, variant) {
+        const d = this.destructibles.find(o => o.x === x && o.y === y);
+        if (!d || (d.type !== 'puffcap' && d.type !== 'thornvine' && d.type !== 'bloodbloom')) return false;
+        const ctx = this.ctx, T = this.tileSize, px = x * T + ox, py = y * T + oy;
+        ctx.drawImage(this.textures.floorCanvas, (variant % 4) * T, 0, T, T, px, py, T, T);
+        ctx.save();
+        if (d.type === 'puffcap') { // a domed cap with pale spots
+            const swell = this.settings && this.settings.reduceMotion ? 0 : Math.sin(Date.now() * 0.003 + x + y) * 1.2;
+            ctx.fillStyle = '#e7e5c6'; ctx.fillRect(px + T * 0.44, py + T * 0.5, T * 0.12, T * 0.32);
+            ctx.fillStyle = '#65a30d';
+            ctx.beginPath(); ctx.ellipse(px + T / 2, py + T * 0.5, T * 0.32 + swell, T * 0.22 + swell * 0.6, 0, Math.PI, 0); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = '#ecfccb';
+            for (const [sx, sy] of [[0.38, 0.42], [0.55, 0.36], [0.64, 0.46]]) { ctx.beginPath(); ctx.arc(px + T * sx, py + T * sy, 1.8, 0, Math.PI * 2); ctx.fill(); }
+        } else if (d.type === 'thornvine') { // tangled stems with thorns; thinner once cut
+            ctx.strokeStyle = d.hp < 2 ? '#3f6212' : '#4d7c0f'; ctx.lineWidth = d.hp < 2 ? 1.5 : 2.5;
+            ctx.beginPath();
+            ctx.moveTo(px + 3, py + T - 4); ctx.quadraticCurveTo(px + T * 0.4, py + T * 0.2, px + T - 3, py + T * 0.35);
+            ctx.moveTo(px + 4, py + T * 0.3); ctx.quadraticCurveTo(px + T * 0.6, py + T * 0.9, px + T - 4, py + T - 3);
+            ctx.stroke();
+            ctx.fillStyle = '#d9f99d';
+            for (const [tx, ty] of [[0.3, 0.55], [0.55, 0.32], [0.7, 0.7], [0.45, 0.75]]) {
+                ctx.beginPath(); ctx.moveTo(px + T * tx, py + T * ty - 3); ctx.lineTo(px + T * tx + 2, py + T * ty + 1); ctx.lineTo(px + T * tx - 2, py + T * ty + 1); ctx.closePath(); ctx.fill();
+            }
+        } else { // bloodbloom: a five-petal red flower
+            ctx.fillStyle = '#16a34a'; ctx.fillRect(px + T * 0.47, py + T * 0.5, T * 0.06, T * 0.36);
+            ctx.fillStyle = '#e11d48';
+            for (let k = 0; k < 5; k++) {
+                const a = k * Math.PI * 2 / 5 - Math.PI / 2;
+                ctx.beginPath(); ctx.arc(px + T / 2 + Math.cos(a) * T * 0.14, py + T * 0.42 + Math.sin(a) * T * 0.14, T * 0.1, 0, Math.PI * 2); ctx.fill();
+            }
+            ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(px + T / 2, py + T * 0.42, T * 0.07, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+        return true;
+    },
+
     drawMinimap() {
         if (!this.mmCtx || !this.player || !this.map.length) return;
         const ctx = this.mmCtx;
@@ -844,6 +883,20 @@ export const renderMethods = {
                     ctx.fillRect(x * T + ox, y * T + oy, T, T); lit++;
                 }
                 if (lit > 0 && this.fog[z.y] && this.fog[z.y][z.x] === 2) ctx.strokeRect((z.x - z.r) * T + ox + 0.5, (z.y - z.r) * T + oy + 0.5, (z.r * 2 + 1) * T - 1, (z.r * 2 + 1) * T - 1);
+                return;
+            }
+            if (z.poisonCloud) {
+                // Poison cloud: sickly green with drifting bubbles, so it reads without colour too
+                for (let y = z.y - z.r; y <= z.y + z.r; y++) for (let x = z.x - z.r; x <= z.x + z.r; x++) {
+                    if (!this.fog[y] || this.fog[y][x] !== 2) continue;
+                    ctx.fillStyle = `rgba(132, 204, 22, ${0.22 + 0.06 * Math.sin(t * 2 + x + y)})`;
+                    ctx.fillRect(x * T + ox, y * T + oy, T, T);
+                    ctx.strokeStyle = 'rgba(217, 249, 157, 0.7)';
+                    for (let k = 0; k < 3; k++) {
+                        const bx = x * T + ox + T * (0.25 + 0.25 * k), by = y * T + oy + T * (0.7 - ((t * 0.3 + k * 0.33 + (x + y) * 0.1) % 1) * 0.5);
+                        ctx.beginPath(); ctx.arc(bx, by, 2.5, 0, Math.PI * 2); ctx.stroke();
+                    }
+                }
                 return;
             }
             ctx.fillStyle = z.burnFloor ? `rgba(249, 115, 22, ${0.3 + 0.1 * Math.sin(t * 3)})` : `rgba(250, 204, 21, ${0.12 + 0.05 * Math.sin(t * 2)})`; ctx.strokeStyle = z.burnFloor ? 'rgba(251, 146, 60, 0.7)' : 'rgba(253, 230, 138, 0.45)';

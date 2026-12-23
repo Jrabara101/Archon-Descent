@@ -629,7 +629,7 @@ export const combatMethods = {
                 const tx = x + dx, ty = y + dy;
                 if (tx < 0 || tx >= this.mapWidth || ty < 0 || ty >= this.mapHeight) continue;
                 const t = this.map[ty][tx];
-                if (FLAMMABLE_TILES.has(t)) this.igniteTile(tx, ty, 'an exploding barrel');
+                if (FLAMMABLE_TILES.has(t) || this.flammableObjectAt(tx, ty)) this.igniteTile(tx, ty, 'an exploding barrel');
                 else if (t === 4 && BLAST_BREAKS.has(t)) this.breakDestructibleAt(tx, ty);
                 else if (t === 9 && BLAST_BREAKS.has(t)) this.openSecretWallAt(tx, ty);
             }
@@ -801,6 +801,7 @@ export const combatMethods = {
         if (this.zones && this.zones.length) {
             this.zones.forEach(z => {
                 if (z.sanctuary) { this.tickSanctuary(z); z.turns--; return; }
+                if (z.poisonCloud) { this.tickPoisonCloud(z); z.turns--; return; }
                 // Wildfire (from terrain) burns the party too; skill-made fire spares it
                 if (z.wildfire) {
                     const inZone = a => a && !a.down && Math.abs(a.x - z.x) <= z.r && Math.abs(a.y - z.y) <= z.r;
@@ -1454,7 +1455,9 @@ export const combatMethods = {
         }
     },
 
-    breakDestructibleAt(targetX, targetY) {
+    breakDestructibleAt(targetX, targetY, by = this.player) {
+        const obj = this.destructibles.find(d => d.x === targetX && d.y === targetY);
+        if (obj && this.hitFloorObject && this.hitFloorObject(obj, by)) return;
         const dIdx = this.destructibles.findIndex(d => d.x === targetX && d.y === targetY);
         const isBarrel = dIdx !== -1 && this.destructibles[dIdx].type === 'barrel';
         if (dIdx !== -1) this.destructibles.splice(dIdx, 1);

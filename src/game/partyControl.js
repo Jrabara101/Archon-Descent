@@ -186,7 +186,7 @@ export const partyControlMethods = {
             return true;
         }
         if (tile === 4) {
-            this.breakDestructibleAt(targetX, targetY);
+            this.breakDestructibleAt(targetX, targetY, c);
             this.postTurnSystems();
             return true;
         }
