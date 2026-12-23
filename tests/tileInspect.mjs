@@ -29,6 +29,17 @@ await page.evaluate(() => {
         g.updateFOV = () => {};
         return { px, py };
     };
+    // Wait until the camera stops gliding (up to 3 s) so screen positions are stable.
+    window.__settle = async () => {
+        let last = '';
+        for (let i = 0; i < 30; i++) {
+            await new Promise(r => setTimeout(r, 100));
+            if (g.camX === null || g.camY === null) { last = ''; continue; }
+            const now = `${g.camX.toFixed(3)},${g.camY.toFixed(3)},${(g.zoom || 1).toFixed(3)}`;
+            if (now === last) return;
+            last = now;
+        }
+    };
     // Client coordinates of a tile's centre on the canvas (inverse of the game's tileAt).
     window.__clientOf = (x, y) => {
         const c = g.canvas, rect = c.getBoundingClientRect(), z = g.zoom || 1;
@@ -79,7 +90,7 @@ check('a wildfire tile reads as Fire', i2.fire && i2.fire.name === 'Fire', JSON.
 const i3 = await page.evaluate(async () => {
     const g = window.game; const { px, py } = window.__room();
     g.map[py][px + 2] = 7;
-    await new Promise(r => setTimeout(r, 400)); // let the camera settle
+    await window.__settle();
     const pt = window.__clientOf(px + 2, py);
     window.__touch('touchstart', pt);
     await new Promise(r => setTimeout(r, 600));
@@ -94,7 +105,7 @@ check('long-press does not walk the hero', i3.at[0] === i3.start[0] && i3.at[1] 
 // 4. A short tap still walks.
 const i4 = await page.evaluate(async () => {
     const g = window.game; const { px, py } = window.__room();
-    await new Promise(r => setTimeout(r, 400));
+    await window.__settle();
     const pt = window.__clientOf(px + 3, py);
     window.__touch('touchstart', pt);
     await new Promise(r => setTimeout(r, 80));
