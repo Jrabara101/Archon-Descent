@@ -131,6 +131,7 @@ export const terrainMethods = {
             this.triggerHitFlash(this.player); this.resetGhostDelay(this.player);
             this.logMessage('Stepped on spikes!', 'log-combat-enemy');
             sfx.playHurt();
+            this.vibrate(40);
             this.spawnDamageNumber(x, y, `-${dmg}`, '#fb7185');
         } else if (tile === TILE.LAVA) {
             let base = this.hazardDamage(8);
@@ -140,6 +141,7 @@ export const terrainMethods = {
             this.triggerHitFlash(this.player); this.resetGhostDelay(this.player);
             this.logMessage('The lava scorches you!', 'log-combat-enemy');
             sfx.playHurt();
+            this.vibrate(60);
             this.spawnDamageNumber(x, y, `-${dmg}`, '#f97316');
         } else if (tile === TILE.WEB) {
             if (frost) { this.logMessage('The webs cannot grip your frost-touched boots.', 'log-system'); return; }

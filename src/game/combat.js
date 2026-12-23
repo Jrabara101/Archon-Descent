@@ -1348,6 +1348,20 @@ export const combatMethods = {
     },
 
     // Floors with a fall cost (Sundered Span): the drop takes a share of max HP, never the last point.
+    // The footstep for the tile the hero lands on; the kind is kept for tests and replays.
+    playStepFor(tile) {
+        const kind = tile === 8 ? 'web' : tile === 15 ? 'water' : tile === 7 ? 'lava' : (tile === 16 || this.floorType === 'span') ? 'bridge' : 'stone';
+        this.lastStepKind = kind;
+        sfx.playStep(kind);
+    },
+
+    // A short buzz on phones; off when the Vibration setting is off or the device has none.
+    vibrate(ms) {
+        if (!this.settings || this.settings.vibration === false) return false;
+        if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return false;
+        try { return navigator.vibrate(ms); } catch { return false; }
+    },
+
     applyFloorFallDamage() {
         const floor = this.currentFloor && this.currentFloor();
         if (!floor || !floor.fallDamage) return;
@@ -1691,6 +1705,7 @@ export const combatMethods = {
             this.chasmFalling = true;
             this.logMessage('The floor gives way beneath you!', 'log-system');
             this.applyFloorFallDamage();
+            this.vibrate(120);
             this.triggerCameraShake(10, 250);
             sfx.playHurt();
             this.startLevelTransition(() => {
@@ -1792,7 +1807,7 @@ export const combatMethods = {
             this.logMessage(`You swap places with ${swapAlly.name}.`, 'log-system');
             this.enterTile(swapAlly);
         }
-        sfx.playStep();
+        this.playStepFor(this.map[targetY][targetX]);
 
         const steppedTile = this.map[targetY][targetX];
         if (steppedTile === 5 || steppedTile === 7 || steppedTile === 8 || steppedTile === 15) {

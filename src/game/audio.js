@@ -141,7 +141,14 @@ export class SoundEngine {
         noiseNode.stop(this.ctx.currentTime + duration);
     }
 
-    playStep() { this.playNoise(0.06, 0.03); }
+    // kind: 'stone' | 'web' | 'water' | 'lava' | 'bridge'; no kind keeps the original step.
+    playStep(kind) {
+        if (kind === 'web') { this.playNoise(0.09, 0.025, true); return; }
+        if (kind === 'water') { this.playTone(320, 'sine', 0.08, 0.03, 180); this.playNoise(0.07, 0.02, true); return; }
+        if (kind === 'lava') { this.playNoise(0.12, 0.04, true); this.playTone(90, 'sawtooth', 0.1, 0.03, 60); return; }
+        if (kind === 'bridge') { this.playTone(140, 'triangle', 0.06, 0.05, 110); this.playNoise(0.04, 0.02); return; }
+        this.playNoise(0.06, 0.03);
+    }
     playHit() { this.playTone(300, 'triangle', 0.12, 0.15, 80); this.playNoise(0.1, 0.08); }
     playHurt() { this.playTone(180, 'sawtooth', 0.25, 0.25, 40); this.playNoise(0.2, 0.15, true); }
     playLoot() { this.playTone(400, 'sine', 0.1, 0.1, 800); }

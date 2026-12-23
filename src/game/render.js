@@ -683,7 +683,28 @@ export const renderMethods = {
     },
 
     // [old] 
+    // Terrain particles: embers over lava, glints on currents, a shimmer on webs. None with Reduce Motion.
+    spawnTerrainParticles(startX, endX, startY, endY) {
+        if (this.settings && this.settings.reduceMotion) return;
+        if (this.particles.length > 260) return;
+        const T = this.tileSize;
+        for (let y = startY; y < endY; y++) {
+            for (let x = startX; x < endX; x++) {
+                if (this.fog[y][x] !== 2) continue;
+                const t = this.map[y][x];
+                if (t === 7 && Math.random() < 0.02) {
+                    this.particles.push({ x: x * T + Math.random() * T, y: y * T + T * 0.7, vx: (Math.random() - 0.5) * 0.6, vy: -Math.random() * 1.2 - 0.4, life: 1, decay: 0.03, color: Math.random() < 0.5 ? '#fb923c' : '#fde047', size: Math.random() * 2 + 1, type: 'dust', ember: true });
+                } else if (t === 15 && Math.random() < 0.01) {
+                    this.particles.push({ x: x * T + Math.random() * T, y: y * T + Math.random() * T, vx: 0, vy: 0, life: 1, decay: 0.05, color: '#99f6e4', size: 1.5, type: 'dust', glint: true });
+                } else if (t === 8 && Math.random() < 0.006) {
+                    this.particles.push({ x: x * T + Math.random() * T, y: y * T + Math.random() * T, vx: 0, vy: 0.05, life: 1, decay: 0.04, color: '#ddd6fe', size: 1.2, type: 'dust', strand: true });
+                }
+            }
+        }
+    },
+
     renderAmbientMotes(ox, oy, startX, endX, startY, endY) {
+        this.spawnTerrainParticles(startX, endX, startY, endY);
         this.ctx.save();
         this.ambientMotes.forEach(m => {
             const tx = Math.floor(m.x/this.tileSize), ty = Math.floor(m.y/this.tileSize);
@@ -779,6 +800,15 @@ export const renderMethods = {
             }
         }
 
+        // Lava glows: each visible lava tile punches a small warm light (stepping into darkness it still reads).
+        for (let y = startY; y < endY; y++) {
+            for (let x = startX; x < endX; x++) {
+                if (this.map[y][x] !== 7 || this.fog[y][x] !== 2) continue;
+                const lx = (x * this.tileSize + this.tileSize / 2 + ox) * z + shakeX;
+                const ly = (y * this.tileSize + this.tileSize / 2 + oy) * z + shakeY;
+                punchLight(lx, ly, 44 * z);
+            }
+        }
         const emberChance = 1 - Math.pow(1 - 0.1, step60);
         this.torches.forEach(t => {
             if (t.x >= startX && t.x < endX && t.y >= startY && t.y < endY && this.fog[t.y][t.x] === 2) {
@@ -801,6 +831,33 @@ export const renderMethods = {
             for (let x = startX; x < endX; x++) {
                 if (this.fog[y][x] === 1) this.ctx.fillRect(x*this.tileSize+ox, y*this.tileSize+oy, this.tileSize, this.tileSize);
             }
+        }
+    },
+
+    // One minimap tile. Hazards differ in shape as well as colour, so they read without colour vision.
+    drawMinimapTile(ctx, t, f, px, py, scale) {
+        const s = Math.ceil(scale), base = f === 2 ? '#64748b' : '#334155';
+        if (t === 11) { // chasm: black with a grey rim
+            ctx.fillStyle = '#020617'; ctx.fillRect(px, py, s, s);
+            ctx.strokeStyle = '#475569'; ctx.lineWidth = 1; ctx.strokeRect(px + 0.5, py + 0.5, s - 1, s - 1);
+            return;
+        }
+        if (t === 6) { ctx.fillStyle = '#eab308'; ctx.fillRect(px, py, s, s); return; }
+        if (t === 7) { ctx.fillStyle = '#ea580c'; ctx.fillRect(px, py, s, s); return; } // lava: solid orange
+        ctx.fillStyle = base; ctx.fillRect(px, py, s, s);
+        if (t === 5) { // spikes: a small cross
+            ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(px + 1, py + 1); ctx.lineTo(px + s - 1, py + s - 1); ctx.moveTo(px + s - 1, py + 1); ctx.lineTo(px + 1, py + s - 1); ctx.stroke();
+        } else if (t === 8) { // web: a violet dot
+            ctx.fillStyle = '#a78bfa'; ctx.beginPath(); ctx.arc(px + s / 2, py + s / 2, Math.max(1, s * 0.3), 0, Math.PI * 2); ctx.fill();
+        } else if (t === 15) { // current: a teal bar
+            ctx.fillStyle = '#14b8a6'; ctx.fillRect(px, py + s * 0.3, s, Math.max(1, s * 0.4));
+        } else if (t === 16) { // cracked bridge: dashed
+            ctx.fillStyle = '#a16207'; ctx.fillRect(px, py, Math.max(1, s / 2), Math.max(1, s / 2)); ctx.fillRect(px + s / 2, py + s / 2, Math.max(1, s / 2), Math.max(1, s / 2));
+        } else if (t === 4) { // floor objects
+            const d = this.destructibles.find(o => o.x === Math.round(px / scale) && o.y === Math.round(py / scale));
+            if (d && d.type === 'brazier') { ctx.fillStyle = d.lit ? '#facc15' : '#78716c'; ctx.fillRect(px, py, s, s); }
+            else if (d && d.type === 'ward_pillar') { ctx.fillStyle = '#ef4444'; ctx.fillRect(px, py, s, s); }
         }
     },
 
@@ -934,8 +991,7 @@ export const renderMethods = {
                 if (f === 0) continue;
                 const t = this.map[y][x];
                 if (t === 0 || t === 9 || t === 10) continue;
-                ctx.fillStyle = t === 6 ? '#eab308' : t === 7 ? '#c2410c' : t === 8 ? '#6d28d9' : t === 15 ? '#0f766e' : (f === 2 ? '#64748b' : '#334155');
-                ctx.fillRect(x * scale, y * scale, Math.ceil(scale), Math.ceil(scale));
+                this.drawMinimapTile(ctx, t, f, x * scale, y * scale, scale);
             }
         }
         this.shrines.forEach(s => { if (this.fog[s.y][s.x] > 0) { ctx.fillStyle = s.type === 'black_market' ? '#f43f5e' : '#a855f7'; ctx.fillRect(s.x * scale - 1, s.y * scale - 1, scale + 2, scale + 2); } });

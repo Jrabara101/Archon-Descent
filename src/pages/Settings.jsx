@@ -66,6 +66,7 @@ export function SettingsBody({ inRun = false }) {
                     <Range id="set-uiscale" label="Interface size" min={80} max={130} step={10} value={Math.round((settings.uiScale || 1) * 100)} onChange={v => set({ uiScale: v / 100 })} />
                     <Toggle id="set-colorblind" label="Colorblind-safe rarity colors" checked={settings.colorblind} onChange={v => set({ colorblind: v })} />
                     <Toggle id="set-motion" label="Reduce motion" hint="Turns off menu animations, screen shake and hit-stop, and softens dashes." checked={settings.reduceMotion} onChange={v => set({ reduceMotion: v })} />
+                    <Toggle id="set-vibration" label="Vibration" hint="Short buzzes on phones when you step on spikes or lava, or fall." checked={settings.vibration !== false} onChange={v => set({ vibration: v })} />
                 </section>
 
                 <section className="panel">
