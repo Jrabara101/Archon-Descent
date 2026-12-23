@@ -203,6 +203,7 @@ const kill = await page.evaluate(() => {
     h.hp = 0; g.checkEnemyDeaths();
     L.done();
     const got = g.inventory.find(i => i && !before.includes(i));
+    out.noBestiary = !Object.keys(g.meta.bestiary || {}).includes('hunter'); // no Bestiary entry yet: must not count toward Cartographer of Horrors
     out.bag = { added: !!got, rarity: got && got.rarity, slain: g.floorState.slain, chip: g.currentFloor().hud(g), log: L.logs.some(l => /The Hunter falls\. Its trophy/.test(l)), pulse: g.currentFloor().hudPulse(g) };
     // a full bag: the trophy lands on the Hunter's tile
     window.__hunt(); g.enemies = []; window.__park();
@@ -215,6 +216,7 @@ const kill = await page.evaluate(() => {
 });
 check('killing the Hunter puts a legendary in the bag and the chip says so', kill.bag.added && kill.bag.rarity === 'legendary' && kill.bag.slain && kill.bag.chip === 'Hunter slain' && kill.bag.log && !kill.bag.pulse, JSON.stringify(kill.bag));
 check('with a full bag, the trophy drops where it fell', kill.ground, JSON.stringify(kill));
+check('a Hunter kill is not recorded as an unknown Bestiary creature', kill.noBestiary, JSON.stringify(kill));
 
 // 6. The stairs stay open; once per biome
 const misc = await page.evaluate(() => {

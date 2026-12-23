@@ -107,7 +107,7 @@ function spawnHunter(g) {
     Object.assign(e, {
         ...skin, x: spot.x, y: spot.y, visualX: spot.x, visualY: spot.y,
         hp, maxHp: hp, ghostHp: hp, atk: Math.round(e.atk * ATK_MULT * weak), def: e.def + 3, xpReward: e.xpReward * 4,
-        elite: false, affixes: [], wardCharge: 0, aware: true, hunter: true, noDrop: true, codexKey: 'hunter',
+        elite: false, affixes: [], wardCharge: 0, aware: true, hunter: true, noDrop: true, codexKey: null, // no Bestiary entry until Stage 4: an unknown key would count toward Cartographer of Horrors
     });
     s.spawned = true;
     g.triggerCameraShake(10, 240);
