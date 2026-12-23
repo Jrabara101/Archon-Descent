@@ -1,3 +1,4 @@
+import { STANDARD_ROUTES } from '../game/floors/index.js';
 import { useEffect, useRef, useState } from 'react';
 import { Camera, Home, RotateCcw, Flame, Play as PlayIcon, Settings as SettingsIcon, Star, LogOut, Skull, HelpCircle, Share2, Check, Package, Utensils, Sparkles, Tag, Shield, Swords, Heart, Plus } from 'lucide-react';
 import { useStore, ui } from '../bridge/store.js';
@@ -795,20 +796,14 @@ function Forge({ offer, current }) {
     );
 }
 
-const ROUTES = [
-    { id: 'vault', icon: '💰', name: 'Treasure vault', desc: 'More enemies, an extra chest.' },
-    { id: 'shrine', icon: '⛩️', name: 'Shrine path', desc: 'Fewer enemies, an extra shrine.' },
-    { id: 'shortcut', icon: '🏃', name: 'Shortcut', desc: 'A small, quick floor.' },
-    { id: 'gauntlet', icon: '💀', name: 'Elite gauntlet', desc: 'A guaranteed champion fight that drops a relic.', danger: true },
-];
-
-function Route({ nextLevel }) {
+function Route({ nextLevel, offer }) {
     const engine = getEngine();
+    const routes = offer && offer.length ? offer : STANDARD_ROUTES;
     return (
         <Modal title={`The way to ${depthCode(nextLevel)} splits`} wide>
             <div className="routes">
-                {ROUTES.map(r => (
-                    <button key={r.id} className={`route${r.danger ? ' route--danger' : ''}`} onClick={() => engine.chooseRoute(r.id)}>
+                {routes.map(r => (
+                    <button key={r.id} className={`route${r.danger ? ' route--danger' : ''}${r.kind === 'floor' ? ' route--floor' : ''}`} onClick={() => engine.chooseRoute(r.id)}>
                         <span className="route__icon" aria-hidden="true">{r.icon}</span>
                         <span className="route__name">{r.name}</span>
                         <span className="route__desc">{r.desc}</span>

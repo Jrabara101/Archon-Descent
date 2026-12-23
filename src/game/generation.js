@@ -1,4 +1,4 @@
-import { floorById, rollRandomFloor, RECENT_LIMIT } from './floors/index.js';
+import { FLOORS, floorById, rollRandomFloor, RECENT_LIMIT } from './floors/index.js';
 import { TRIALS_DB, BOUNTY_POOL, AFFIX_POOL, AFFIX_NAMES, BOSS_ACT_LORE, LORE_DB, mulberry32, BIOME_INFO, BIOME_ORDER, GUARDIAN_INTERVAL, biomeForDepth } from './data.js';
 import { sfx, music } from './audio.js';
 import { AStar } from './astar.js';
@@ -32,6 +32,11 @@ export const generationMethods = {
     // The live floor-type module for this floor, or null on standard floors.
     currentFloor() {
         return this.floorType ? floorById(this.floorType) : null;
+    },
+
+    // The registry this engine generates from (the Codex Floor Atlas and tests read it).
+    floorRegistry() {
+        return FLOORS;
     },
 
     // [old] 

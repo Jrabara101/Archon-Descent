@@ -1585,7 +1585,7 @@ export const combatMethods = {
             const nextLevel = this.level + 1;
             const offerChoice = !this.dailyMode && nextLevel % 3 === 0 && nextLevel % GUARDIAN_INTERVAL !== 0 && nextLevel % 4 !== 0;
             if (offerChoice) {
-                this.ui.openModal('route', { nextLevel });
+                this.ui.openModal('route', { nextLevel, offer: this.buildRouteOffer(nextLevel) });
             } else {
                 this.startLevelTransition(() => {
                     this.level++;

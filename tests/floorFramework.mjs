@@ -13,7 +13,7 @@ let failed = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ' :: ' + detail}`); if (!ok) failed++; };
 
 await page.evaluate(async () => {
-    const m = await import('/src/game/floors/index.js');
+    const m = { FLOORS: window.game.floorRegistry() };
     window.__floorsMod = m;
     if (!m.FLOORS.some(f => f.id === 'test')) {
         m.FLOORS.push({

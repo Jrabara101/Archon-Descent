@@ -1,6 +1,7 @@
 // ============================================================================
 // --- RUN LIFECYCLE: MODES, BOSS RUSH, TRIALS, DEATH, AUTOSAVE ---
 // ============================================================================
+import { buildRouteOffer } from './floors/index.js';
 import { sfx, music } from './audio.js';
 import {
     ALL_CLASSES, MUTATOR_POOL, TRIALS_DB, todayKey, hashStr
@@ -520,9 +521,17 @@ export const runMethods = {
         music.duck(this.paused);
     },
 
+    buildRouteOffer(nextLevel) {
+        return buildRouteOffer(nextLevel, this.recentFloors || [], Math.random);
+    },
+
     chooseRoute(type) {
         this.ui.closeModal('route');
-        this.routeModifier = type;
+        if (typeof type === 'string' && type.startsWith('floor:')) {
+            this.pendingFloorType = type.slice(6); this.routeModifier = null;
+        } else {
+            this.routeModifier = type; this.pendingFloorType = null;
+        }
         sfx.playVictory();
         this.startLevelTransition(() => {
             this.level++;
