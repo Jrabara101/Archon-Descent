@@ -211,7 +211,7 @@ export const companionMethods = {
         const path = AStar.findPath(
             this.map, this.mapWidth, this.mapHeight, c, goal, blockers,
             (x, y) => this.map[y][x] === 6, undefined,
-            { allowDiagonal: true, isCornerSolid: (x, y) => this.isDiagonalCornerSolid(x, y) }
+            { allowDiagonal: true, isCornerSolid: (x, y) => this.isDiagonalCornerSolid(x, y), tileCost: this.hazardPathCost(c) }
         );
         const next = path[0];
         if (!next || (next.x === goal.x && next.y === goal.y) || (next.x === this.player.x && next.y === this.player.y)) return false;

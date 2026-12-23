@@ -52,4 +52,18 @@ export function spikePhase(trap) {
 
 export const isSpikeDangerous = trap => spikePhase(trap) !== 'down';
 
-export const terrainMethods = {};
+export const terrainMethods = {
+    // A* tileCost for this actor: extra path cost for hazards it would actually suffer.
+    hazardPathCost(actor) {
+        const frostWalker = actor === this.player && Array.isArray(this.relics) && this.relics.includes('frost_walker');
+        return (x, y) => {
+            const tile = this.map[y] && this.map[y][x];
+            const cost = HAZARD_PATH_COST[tile];
+            if (!cost) return 0;
+            if (resistsTile(actor, tile)) return 0;
+            if (frostWalker && (tile === TILE.SPIKES || tile === TILE.WEB)) return 0;
+            if (tile === TILE.SPIKES && !isSpikeDangerous(this.trapStates && this.trapStates[`${x},${y}`])) return 0;
+            return cost;
+        };
+    },
+};

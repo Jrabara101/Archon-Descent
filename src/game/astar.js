@@ -10,7 +10,9 @@ const INF = 0x3fffffff;
 export class AStar {
     // isBlocked(x, y), when given, rules out extra tiles along the way (never the end tile).
     // maxExpanded caps how many nodes are popped so unreachable targets never stall a frame.
-    // options: { allowDiagonal?: boolean, isCornerSolid?: (x, y) => boolean }
+    // options: { allowDiagonal?: boolean, isCornerSolid?: (x, y) => boolean,
+    //            tileCost?: (x, y) => number }  tileCost = extra cost, in tiles, to step onto (x, y);
+    //            never applied to the end tile. Only adds cost, so the heuristic stays admissible.
     static findPath(map, width, height, start, end, avoidEnemies = [], isBlocked = null, maxExpanded = DEFAULT_MAX_NODES, options = null) {
         if (start.x === end.x && start.y === end.y) return [];
         if (start.x < 0 || start.x >= width || start.y < 0 || start.y >= height) return [];
@@ -20,6 +22,7 @@ export class AStar {
 
         const allowDiagonal = !!(options && options.allowDiagonal);
         const isCornerSolid = options && options.isCornerSolid;
+        const tileCost = options && typeof options.tileCost === 'function' ? options.tileCost : null;
         const dirs = allowDiagonal ? DIRS_8 : DIRS_4;
         const stepCard = allowDiagonal ? 10 : 1;
         const stepDiag = 14;
@@ -157,7 +160,11 @@ export class AStar {
                     if (avoidMask && avoidMask[nIdx]) continue;
                     if (isBlocked && isBlocked(nx, ny)) continue;
                 }
-                const nextG = curG + (dx !== 0 && dy !== 0 ? stepDiag : stepCard);
+                let nextG = curG + (dx !== 0 && dy !== 0 ? stepDiag : stepCard);
+                if (tileCost && nIdx !== endIdx) {
+                    const extra = tileCost(nx, ny);
+                    if (extra > 0) nextG += Math.round(extra * stepCard);
+                }
                 if (nextG < gScore[nIdx]) {
                     gScore[nIdx] = nextG;
                     parent[nIdx] = current;

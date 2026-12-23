@@ -196,7 +196,7 @@ export const inputMethods = {
             // Tapping an adjacent tile acts on it directly (attack, open, talk) instead of pathing
             const dx = targetX - leader.x, dy = targetY - leader.y;
             if (Math.max(Math.abs(dx), Math.abs(dy)) === 1) { this.executeTurn(dx, dy); return; }
-            const path = AStar.findPath(this.map, this.mapWidth, this.mapHeight, leader, { x: targetX, y: targetY }, [], (x, y) => this.blocksWalkThrough(x, y));
+            const path = AStar.findPath(this.map, this.mapWidth, this.mapHeight, leader, { x: targetX, y: targetY }, [], (x, y) => this.blocksWalkThrough(x, y), undefined, { tileCost: this.hazardPathCost(leader) });
             if (path.length > 0) leader.path = path;
         };
 

@@ -26,6 +26,7 @@ import { SKILL_DB } from './skillData.js';
 import { itemMethods } from './items.js';
 import { renderMethods } from './render.js';
 import { inputMethods } from './input.js';
+import { terrainMethods } from './terrain.js';
 import {
     ZOOM_DEFAULT, ZOOM_MAX, computeMinZoom, clampZoom, computeViewTiles,
     computeCameraTarget, computeFloorCenterCamera, clampFreeCamera, panCameraByPixels, zoomAnchoredCamera,
@@ -664,5 +665,5 @@ export class DungeonEngine {
 Object.assign(
     DungeonEngine.prototype,
     metaMethods, runMethods, generationMethods, combatMethods, companionMethods, companionKitMethods, partyControlMethods,
-    skillMethods, passiveMethods, motionMethods, itemMethods, renderMethods, inputMethods
+    skillMethods, passiveMethods, motionMethods, itemMethods, renderMethods, inputMethods, terrainMethods
 );

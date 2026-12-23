@@ -712,7 +712,7 @@ export const combatMethods = {
             const path = AStar.findPath(
                 this.map, this.mapWidth, this.mapHeight, enemy, { x: s.x, y: s.y }, blockers,
                 (x, y) => this.map[y][x] === 6, undefined,
-                { allowDiagonal: true, isCornerSolid: (x, y) => this.isDiagonalCornerSolid(x, y) }
+                { allowDiagonal: true, isCornerSolid: (x, y) => this.isDiagonalCornerSolid(x, y), tileCost: this.hazardPathCost(enemy) }
             );
             const next = path[0];
             if (next && !(next.x === this.player.x && next.y === this.player.y) && !this.allies.some(a => a.x === next.x && a.y === next.y)) {
@@ -1058,7 +1058,7 @@ export const combatMethods = {
             const path = AStar.findPath(
                 this.map, this.mapWidth, this.mapHeight, enemy, target, blockers,
                 (x, y) => this.map[y][x] === 6, undefined,
-                { allowDiagonal: true, isCornerSolid: (x, y) => this.isDiagonalCornerSolid(x, y) }
+                { allowDiagonal: true, isCornerSolid: (x, y) => this.isDiagonalCornerSolid(x, y), tileCost: this.hazardPathCost(enemy) }
             );
             if (path.length > 0) {
                 const next = path[0];
@@ -1152,7 +1152,7 @@ export const combatMethods = {
                 const path = AStar.findPath(
                     this.map, this.mapWidth, this.mapHeight, a, leader, blockers,
                     (x, y) => this.map[y][x] === 6, undefined,
-                    { allowDiagonal: true, isCornerSolid: (x, y) => this.isDiagonalCornerSolid(x, y) }
+                    { allowDiagonal: true, isCornerSolid: (x, y) => this.isDiagonalCornerSolid(x, y), tileCost: this.hazardPathCost(a) }
                 );
                 if (path.length > 0 && !(path[0].x === leader.x && path[0].y === leader.y) && !(path[0].x === this.player.x && path[0].y === this.player.y)) { a.x = path[0].x; a.y = path[0].y; }
             }
