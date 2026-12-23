@@ -82,6 +82,13 @@ const i2 = await page.evaluate(() => {
     g.zones.push({ x: px, y: py + 1, r: 0, turns: 3, dmg: 0, burnFloor: true, wildfire: true, source: 'wildfire' });
     return { warn, up, down, fire: g.tileInfoAt(px, py + 1) };
 });
+const i2b = await page.evaluate(() => {
+    const g = window.game; const { px, py } = window.__room();
+    g.map[py][px + 1] = 5; g.trapStates[`${px + 1},${py}`] = { active: true, timer: 2 };
+    g.fog[py][px + 1] = 1;
+    return g.tileInfoAt(px + 1, py).desc;
+});
+check('remembered spikes do not show their live state', !/Up now|Rising|Down now/.test(i2b), i2b);
 check('spike text says rising next turn', i2.warn.endsWith('Rising next turn.'), i2.warn);
 check('spike text says up and down', i2.up.endsWith('Up now.') && i2.down.endsWith('Down now.'), JSON.stringify(i2));
 check('a wildfire tile reads as Fire', i2.fire && i2.fire.name === 'Fire', JSON.stringify(i2.fire));

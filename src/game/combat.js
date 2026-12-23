@@ -1711,6 +1711,7 @@ export const combatMethods = {
             swapAlly.x = prevX;
             swapAlly.y = prevY;
             this.logMessage(`You swap places with ${swapAlly.name}.`, 'log-system');
+            this.enterTile(swapAlly);
         }
         sfx.playStep();
 

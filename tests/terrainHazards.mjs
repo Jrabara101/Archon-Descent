@@ -214,6 +214,22 @@ check('a chilled companion is not re-told about webs every step', f.webLogs === 
 check('Plague Censer does not double hazard damage to enemies', f.censer.lost === f.censer.plainLava, JSON.stringify(f.censer));
 check('currents never drop an enemy onto a chasm', f.riderX === 6, JSON.stringify(f));
 
+// 11. Swaps and catch-up warps apply the tile the ally lands on.
+const s = await page.evaluate(() => {
+    const g = window.game;
+    window.__arena(window.__corridor(4, 10, { 6: 7 }), { x: 6, y: 10 });
+    const c = g.makeCompanion('wolf', 5); c.x = c.visualX = 7; c.y = c.visualY = 10; g.allies.push(c);
+    const before = c.hp;
+    window.__withRandom(0.5, () => g.executeTurn(1, 0));
+    const swapped = { at: c.x, lost: before - c.hp };
+    window.__arena(window.__corridor(8, 12, { 9: 8, 11: 8 }), { x: 10, y: 10 });
+    const w = g.makeCompanion('wolf', 5); w.x = w.visualX = 30; w.y = w.visualY = 30; g.allies.push(w);
+    g.catchUpToLeader(w, g.player);
+    return { swapped, warpTile: g.map[w.y][w.x], warpChilled: g.hasStatus(w, 'chill') };
+});
+check('an ally swapped onto lava is burned', s.swapped.at === 6 && s.swapped.lost > 0, JSON.stringify(s));
+check('an ally warped onto a web is slowed', s.warpTile !== 8 || s.warpChilled, JSON.stringify(s));
+
 check('no page errors', errors.length === 0, errors.join(' | '));
 await browser.close();
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASS');

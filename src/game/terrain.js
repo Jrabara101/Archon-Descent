@@ -155,7 +155,7 @@ export const terrainMethods = {
         const tile = this.map[y][x];
         const info = TERRAIN_INFO[tile];
         if (!info) return null;
-        if (tile === TILE.SPIKES) {
+        if (tile === TILE.SPIKES && this.fog[y][x] === 2) {
             const phase = spikePhase(this.trapStates && this.trapStates[`${x},${y}`]);
             const when = phase === 'up' ? 'Up now.' : phase === 'warn' ? 'Rising next turn.' : 'Down now.';
             return { name: info.name, desc: `${info.desc} ${when}` };
@@ -172,8 +172,10 @@ export const terrainMethods = {
         if (!this.zones) this.zones = [];
         this.zones.push({ x, y, r: 0, turns: 3, dmg: 0, burnFloor: true, wildfire: true, source });
         if (!this.pendingIgnites) this.pendingIgnites = [];
+        // Lit during the turn's actions, fire waits out that turn's tick before spreading on
+        const wait = this._wildfireTicking ? 0 : 1;
         for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-            if (dx || dy) this.pendingIgnites.push({ x: x + dx, y: y + dy });
+            if (dx || dy) this.pendingIgnites.push({ x: x + dx, y: y + dy, wait });
         }
         if (this.fog && this.fog[y] && this.fog[y][x] === 2 && this.spawnShards) this.spawnShards(x, y, '#f97316');
         return true;
@@ -183,7 +185,13 @@ export const terrainMethods = {
     tickWildfire() {
         const queue = this.pendingIgnites || [];
         this.pendingIgnites = [];
-        for (const p of queue) this.igniteTile(p.x, p.y);
+        this._wildfireTicking = true;
+        try {
+            for (const p of queue) {
+                if (p.wait > 0) this.pendingIgnites.push({ x: p.x, y: p.y, wait: p.wait - 1 });
+                else this.igniteTile(p.x, p.y);
+            }
+        } finally { this._wildfireTicking = false; }
     },
 
     // Burning actors set alight the flammable tile they stand on.

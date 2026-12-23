@@ -57,7 +57,7 @@ const r2 = await page.evaluate(() => {
     return { lit, ticks, websLeft: webs(), pending: (g.pendingIgnites || []).length, ringsLeft };
 });
 check('fire spreads through the whole web block and stops', r2.lit === true && r2.websLeft === 0 && r2.pending === 0 && r2.ticks <= 12, JSON.stringify(r2));
-check('fire spreads one ring per turn', r2.ringsLeft[0] === 35 && r2.ringsLeft[1] === 32 && r2.ringsLeft[2] === 27, JSON.stringify(r2.ringsLeft));
+check('fire spreads one ring per turn', r2.ringsLeft[0] === 35 && r2.ringsLeft[1] === 35 && r2.ringsLeft[2] === 32 && r2.ringsLeft[3] === 27, JSON.stringify(r2.ringsLeft));
 
 // 3. Wildfire burns the player; skill-made burning floor does not.
 const r3 = await page.evaluate(() => {
@@ -125,6 +125,20 @@ const r8 = await page.evaluate(() => {
     return { tile: g.map[9][9], queued: (g.pendingIgnites || []).length };
 });
 check('a burning floor on a web lights it', r8.tile === 1 && r8.queued === 8, JSON.stringify(r8));
+
+// 9. A blast's fire waits a turn before spreading past the web it lit.
+const r9 = await page.evaluate(() => {
+    const g = window.game; window.__room();
+    g.map[5][6] = 8; g.map[5][7] = 8; g.map[5][8] = 8;
+    g.explodeBarrel(5, 5);
+    const lit = [g.map[5][6], g.map[5][7], g.map[5][8]];
+    g.tickFieldEffects();
+    const turn1 = [g.map[5][6], g.map[5][7], g.map[5][8]];
+    g.tickFieldEffects();
+    const turn2 = [g.map[5][6], g.map[5][7], g.map[5][8]];
+    return { lit, turn1, turn2 };
+});
+check('fire waits a turn before spreading on from the web it lit', JSON.stringify(r9.lit) === '[1,8,8]' && JSON.stringify(r9.turn1) === '[1,8,8]' && JSON.stringify(r9.turn2) === '[1,1,8]', JSON.stringify(r9));
 
 check('no page errors', errors.length === 0, errors.join(' | '));
 await browser.close();

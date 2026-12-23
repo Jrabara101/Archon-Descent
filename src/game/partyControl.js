@@ -263,10 +263,12 @@ export const partyControlMethods = {
             this.player.x = prevX;
             this.player.y = prevY;
             this.logMessage(`${c.name} swaps places with you.`, 'log-system');
+            this.enterTile(this.player);
         } else if (swapAlly) {
             swapAlly.x = prevX;
             swapAlly.y = prevY;
             this.logMessage(`${c.name} swaps places with ${swapAlly.name}.`, 'log-system');
+            this.enterTile(swapAlly);
         }
         sfx.playStep();
 
@@ -418,6 +420,7 @@ export const partyControlMethods = {
         actor.visualX = spot.x;
         actor.visualY = spot.y;
         actor.roamTarget = null;
+        this.enterTile(actor);
         return true;
     },
 
