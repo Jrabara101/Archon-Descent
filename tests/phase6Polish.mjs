@@ -103,14 +103,15 @@ r = await run(() => {
     g.startGame('warrior'); g.ui.closeAllModals(); g.transition = null;
     g.player.gold = 5000;
     g.level = 4; g.shopOffer = { level: 4, gear: [], arsenal: ['cinderjaw_greataxe'] };
-    g.buyShopItem('cinderjaw_greataxe');
-    const b04 = g.inventory.find(i => i && i.arsenalId === 'cinderjaw_greataxe').statBonus;
+    g.buyShopItem('cinderjaw_greataxe'); // Armory purchases equip at once (old piece goes to the bag)
+    const b04 = g.equipped.weapon.arsenalId === 'cinderjaw_greataxe' ? g.equipped.weapon.statBonus : null;
 
     g.inventory = Array(12).fill(null);
+    g.equipped.weapon = null;
     g.level = 20; g.shopOffer = { level: 20, gear: [], arsenal: ['cinderjaw_greataxe'] };
     const desc20 = g.getShopStock().arsenal[0].desc;
     g.buyShopItem('cinderjaw_greataxe');
-    const b20 = g.inventory.find(i => i && i.arsenalId === 'cinderjaw_greataxe').statBonus;
+    const b20 = g.equipped.weapon.arsenalId === 'cinderjaw_greataxe' ? g.equipped.weapon.statBonus : null;
     return { b04, b20, desc20 };
 });
 check('Armory deep scaling: B04 stays +18 ATK, B20 scales to +40 ATK and notes it on shelf',

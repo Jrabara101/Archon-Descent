@@ -475,3 +475,15 @@
 .hub-access__status { min-height: 1.4em; margin: var(--space-2) 0 0; font-size: var(--fs-sm); }
 .hub-access__status--ok { color: var(--green); }
 .hub-access__status--err { color: var(--red); }
+
+/* Upgrade all: sits beside each owned item's Upgrade button (Hub) */
+.tier-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-2); min-width: 0; }
+.tier-actions > .btn { flex: 1 1 8rem; width: auto; min-width: 0; white-space: normal; }
+.tier-actions > .btn--all { border-style: dashed; }
+.tier-actions > .btn--all:not([aria-disabled="true"]) { border-style: solid; --btn-bg: rgba(234, 179, 8, 0.08); }
+.companion-card__actions .tier-actions { flex: 2 1 16rem; }
+.upgrade-all-modal { width: min(100%, 26rem); }
+.upgrade-all__name { font-weight: 700; color: var(--text-strong); font-size: var(--fs-md); }
+.upgrade-all__path { display: flex; align-items: baseline; gap: var(--space-3); font-size: var(--fs-lg, 1.25rem); color: var(--muted); }
+.upgrade-all__to { color: var(--gold); font-weight: 700; }
+.upgrade-all__arrow { color: var(--gold-soft, var(--gold)); }

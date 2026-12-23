@@ -10,6 +10,7 @@ import { starterKit, SKILL_DB, TIER_COSTS, MAX_TIER, ownedTier } from './skillDa
 import { COMPANION_DB, PARTY_SLOT_COSTS, MAX_PARTY_SLOTS, bondHearts } from './companionData.js';
 import { COMPANION_GEAR } from './companionGearData.js';
 import { ARSENAL_DB } from './arsenalData.js';
+import { planUpgradeAll } from './upgradeAll.js';
 
 const META_KEY = 'archonDescent_meta';
 const SETTINGS_KEY = 'archonDescent_settings';
@@ -338,6 +339,50 @@ export const metaMethods = {
     upgradeGear(id) { return this._upgradeOwned('companionGear', COMPANION_GEAR, id); },
     unlockArsenal(id) { return this._unlockOwned('arsenal', ARSENAL_DB, id); },
     upgradeArsenal(id) { return this._upgradeOwned('arsenal', ARSENAL_DB, id); },
+
+    // --- Upgrade all (Hub): every remaining tier of one owned item in a single purchase ---
+    // The ladder is the item's current level, its cap, and the price of each tier still to buy,
+    // priced exactly as the one-step methods above price them.
+    _upgradeLadder(kind, id) {
+        const tierCosts = from => TIER_COSTS.slice(from + 1, MAX_TIER + 1);
+        if (kind === 'stat') {
+            const u = HUB_UPGRADES.find(x => x.id === id);
+            if (!u) return null;
+            const from = this.meta[u.id] || 0;
+            const costs = [];
+            for (let r = from; r < u.max; r++) costs.push(u.baseCost * (r + 1));
+            return { name: u.name, unit: 'rank', from, max: u.max, costs };
+        }
+        let def, from;
+        if (kind === 'skill') { def = SKILL_DB[id]; from = def ? ownedTier(this.meta, id) : 0; }
+        else if (kind === 'companion') { def = COMPANION_DB[id]; const st = def && this.companionState(id); from = st && st.unlocked ? st.tier : 0; }
+        else if (kind === 'gear') { def = COMPANION_GEAR[id]; from = (this.meta.companionGear || {})[id] || 0; }
+        else if (kind === 'arsenal') { def = ARSENAL_DB[id]; from = (this.meta.arsenal || {})[id] || 0; }
+        if (!def || from <= 0) return null; // unknown, or not owned yet: Unlock / Buy comes first
+        return { name: def.name, unit: 'tier', from, max: MAX_TIER, costs: tierCosts(from) };
+    },
+
+    // What Upgrade all would buy right now, or null when there is nothing left to buy.
+    upgradeAllPlan(kind, id) {
+        const ladder = this._upgradeLadder(kind, id);
+        if (!ladder || ladder.costs.length === 0) return null;
+        const p = planUpgradeAll(ladder.costs, this.meta.souls || 0);
+        return { kind, id, name: ladder.name, unit: ladder.unit, from: ladder.from, max: ladder.max, costs: ladder.costs, to: ladder.from + p.steps, ...p };
+    },
+
+    upgradeAll(kind, id) {
+        const plan = this.upgradeAllPlan(kind, id);
+        if (!plan || plan.steps < 1) { sfx.playHurt(); return false; }
+        this.meta.souls -= plan.cost;
+        const to = plan.to;
+        if (kind === 'stat') this.meta[id] = to;
+        else if (kind === 'skill') this.meta.skills = { ...(this.meta.skills || {}), [id]: to };
+        else if (kind === 'companion') this.meta.companions = { ...this.meta.companions, [id]: { ...this.meta.companions[id], ...this.companionState(id), tier: to } };
+        else if (kind === 'gear') this.meta.companionGear = { ...this.meta.companionGear, [id]: to };
+        else if (kind === 'arsenal') this.meta.arsenal = { ...this.meta.arsenal, [id]: to };
+        this._finishPurchase();
+        return plan;
+    },
 
     getHubTier() {
         const totalRank = HUB_UPGRADES.reduce((s, u) => s + (this.meta[u.id] || 0), 0);

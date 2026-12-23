@@ -11,6 +11,10 @@ All notable changes to Archon's Descent are documented in this file.
 - **Merchant Camp: Collar slots.** Each party companion has its own Collar slot showing the collar it wears, with an element badge when it is enchanted. Tap a companion to choose who the next collar is for.
 - **Merchant Camp: Armory slots, and Armory purchases equip straight away.** Your hero's Weapon and Off-hand slots are always shown in the Armory, even when nothing is on offer. Buying arsenal gear now equips it, and the piece you were wearing goes to your bag. If your bag is full, the purchase is refused, so nothing is lost. With no arsenal unlocked, the Armory points you to the Hub's Arsenal.
 
+### Added
+
+- **Archon Hub: Upgrade all.** Every item you own with two or more tiers left (Stat Upgrades, Skills, Companions, Companion gear and Arsenal) has an **Upgrade all** button beside Upgrade. A confirmation shows the tiers you'll get, the cost and the souls you'll have left. It costs exactly what upgrading one tier at a time would. If you can't afford every tier, it goes as far as your souls allow and tells you what the rest costs.
+
 ### Fixed
 
 - **Fungal Bloom** now raises a Mushroom from a foe killed by the last tick of *any* poison, including poison from other sources such as the Plague Censer.

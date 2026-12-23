@@ -6,6 +6,7 @@ import { HUB_UPGRADES, ALL_CLASSES, CLASS_INFO } from '../game/data.js';
 import HubMenagerie from './HubMenagerie.jsx';
 import HubArsenal from './HubArsenal.jsx';
 import HubAccessCode from './HubAccessCode.jsx';
+import { TierActions } from '../components/UpgradeAll.jsx';
 import { SKILL_DB, MAX_TIER, skillsForClass, ownedTier, nextTierText } from '../game/skillData.js';
 
 const TIER_COPY = [
@@ -34,9 +35,11 @@ function StatUpgrades({ meta, engine }) {
                                 <p className="upgrade__desc">{u.desc}</p>
                                 <Pips value={rank} max={u.max} label={`${u.name} rank`} />
                             </div>
-                            <button className="btn btn--gold" aria-disabled={maxed || !affordable} onClick={() => { if (!maxed && affordable) engine.buyHubUpgrade(u.id); }}>
-                                {maxed ? 'Maxed' : affordable ? `Buy · ${cost}` : `Need ${cost}`}
-                            </button>
+                            <TierActions upgradeAll={{ engine, kind: 'stat', id: u.id, souls: meta.souls }}>
+                                <button className="btn btn--gold" aria-disabled={maxed || !affordable} onClick={() => { if (!maxed && affordable) engine.buyHubUpgrade(u.id); }}>
+                                    {maxed ? 'Maxed' : affordable ? `Buy · ${cost}` : `Need ${cost}`}
+                                </button>
+                            </TierActions>
                         </article>
                     );
                 })}
@@ -70,7 +73,7 @@ function SkillCard({ s, cls, meta, engine, onPreview, active }) {
                 </span>
             </div>
             <span id={descId} className="sr-only">{next ? `${next}${cost !== null ? `, ${cost} souls` : ''}` : 'Fully upgraded'}</span>
-            {action}
+            <TierActions upgradeAll={tier > 0 ? { engine, kind: 'skill', id: s.id, souls: meta.souls } : null}>{action}</TierActions>
         </article>
     );
 }

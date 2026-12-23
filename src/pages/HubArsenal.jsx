@@ -26,7 +26,8 @@ function ArsenalRow({ item, meta, engine }) {
             <span id={descId} className="sr-only">{tier < MAX_TIER ? `${next}, ${cost} souls` : next}</span>
             <TierButton tier={tier} unlockCost={item.unlockCost} souls={meta.souls} descId={descId}
                 attrs={{ unlock: { 'data-unlock-arsenal': true }, upgrade: { 'data-upgrade-arsenal': true } }}
-                onUnlock={() => engine.unlockArsenal(item.id)} onUpgrade={() => engine.upgradeArsenal(item.id)} />
+                onUnlock={() => engine.unlockArsenal(item.id)} onUpgrade={() => engine.upgradeArsenal(item.id)}
+                upgradeAll={{ engine, kind: 'arsenal', id: item.id }} />
         </article>
     );
 }

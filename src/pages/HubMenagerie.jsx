@@ -3,12 +3,23 @@ import { Pips, GameIcon, ROMAN } from '../components/ui.jsx';
 import { COMPANION_DB, FOOD_DB, companionStats, bondHearts, bondPerkFor, BOND_THRESHOLDS, isEvolved, PARTY_SLOT_COSTS, MAX_PARTY_SLOTS, COMPANION_LEVEL_CAP } from '../game/companionData.js';
 import { gearFor, gearTier } from '../game/companionGearData.js';
 import { TIER_COSTS, MAX_TIER } from '../game/skillData.js';
+import { TierActions } from '../components/UpgradeAll.jsx';
 
 const MAX_SLOTS = MAX_PARTY_SLOTS;
 const MAX_HEARTS = 5;
 
 /** Shared Unlock / Upgrade / Max button. aria-disabled (not disabled) keeps it focusable, as SkillCard does. */
-export function TierButton({ tier, unlockCost, souls, onUnlock, onUpgrade, descId, attrs }) {
+export function TierButton({ upgradeAll, ...props }) {
+    // upgradeAll = { engine, kind, id }: adds the Upgrade all button once the item is owned
+    if (!upgradeAll) return <TierButtonCore {...props} />;
+    return (
+        <TierActions upgradeAll={props.tier > 0 ? { ...upgradeAll, souls: props.souls } : null}>
+            <TierButtonCore {...props} />
+        </TierActions>
+    );
+}
+
+function TierButtonCore({ tier, unlockCost, souls, onUnlock, onUpgrade, descId, attrs }) {
     if (tier >= MAX_TIER) return <button className="btn btn--ghost" aria-disabled="true" aria-describedby={descId}>Max</button>;
     const owned = tier > 0;
     const cost = owned ? TIER_COSTS[tier + 1] : unlockCost;
@@ -48,7 +59,8 @@ function GearRow({ item, meta, engine }) {
             <span id={descId} className="sr-only">{tier < MAX_TIER ? `${next}, ${cost} souls` : next}</span>
             <TierButton tier={tier} unlockCost={item.unlockCost} souls={meta.souls} descId={descId}
                 attrs={{ unlock: { 'data-unlock-gear': true }, upgrade: { 'data-upgrade-gear': true } }}
-                onUnlock={() => engine.unlockGear(item.id)} onUpgrade={() => engine.upgradeGear(item.id)} />
+                onUnlock={() => engine.unlockGear(item.id)} onUpgrade={() => engine.upgradeGear(item.id)}
+                upgradeAll={{ engine, kind: 'gear', id: item.id }} />
         </li>
     );
 }
@@ -155,7 +167,8 @@ function CompanionCard({ c, meta, engine }) {
             <div className="companion-card__actions">
                 <TierButton tier={st.tier} unlockCost={c.unlockCost} souls={meta.souls} descId={descId}
                     attrs={{ unlock: { 'data-unlock': true }, upgrade: { 'data-upgrade-companion': true } }}
-                    onUnlock={() => engine.unlockCompanion(c.id)} onUpgrade={() => engine.upgradeCompanion(c.id)} />
+                    onUnlock={() => engine.unlockCompanion(c.id)} onUpgrade={() => engine.upgradeCompanion(c.id)}
+                    upgradeAll={{ engine, kind: 'companion', id: c.id }} />
                 {st.unlocked && (
                     <button className={`btn ${inParty ? 'btn--gold' : 'btn--ghost'}`} data-party-toggle aria-pressed={inParty} aria-disabled={full}
                         onClick={() => { if (full) return; engine.setParty(inParty ? party.filter(id => id !== c.id) : [...party, c.id]); }}>
