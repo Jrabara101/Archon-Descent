@@ -22,6 +22,7 @@ All notable changes to Archon's Descent are documented in this file.
 - **Chompers** only fetches gold piles within 4 tiles of you, so chasing one pile after another no longer pulls him away from the party.
 - **Sanctuary** is drawn only on tiles you can see, as a square that matches the area it actually covers.
 - A Murder of Crows frenzy blow that kills a neighbouring enemy is now credited to Corvus.
+- **Companion skill icons when a companion leads.** The leader belt drew the same placeholder ✦ and ★ for every companion. Each of the 9 companions now shows its own drawn icon for its skill and its ultimate (18 new icons, such as a leaping paw for Pounce, a stone wall for Titan Wall and a crow flock for Murder of Crows), in the same style and idle animations as the hero skills.
 
 ## [2.5.0] - 2026-12-15
 
