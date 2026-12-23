@@ -38,3 +38,14 @@ test('tables: hazard costs, flammables, blast-breakables and info entries', () =
     for (const t of [3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 15]) assert.ok(TERRAIN_INFO[t]?.name && TERRAIN_INFO[t]?.desc, `info for ${t}`);
     for (const t of [0, 1, 9, 10]) assert.equal(TERRAIN_INFO[t], undefined, `no info for ${t}`);
 });
+
+test('resistsTile: variants keep their native biome resistance (Iron Guardian rolled from a Lava Orc)', () => {
+    assert.equal(resistsTile({ codexKey: 'iron_guardian', nativeKey: 'lava_orc' }, TILE.LAVA), true);
+    assert.equal(resistsTile({ codexKey: 'hex_weaver', nativeKey: 'drowned_husk' }, TILE.CURRENT), true);
+    assert.equal(resistsTile({ codexKey: 'iron_guardian', nativeKey: 'goblin_scout' }, TILE.LAVA), false);
+});
+
+test('resistsTile: boss-arena minions ignore their arena hazards', () => {
+    assert.equal(resistsTile({ codexKey: 'wraith', boundToBoss: true }, TILE.LAVA), true);
+    assert.equal(resistsTile({ codexKey: 'wraith', boundToBoss: true }, TILE.WEB), true);
+});

@@ -965,7 +965,7 @@ export const generationMethods = {
             name = `${AFFIX_NAMES[affixes[0]]} ${name}`;
         }
 
-        this.enemies.push({ x, y, visualX: x, visualY: y, name, hp, maxHp: hp, atk, def, xpReward: xp, icon, color, codexKey, ai, statuses: [], aware: false, elite, affixes, hitFlash: 0, knockX: 0, knockY: 0, ghostHp: hp, ghostDelay: 0, dying: false, deathTimer: 0, wardCharge: affixes.includes('warded') ? 1 : 0, wardCooldown: 0, combatTurns: 0 });
+        this.enemies.push({ x, y, visualX: x, visualY: y, name, hp, maxHp: hp, atk, def, xpReward: xp, icon, color, codexKey, nativeKey: key, ai, statuses: [], aware: false, elite, affixes, hitFlash: 0, knockX: 0, knockY: 0, ghostHp: hp, ghostDelay: 0, dying: false, deathTimer: 0, wardCharge: affixes.includes('warded') ? 1 : 0, wardCooldown: 0, combatTurns: 0 });
     },
 
     // [old] 

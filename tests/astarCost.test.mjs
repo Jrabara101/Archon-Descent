@@ -31,3 +31,14 @@ test('the end tile is never penalised', () => {
     const p = AStar.findPath([[1, 1, 7], [1, 1, 1]], 3, 2, { x: 0, y: 0 }, { x: 2, y: 0 }, [], null, undefined, { tileCost: (x, y) => (x === 2 && y === 0 ? 99 : 0) });
     assert.deepEqual(p, [{ x: 1, y: 0 }, { x: 2, y: 0 }]);
 });
+
+test('a costed search that runs out of budget falls back to the plain path', () => {
+    // 60x60 open map with a lava wall across x=30 except a far gap at y=59; target straight across.
+    const W = 60, H = 60;
+    const big = Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => (x === 30 && y !== 59 ? 7 : 1)));
+    const cost = (x, y) => (big[y][x] === 7 ? 6 : 0);
+    const plain = AStar.findPath(big, W, H, { x: 5, y: 5 }, { x: 55, y: 5 }, [], null, 300, { allowDiagonal: true });
+    assert.ok(plain.length > 0, 'plain search fits the budget');
+    const p = AStar.findPath(big, W, H, { x: 5, y: 5 }, { x: 55, y: 5 }, [], null, 300, { allowDiagonal: true, tileCost: cost });
+    assert.ok(p.length > 0, 'costed search still returns a path');
+});

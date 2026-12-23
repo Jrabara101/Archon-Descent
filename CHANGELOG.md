@@ -13,7 +13,7 @@ All notable changes to Archon's Descent are documented in this file.
 
 ### Added
 
-- **Hazards hurt everyone.** Enemies and AI companions now take damage from spikes and lava, get slowed by webs and get carried by currents, just like you. Lure foes across a spike trap or through lava. Lava Orcs and Fire Elementals ignore lava, Void foes and Hex Weavers ignore webs, Drowned foes ride currents freely, and Guardians ignore all hazards.
+- **Hazards hurt everyone.** Enemies and AI companions now take damage from spikes and lava, get slowed by webs and get carried by currents, just like you. Lure foes across a spike trap or through lava. Lava Orcs and Fire Elementals ignore lava, Void foes and Hex Weavers ignore webs, Drowned foes are not carried by currents, and bosses ignore all hazards.
 - **Smarter paths.** Enemies, companions and tap-to-walk route around lava, raised spikes and webs when there's another way.
 - **Fire spreads along webs.** Fire that touches a web burns it away and spreads to the next web each turn. Wildfire burns anyone standing in it, you included.
 - **Bigger barrel blasts.** Exploding barrels now set webs alight, break crates, crack secret walls open (with their hidden cache) and hurt companions caught in the blast.

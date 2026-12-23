@@ -1364,6 +1364,7 @@ export const combatMethods = {
             const nx = actor.x + cur.dx, ny = actor.y + cur.dy;
             const t = this.map[ny] && this.map[ny][nx];
             const blocked = t === undefined || t === 0 || t === 4 || t === 6 || t === 9 || t === 10 || t === 3 ||
+                (!isHero && (t === 11 || t === 13 || t === 14)) ||
                 this.enemies.some(e => !e.dying && e.x === nx && e.y === ny) ||
                 (!isHero && this.player.x === nx && this.player.y === ny) ||
                 this.allies.some(a => a !== actor && a.x === nx && a.y === ny) ||

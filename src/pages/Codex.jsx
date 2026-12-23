@@ -55,7 +55,7 @@ function TerrainCodex() {
                 {TERRAIN_REACTIONS.map(line => <li key={line}>{line}</li>)}
             </ul>
             <h3 className="codex-section__title">Who ignores what</h3>
-            <p className="muted">Lava Orcs and Fire Elementals ignore lava. Void foes and Hex Weavers ignore webs. Drowned foes ride currents freely. Guardians ignore all hazards.</p>
+            <p className="muted">Lava Orcs and Fire Elementals ignore lava. Void foes and Hex Weavers ignore webs. Drowned foes are not carried by currents. Bosses ignore all hazards.</p>
         </>
     );
 }

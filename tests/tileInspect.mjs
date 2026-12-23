@@ -123,7 +123,7 @@ const i5 = await page.evaluate(async () => {
     return {
         tab: !!document.querySelector('[data-codex-tab="terrain"]'),
         cards: document.querySelectorAll('[data-codex-terrain]').length,
-        guardians: text.includes('Guardians ignore all hazards.'),
+        guardians: text.includes('Bosses ignore all hazards.') && text.includes('Drowned foes are not carried by currents.') && !text.includes('ride currents freely'),
         fire: text.includes('Fire spreads along webs, one tile further each turn.'),
     };
 });

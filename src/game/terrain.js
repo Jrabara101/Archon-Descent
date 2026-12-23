@@ -1,6 +1,7 @@
 // Terrain rules shared by the player, companions and enemies (Stage 0, terrain groundwork).
 // Pure data and rules up top; the game mixin (terrainMethods) below them.
 import { sfx } from './audio.js';
+import { hazardScale } from './progression.js';
 
 export const TILE = {
     WALL: 0, FLOOR: 1, STAIRS: 3, BREAKABLE: 4, SPIKES: 5, VAULT_DOOR: 6, LAVA: 7, WEB: 8,
@@ -41,9 +42,12 @@ const HAZARD_TILES = new Set([TILE.SPIKES, TILE.LAVA, TILE.WEB, TILE.CURRENT]);
 
 export function resistsTile(actor, tile) {
     if (!actor) return false;
-    if (actor.isBoss && HAZARD_TILES.has(tile)) return true;
+    // Bosses and their bound arena minions ignore every hazard (arenas keep their difficulty)
+    if ((actor.isBoss || actor.boundToBoss) && HAZARD_TILES.has(tile)) return true;
     const list = HAZARD_RESIST[tile];
-    return !!(list && actor.codexKey && list.includes(actor.codexKey));
+    if (!list) return false;
+    // Variants (Iron Guardian, Hex Weaver) keep the resistance of the native they were rolled from
+    return list.includes(actor.codexKey) || (!!actor.nativeKey && list.includes(actor.nativeKey));
 }
 
 export function spikePhase(trap) {
@@ -68,11 +72,17 @@ export const terrainMethods = {
         };
     },
 
+    // Hazard damage to foes and companions: depth-scaled like the hero's, without the hero's
+    // own Plague Censer curse (that curse should never help the player).
+    terrainHazardDamage(base) {
+        return Math.max(1, Math.round(base * hazardScale(this.level)));
+    },
+
     // Apply the tile an actor has just moved onto: spikes, lava, webs and currents, for the
     // player, companions, other allies and enemies alike. Switches and ladders stay with the
     // movers that already handle them. A current ride applies the landing tile once.
     enterTile(actor, { fromCurrent = false } = {}) {
-        if (!actor || actor.dying || !this.map) return;
+        if (!actor || actor.dying || actor.down || !this.map) return;
         const x = actor.x, y = actor.y;
         const tile = this.map[y] && this.map[y][x];
         if (tile !== TILE.SPIKES && tile !== TILE.LAVA && tile !== TILE.WEB && tile !== TILE.CURRENT) return;
@@ -126,7 +136,7 @@ export const terrainMethods = {
             return;
         }
         const spikes = tile === TILE.SPIKES;
-        const dmg = this.hazardDamage(spikes ? 5 : 8);
+        const dmg = this.terrainHazardDamage(spikes ? 5 : 8);
         enemy.hp -= dmg;
         if (enemy.hp <= 0) enemy.killedBy = spikes ? 'a spike trap' : 'a lava pool';
         this.triggerHitFlash(enemy); this.resetGhostDelay(enemy);
@@ -189,18 +199,16 @@ export const terrainMethods = {
     allyEnterHazard(ally, tile) {
         const isCompanion = ally.type === 'companion';
         if (tile === TILE.WEB) {
+            if (!this.hasStatus(ally, 'chill')) this.logMessage(`${ally.name} tangles in sticky webs!`, 'log-system');
             this.applyStatus(ally, 'chill', 2);
-            this.logMessage(`${ally.name} tangles in sticky webs!`, 'log-system');
             return;
         }
         if (!isCompanion) return;
-        if (tile === TILE.SPIKES) {
-            const dmg = this.damageCompanion(ally, this.hazardDamage(5), 'a spike trap');
-            if (dmg > 0) this.logMessage(`${ally.name} stepped on spikes for ${dmg}!`, 'log-combat-enemy');
-        } else {
-            const dmg = this.damageCompanion(ally, this.hazardDamage(8), 'a lava pool');
-            if (dmg > 0) this.logMessage(`Lava scorches ${ally.name} for ${dmg}!`, 'log-combat-enemy');
+        const spikes = tile === TILE.SPIKES;
+        const dmg = this.damageCompanion(ally, this.terrainHazardDamage(spikes ? 5 : 8), spikes ? 'a spike trap' : 'a lava pool');
+        if (dmg > 0) {
+            this.logMessage(spikes ? `${ally.name} stepped on spikes for ${dmg}!` : `Lava scorches ${ally.name} for ${dmg}!`, 'log-combat-enemy');
+            sfx.playHurt();
         }
-        sfx.playHurt();
     },
 };

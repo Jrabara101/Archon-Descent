@@ -168,6 +168,52 @@ check('enemies avoid spikes that are about to rise', c9.avoidedWarn, JSON.string
 check('warning spikes rise on the next tick', c9.roseNextTick, JSON.stringify(c9));
 check('retracted spikes do not hurt', c9.downHp === 500, JSON.stringify(c9));
 
+// 10. Review fixes.
+const f = await page.evaluate(() => {
+    const g = window.game;
+    const out = {};
+    // Variants remember their native type: a Forges melee spawn forced into the Iron Guardian roll.
+    window.__arena(window.__corridor(4, 10), { x: 10, y: 10 });
+    g.level = 6;
+    const seq = [0.1, 0.05]; let i = 0;
+    const r = Math.random; Math.random = () => (i < seq.length ? seq[i++] : 0.5);
+    let spawned;
+    const prevBiome = g.textures.currentBiome; g.textures.currentBiome = 'forges';
+    try { spawned = g.spawnEnemy(5, 10); } finally { Math.random = r; g.textures.currentBiome = prevBiome; }
+    const e = spawned || g.enemies[g.enemies.length - 1];
+    out.variant = e ? { codexKey: e.codexKey, nativeKey: e.nativeKey } : null;
+    // Downed companions are not affected by tiles.
+    window.__arena(window.__corridor(4, 10, { 6: 8 }), { x: 10, y: 10 });
+    const c = g.makeCompanion('wolf', 5); c.x = 6; c.y = 10; c.down = true; g.allies.push(c);
+    g.enterTile(c);
+    out.downChilled = g.hasStatus(c, 'chill');
+    // A companion already chilled in webs does not re-log every step.
+    window.__arena(window.__corridor(4, 10, { 6: 8, 7: 8 }), { x: 10, y: 10 });
+    const w = g.makeCompanion('wolf', 5); w.x = 6; w.y = 10; g.allies.push(w);
+    const logs = []; const orig = g.logMessage.bind(g); g.logMessage = (t, k) => { logs.push(t); return orig(t, k); };
+    try { g.enterTile(w); w.x = 7; g.enterTile(w); } finally { g.logMessage = orig; }
+    out.webLogs = logs.filter(l => /webs/.test(l)).length;
+    // Plague Censer doubles hazards for the hero only, not for enemies.
+    window.__arena(window.__corridor(4, 10, { 7: 7 }), { x: 10, y: 10 });
+    const plainLava = g.hazardDamage(8);
+    g.hasCursedItem = id => id === 'plague_censer';
+    const foe = window.__foe(7, 10);
+    try { g.enterTile(foe); } finally { delete g.hasCursedItem; }
+    out.censer = { lost: 500 - foe.hp, plainLava };
+    // Currents never drop an enemy onto a chasm.
+    window.__arena(window.__corridor(4, 10, { 6: 15, 7: 11 }), { x: 10, y: 10 });
+    g.currents['6,10'] = { dx: 1, dy: 0 };
+    const rider = window.__foe(6, 10);
+    g.enterTile(rider);
+    out.riderX = rider.x;
+    return out;
+});
+check('variants remember their native type', f.variant && f.variant.codexKey === 'iron_guardian' && f.variant.nativeKey === 'lava_orc', JSON.stringify(f.variant));
+check('downed companions are not affected by tiles', f.downChilled === false, JSON.stringify(f));
+check('a chilled companion is not re-told about webs every step', f.webLogs === 1, JSON.stringify(f));
+check('Plague Censer does not double hazard damage to enemies', f.censer.lost === f.censer.plainLava, JSON.stringify(f.censer));
+check('currents never drop an enemy onto a chasm', f.riderX === 6, JSON.stringify(f));
+
 check('no page errors', errors.length === 0, errors.join(' | '));
 await browser.close();
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASS');

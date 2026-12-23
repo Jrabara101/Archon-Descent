@@ -14,6 +14,17 @@ export class AStar {
     //            tileCost?: (x, y) => number }  tileCost = extra cost, in tiles, to step onto (x, y);
     //            never applied to the end tile. Only adds cost, so the heuristic stays admissible.
     static findPath(map, width, height, start, end, avoidEnemies = [], isBlocked = null, maxExpanded = DEFAULT_MAX_NODES, options = null) {
+        // A costed search can spend its node budget detouring; if it finds nothing, fall back to
+        // the plain search so an actor never freezes just because hazards are in the way.
+        if (options && typeof options.tileCost === 'function') {
+            const costed = AStar.search(map, width, height, start, end, avoidEnemies, isBlocked, maxExpanded, options);
+            if (costed.length > 0) return costed;
+            return AStar.search(map, width, height, start, end, avoidEnemies, isBlocked, maxExpanded, { ...options, tileCost: null });
+        }
+        return AStar.search(map, width, height, start, end, avoidEnemies, isBlocked, maxExpanded, options);
+    }
+
+    static search(map, width, height, start, end, avoidEnemies, isBlocked, maxExpanded, options) {
         if (start.x === end.x && start.y === end.y) return [];
         if (start.x < 0 || start.x >= width || start.y < 0 || start.y >= height) return [];
         if (end.x < 0 || end.x >= width || end.y < 0 || end.y >= height) return [];
