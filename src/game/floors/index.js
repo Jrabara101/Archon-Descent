@@ -33,25 +33,27 @@ export function availableFloors(depth, recent = [], registry = FLOORS, blocked =
     return registry.filter(f => f.minDepth <= depth && !recent.includes(f.id) && !blocked.includes(f.id));
 }
 
-export function weightedPick(list, rng) {
-    const total = list.reduce((s, f) => s + (f.weight || 0), 0);
+// favours: ids that weigh double here (the biome's favourite floors)
+export function weightedPick(list, rng, favours = []) {
+    const weightOf = f => (f.weight || 0) * (favours.includes(f.id) ? 2 : 1);
+    const total = list.reduce((s, f) => s + weightOf(f), 0);
     if (!list.length || total <= 0) return null;
     let roll = rng() * total;
     for (const f of list) {
-        roll -= f.weight || 0;
+        roll -= weightOf(f);
         if (roll < 0) return f;
     }
     return list[list.length - 1];
 }
 
-export function pickFloorType(depth, recent, rng, registry = FLOORS, blocked = []) {
-    return weightedPick(availableFloors(depth, recent, registry, blocked), rng);
+export function pickFloorType(depth, recent, rng, registry = FLOORS, blocked = [], favours = []) {
+    return weightedPick(availableFloors(depth, recent, registry, blocked), rng, favours);
 }
 
-export function rollRandomFloor(depth, recent, rng, registry = FLOORS, blocked = []) {
+export function rollRandomFloor(depth, recent, rng, registry = FLOORS, blocked = [], favours = []) {
     if (depth < 2) return null;
     if (rng() >= (depth === 2 ? FLOOR_RATE_B02 : FLOOR_RATE)) return null;
-    return pickFloorType(depth, recent, rng, registry, blocked);
+    return pickFloorType(depth, recent, rng, registry, blocked, favours);
 }
 
 // Standard paths offered beside floor types on route-choice floors.
@@ -64,11 +66,11 @@ export const STANDARD_ROUTES = [
 const PRIMARY_STANDARD = ['vault', 'shrine', 'gauntlet'];
 
 // Two floor types (weighted, no repeats) plus one standard path; missing floor slots become standard paths.
-export function buildRouteOffer(depth, recent, rng, registry = FLOORS, blocked = []) {
+export function buildRouteOffer(depth, recent, rng, registry = FLOORS, blocked = [], favours = []) {
     const pool = availableFloors(depth, recent, registry, blocked);
     const floors = [];
     while (floors.length < 2 && pool.length) {
-        const f = weightedPick(pool, rng);
+        const f = weightedPick(pool, rng, favours);
         floors.push(f); pool.splice(pool.indexOf(f), 1);
     }
     const offer = floors.map(f => ({ id: `floor:${f.id}`, kind: 'floor', icon: f.icon || '🗺️', name: f.name, desc: f.rule }));

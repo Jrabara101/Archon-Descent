@@ -11,6 +11,7 @@ import {
     PLAYER_COLORS, MASTERY_COLORS, MASTERY_KILL_THRESHOLD, RELIC_POOL, BOUNTY_POOL,
     TALENT_DEFS, MUTATOR_POOL, TRIALS_DB
 } from './data.js';
+import { CLASSIC_ORDER } from './biomes.js';
 import { metaMethods } from './meta.js';
 import { runMethods } from './run.js';
 import { generationMethods } from './generation.js';
@@ -120,9 +121,10 @@ export class DungeonEngine {
         this.darknessFloor = false;
         this.dailyMode = false; this.dailySeed = 0; this.dailyKey = null;
         this.phoenixUsed = false; this.luckyCounter = 0; this.momentumReady = false;
-        this.bossRushMode = false; this.bossRushIndex = 0; this.bossRushOrder = ['catacombs', 'forges', 'drowned', 'void']; this.ascensionTier = 0;
+        this.bossRushMode = false; this.bossRushIndex = 0; this.bossRushOrder = CLASSIC_ORDER.slice(); this.ascensionTier = 0;
         this.routeModifier = null;
         this.floorType = null; this.floorState = {}; this.recentFloors = []; this.pendingFloorType = null; this.floorLog = [];
+        this.biomePath = null; // biome per tier on a branching run, or null for the classic order
         this.stagedMutators = []; this.activeMutators = [];
         this.endlessMode = false; this.endlessWave = 0; this.endlessBreatherTimer = 0;
         this.depthLabel = '';

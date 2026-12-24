@@ -505,7 +505,9 @@ export const metaMethods = {
             if (this.level > (s.maxDepthReached || 0)) { s.maxDepthReached = this.level; this.meta.stats = s; }
             if (this.level >= 5) this.unlockAchievement('first_descent');
             if (this.level >= 10) this.unlockAchievement('deep_delver');
-            if (this.level >= 20) this.unlockAchievement('into_the_void');
+            // On a branching path the Void starts at B26, and B20 is another biome
+            const inVoid = Array.isArray(this.biomePath) ? this.level >= 16 && this.biomeAt(this.level) === 'void' : this.level >= 20;
+            if (inVoid) this.unlockAchievement('into_the_void');
         }
         if ((s.bossesDefeated || []).length >= 1) this.unlockAchievement('archon_slayer');
         if (['bone_colossus', 'molten_behemoth', 'void_archon_prime'].every(k => (s.bossesDefeated || []).includes(k))) this.unlockAchievement('triple_threat');

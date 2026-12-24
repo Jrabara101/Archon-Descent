@@ -41,3 +41,11 @@ test('blocked ids are never available, rolled or offered (The Hunt: once per bio
     assert.ok(!offer.some(o => o.id === 'floor:a' || o.id === 'floor:b'), JSON.stringify(offer));
     assert.ok(offer.some(o => o.id === 'floor:c'));
 });
+
+test('a biome\'s favourite floors weigh double, in rolls and in offers', () => {
+    // weights a1 b3 -> with a favoured: a2 b3 (total 5), so a roll of 0.35 lands on a instead of b
+    assert.equal(pickFloorType(3, [], () => 0.35, R).id, 'b');
+    assert.equal(pickFloorType(3, [], () => 0.35, R, [], ['a']).id, 'a');
+    assert.equal(rollRandomFloor(4, [], () => 0.35, R, [], ['a']).id, 'a');
+    assert.equal(buildRouteOffer(3, [], () => 0.35, R, [], ['a'])[0].id, 'floor:a');
+});

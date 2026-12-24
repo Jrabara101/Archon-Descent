@@ -2,6 +2,7 @@
 // --- RUN LIFECYCLE: MODES, BOSS RUSH, TRIALS, DEATH, AUTOSAVE ---
 // ============================================================================
 import { buildRouteOffer } from './floors/index.js';
+import { CLASSIC_ORDER, seededPath } from './biomes.js';
 import { sfx, music } from './audio.js';
 import {
     ALL_CLASSES, MUTATOR_POOL, TRIALS_DB, todayKey, hashStr
@@ -25,6 +26,7 @@ export const runMethods = {
     // mode flags before calling launchRun().
     initNewPlayer(playerClass) {
         this.floorType = null; this.floorState = {}; this.recentFloors = []; this.pendingFloorType = null; this.floorLog = [];
+        this.biomePath = null;
         this.gameOverHandled = false;
         this.playerDeathAnim = null; this.levelUpDeferred = false;
         this.paused = false;
@@ -176,6 +178,7 @@ export const runMethods = {
         this.stagedMutators = [];
         this.level = 1;
         this.initNewPlayer(playerClass);
+        if (this.newBiomesOn()) this.biomePath = daily ? seededPath(this.dailySeed) : ['catacombs'];
         if (mutatorsToApply.length > 0) {
             this.activeMutators = mutatorsToApply;
             this.applyMutatorEffects();
@@ -214,6 +217,7 @@ export const runMethods = {
         this.endlessMode = false;
         this.trialMode = false; this.trialId = null;
         this.bossRushIndex = 0;
+        this.bossRushOrder = this.newBiomesOn() ? seededPath(Math.floor(Math.random() * 0x7fffffff)) : CLASSIC_ORDER.slice();
         this.ascensionTier = 0;
         this.level = 10;
         this.initNewPlayer(playerClass);
@@ -522,7 +526,7 @@ export const runMethods = {
     },
 
     buildRouteOffer(nextLevel) {
-        return buildRouteOffer(nextLevel, this.recentFloors || [], Math.random, undefined, this.blockedFloors(nextLevel));
+        return buildRouteOffer(nextLevel, this.recentFloors || [], Math.random, undefined, this.blockedFloors(nextLevel), this.favouredFloors(nextLevel));
     },
 
     chooseRoute(type) {
@@ -565,6 +569,7 @@ export const runMethods = {
             stairs: this.stairs, isBossArena: this.isBossArena, darknessFloor: this.darknessFloor, isGauntlet: this.isGauntlet,
             unstableFloor: this.unstableFloor, unstableTimer: this.unstableTimer, routeModifier: this.routeModifier,
             floorType: this.floorType || null, floorState: this.floorState || {}, recentFloors: this.recentFloors || [], pendingFloorType: this.pendingFloorType || null, floorLog: this.floorLog || [],
+            biomePath: this.biomePath,
             dailyMode: this.dailyMode, dailyKey: this.dailyKey, dailySeed: this.dailySeed,
             activeMutators: this.activeMutators, activeBounty: this.activeBounty,
             phoenixUsed: this.phoenixUsed, luckyCounter: this.luckyCounter || 0, momentumReady: !!this.momentumReady, seenRelicSynergies: this.seenRelicSynergies,
@@ -660,6 +665,7 @@ export const runMethods = {
         this.floorType = data.floorType || null; this.floorState = data.floorState || {};
         this.recentFloors = Array.isArray(data.recentFloors) ? data.recentFloors.slice() : []; this.pendingFloorType = data.pendingFloorType || null;
         this.floorLog = Array.isArray(data.floorLog) ? data.floorLog.slice() : [];
+        this.biomePath = Array.isArray(data.biomePath) ? data.biomePath.slice() : null; // older saves have none: classic order
         this.activeMutators = data.activeMutators || [];
         this.activeBounty = data.activeBounty || null;
         this.dailyMode = !!data.dailyMode; this.dailyKey = data.dailyKey || null; this.dailySeed = data.dailySeed || 0;

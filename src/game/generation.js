@@ -1,5 +1,6 @@
 import { FLOORS, floorById, rollRandomFloor, RECENT_LIMIT } from './floors/index.js';
-import { TRIALS_DB, BOUNTY_POOL, AFFIX_POOL, AFFIX_NAMES, BOSS_ACT_LORE, LORE_DB, mulberry32, BIOME_INFO, BIOME_ORDER, GUARDIAN_INTERVAL, biomeForDepth } from './data.js';
+import { TRIALS_DB, BOUNTY_POOL, AFFIX_POOL, AFFIX_NAMES, BOSS_ACT_LORE, LORE_DB, mulberry32, GUARDIAN_INTERVAL } from './data.js';
+import { BIOMES, ALL_BIOMES, BIOME_ORDER, biomeOnPath, tierOf } from './biomes.js';
 import { sfx, music } from './audio.js';
 import { AStar } from './astar.js';
 import { shopRng } from './merchantData.js';
@@ -55,9 +56,24 @@ export const generationMethods = {
         }
     },
 
+    // The biome this run meets at a depth: its own path, or the classic order when it has none.
+    biomeAt(level) {
+        return biomeOnPath(this.biomePath, level);
+    },
+
+    favouredFloors(level) {
+        return BIOMES[this.biomeAt(level)].favours;
+    },
+
+    // Endless arena biome for a wave: ten biomes in turn with the new biomes on, else the four old ones.
+    endlessBiome(wave) {
+        const step = Math.floor(wave / 5);
+        return this.newBiomesOn() ? ALL_BIOMES[step % ALL_BIOMES.length] : BIOME_ORDER[Math.min(BIOME_ORDER.length - 1, step)];
+    },
+
     // Floor types ruled out at this depth: once-per-biome floors (The Hunt) already met in its biome.
     blockedFloors(depth) {
-        const biome = biomeForDepth(depth);
+        const biome = this.biomeAt(depth);
         const log = this.floorLog || [];
         return FLOORS.filter(f => f.oncePerBiome && log.some(l => l.id === f.id && l.biome === biome)).map(f => f.id);
     },
@@ -122,7 +138,7 @@ export const generationMethods = {
             this.level = GUARDIAN_INTERVAL * (this.bossRushIndex + 2);
             this.generateBossArena();
         } else if (this.endlessMode) {
-            const biome = BIOME_ORDER[Math.min(BIOME_ORDER.length - 1, Math.floor(this.endlessWave / 5))];
+            const biome = this.endlessBiome(this.endlessWave);
             this.textures.setBiome(biome);
             music.setBiome(biome);
             this.generateEndlessArena();
@@ -133,7 +149,10 @@ export const generationMethods = {
             music.setBiome(biome);
             this.generateDungeon();
         } else {
-            this.textures.setBiome(biomeForDepth(this.level));
+            const pathBiome = this.biomeAt(this.level);
+            // Arriving without a choice settles the tier, so it is never offered half way through
+            if (Array.isArray(this.biomePath) && !this.biomePath[tierOf(this.level)]) this.biomePath[tierOf(this.level)] = pathBiome;
+            this.textures.setBiome(pathBiome);
             music.setBiome(this.textures.currentBiome);
 
             const isBossFloor = (this.level % GUARDIAN_INTERVAL === 0);
@@ -150,7 +169,7 @@ export const generationMethods = {
             if (!isBossFloor && !isCamp) {
                 const pending = this.pendingFloorType;
                 // a standard route the player picked (vault, shrine, gauntlet, shortcut) is never rolled over
-                floorMod = pending ? floorById(pending) : (this.routeModifier ? null : rollRandomFloor(this.level, this.recentFloors || [], Math.random, undefined, this.blockedFloors(this.level)));
+                floorMod = pending ? floorById(pending) : (this.routeModifier ? null : rollRandomFloor(this.level, this.recentFloors || [], Math.random, undefined, this.blockedFloors(this.level), this.favouredFloors(this.level)));
             }
             this.pendingFloorType = null;
 
@@ -195,7 +214,7 @@ export const generationMethods = {
         this.updateInventoryUI();
         this.drawMinimap();
 
-        let biomeName = (BIOME_INFO[this.textures.currentBiome] || { name: this.textures.currentBiome }).name.toUpperCase();
+        let biomeName = (BIOMES[this.textures.currentBiome] || { name: this.textures.currentBiome }).name.toUpperCase();
         if (this.darknessFloor) biomeName += ' · DARK';
         if (this.unstableFloor) biomeName += ' · UNSTABLE';
         if (this.isGauntlet) biomeName += ' · GAUNTLET';
@@ -914,6 +933,10 @@ export const generationMethods = {
     // [old] 
     spawnNextEndlessWave() {
         this.endlessWave++;
+        if (this.newBiomesOn()) {
+            this.textures.setBiome(this.endlessBiome(this.endlessWave));
+            music.setBiome(this.textures.currentBiome);
+        }
         const cx = Math.floor(this.mapWidth / 2);
         const cy = Math.floor(this.mapHeight / 2);
         const radius = 16;
@@ -946,7 +969,7 @@ export const generationMethods = {
         }
         this.logMessage(`Wave ${this.endlessWave} begins! (${waveEnemyCount} enemies)`, 'log-combat-enemy');
         this.triggerCameraShake(6, 200);
-        this.depthLabel = `ENDLESS · WAVE ${this.endlessWave} - ${(BIOME_INFO[this.textures.currentBiome] || { name: '' }).name.toUpperCase()}`;
+        this.depthLabel = `ENDLESS · WAVE ${this.endlessWave} - ${(BIOMES[this.textures.currentBiome] || { name: '' }).name.toUpperCase()}`;
         this.drawMinimap();
         this.emitHud();
 
