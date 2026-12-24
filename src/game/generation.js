@@ -22,12 +22,10 @@ export const ENEMY_TYPE_BASES = {
 };
 
 // Guardians are built from their biome's average enemy (the balance sim's model), then BOSS_MULT
-export const BOSS_BIOME_BASES = {
-    catacombs: FLOOR_MODEL.avgBase(5),
-    forges: FLOOR_MODEL.avgBase(10),
-    drowned: FLOOR_MODEL.avgBase(15),
-    void: FLOOR_MODEL.avgBase(20),
-};
+// (by tier, so both biomes of a tier are equally hard).
+export const BOSS_BIOME_BASES = Object.fromEntries(
+    Object.entries(BIOMES).map(([id, b]) => [id, FLOOR_MODEL.avgBase(Math.min(20, b.tier * 5 + 5))])
+);
 
 export const generationMethods = {
     // The live floor-type module for this floor, or null on standard floors.
@@ -858,7 +856,9 @@ export const generationMethods = {
 
     // [new] 
     spawnBoss(x, y) {
-        const b = this.textures.currentBiome;
+        const biome = this.textures.currentBiome;
+        const home = BIOMES[biome] || BIOMES.catacombs;
+        const b = home.guardianKin; // a new biome borrows a guardian until it gets its own
         let name = 'Bone Colossus', icon = '💀', color = '#e2e8f0', codexKey = 'bone_colossus';
         if (b === 'forges') { name = 'Molten Behemoth'; icon = '🌋'; color = '#f97316'; codexKey = 'molten_behemoth'; }
         else if (b === 'drowned') { name = 'Tidemother'; icon = '🐙'; color = '#2dd4bf'; codexKey = 'tidemother'; }
@@ -866,10 +866,14 @@ export const generationMethods = {
 
         // Biome-average enemy grown to this depth, then the guardian multipliers (spec 5.4).
         // This replaces the old early-guardian discount and the deep "depthBonus": the pace curve covers both.
-        const s = scaleEnemy(BOSS_BIOME_BASES[b] || BOSS_BIOME_BASES.catacombs, this.level);
+        const s = scaleEnemy(BOSS_BIOME_BASES[biome] || BOSS_BIOME_BASES.catacombs, this.level);
         let hp = Math.round(s.hp * BOSS_MULT.hp), atk = Math.round(s.atk * BOSS_MULT.atk);
         const def = Math.round(s.def * BOSS_MULT.def);
         let xp = Math.round(s.xp * BOSS_MULT.xp);
+
+        if (b !== biome && BIOMES[biome]) {
+            this.logMessage(`The ${home.guardian.replace(/^The /, '')} has not woken. ${name} holds the gate.`, 'log-system');
+        }
 
         const ascension = this.ascensionTier || 0;
         if (ascension > 0) {
@@ -1005,7 +1009,7 @@ export const generationMethods = {
     BOSS_BIOME_BASES,
 
     spawnEnemy(x, y) {
-        const b = this.textures.currentBiome;
+        const b = (BIOMES[this.textures.currentBiome] || BIOMES.catacombs).roster;
         let key = 'goblin_scout';
         let roll = Math.random();
 

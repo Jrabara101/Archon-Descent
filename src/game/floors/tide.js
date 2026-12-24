@@ -7,7 +7,8 @@ export const MAX_LEVEL = 2;
 export const SHIMMER = 2;        // turns of warning before a tier floods or turns deep
 const DEEP_DAMAGE = 4;
 const HIGH_SHARE = 0.1;          // the high tier is at least this share of the floor
-const KIND_BY_BIOME = { catacombs: 'water', drowned: 'water', forges: 'magma', void: 'ooze' };
+const KIND_BY_BIOME = { catacombs: 'water', drowned: 'water', forges: 'magma', void: 'ooze',
+    frostbound: 'water', fungal: 'ooze', hallowed: 'water', prism: 'ooze', storm: 'water', flesh: 'ooze' };
 const KIND_WORD = { water: 'water', magma: 'magma', ooze: 'ooze' };
 const KIND_STATUS = { magma: 'burn', ooze: 'chill' };
 const COLORS = {

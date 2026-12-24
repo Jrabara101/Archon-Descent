@@ -18,6 +18,12 @@ const SKINS = {
     forges: { name: 'Forge Ravager', icon: '🐗', color: '#f97316' },
     drowned: { name: 'Drowned Stalker', icon: '🦈', color: '#2dd4bf' },
     void: { name: 'Void Hound', icon: '🐺', color: '#a855f7' },
+    frostbound: { name: 'Rime Stalker', icon: '🐺', color: '#7dd3fc' },
+    fungal: { name: 'Spore Stalker', icon: '🍄', color: '#84cc16' },
+    hallowed: { name: 'Fallen Inquisitor', icon: '🗡️', color: '#fde68a' },
+    prism: { name: 'Shard Hound', icon: '💎', color: '#a5f3fc' },
+    storm: { name: 'Storm Hound', icon: '⚡', color: '#facc15' },
+    flesh: { name: 'Gore Hound', icon: '🩸', color: '#fda4af' },
 };
 const DIRS4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const NEAR8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];

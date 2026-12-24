@@ -7,7 +7,13 @@ export const BIOME_TEXTURES = {
     catacombs: { floor: ['#1e293b', '#0f172a'], wall: ['#0f172a', '#1e293b', '#334155'] },
     forges:    { floor: ['#451a03', '#290b02'], wall: ['#7c2d12', '#9a3412', '#431407'] },
     drowned:   { floor: ['#0b3b3f', '#062528'], wall: ['#115e59', '#134e4a', '#042f2e'] },
-    void:      { floor: ['#2e1065', '#17053b'], wall: ['#4c1d95', '#5b21b6', '#2e1065'] }
+    void:      { floor: ['#2e1065', '#17053b'], wall: ['#4c1d95', '#5b21b6', '#2e1065'] },
+    frostbound: { floor: ['#1e3a4c', '#122635'], wall: ['#7dd3fc', '#38668a', '#e0f2fe'] },
+    fungal:     { floor: ['#1a2e1f', '#0e1c13'], wall: ['#3f6212', '#365314', '#84cc16'] },
+    hallowed:   { floor: ['#3b3427', '#231f17'], wall: ['#a8a29e', '#78716c', '#fde68a'] },
+    prism:      { floor: ['#2a1e4a', '#180f30'], wall: ['#6d28d9', '#0e7490', '#a5f3fc'] },
+    storm:      { floor: ['#1f2937', '#111827'], wall: ['#374151', '#4b5563', '#facc15'] },
+    flesh:      { floor: ['#4a1420', '#2b0a12'], wall: ['#7f1d1d', '#9f1239', '#fda4af'] },
 };
 
 export class TextureCache {

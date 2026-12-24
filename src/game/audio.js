@@ -270,7 +270,13 @@ export class MusicEngine {
             catacombs: { pad: [55, 110, 164.81], padType: 'sine', padLevel: 0.30, filter: 320, bpm: 72, notes: [110, 130.81, 164.81, 98], pulseType: 'triangle' },
             forges:    { pad: [49, 98, 146.83], padType: 'sawtooth', padLevel: 0.10, filter: 480, bpm: 96, notes: [98, 116.54, 146.83, 87.31], pulseType: 'square' },
             drowned:   { pad: [51.91, 77.78, 103.83], padType: 'sine', padLevel: 0.28, filter: 260, bpm: 64, notes: [103.83, 123.47, 155.56, 92.5], pulseType: 'sine' },
-            void:      { pad: [58.27, 82.41, 116.54], padType: 'triangle', padLevel: 0.26, filter: 300, bpm: 58, notes: [82.41, 116.54, 61.74, 123.47], pulseType: 'sine' }
+            void:      { pad: [58.27, 82.41, 116.54], padType: 'triangle', padLevel: 0.26, filter: 300, bpm: 58, notes: [82.41, 116.54, 61.74, 123.47], pulseType: 'sine' },
+            frostbound: { pad: [61.74, 123.47, 185], padType: 'sine', padLevel: 0.24, filter: 520, bpm: 60, notes: [123.47, 185, 146.83, 220], pulseType: 'sine' },
+            fungal:     { pad: [46.25, 92.5, 138.59], padType: 'triangle', padLevel: 0.28, filter: 280, bpm: 70, notes: [92.5, 110, 138.59, 82.41], pulseType: 'triangle' },
+            hallowed:   { pad: [65.41, 98, 130.81], padType: 'triangle', padLevel: 0.24, filter: 420, bpm: 66, notes: [130.81, 155.56, 196, 116.54], pulseType: 'triangle' },
+            prism:      { pad: [69.3, 103.83, 174.61], padType: 'sine', padLevel: 0.26, filter: 600, bpm: 76, notes: [138.59, 174.61, 207.65, 233.08], pulseType: 'sine' },
+            storm:      { pad: [43.65, 87.31, 130.81], padType: 'sawtooth', padLevel: 0.10, filter: 400, bpm: 100, notes: [87.31, 103.83, 130.81, 77.78], pulseType: 'square' },
+            flesh:      { pad: [41.2, 61.74, 87.31], padType: 'sawtooth', padLevel: 0.09, filter: 260, bpm: 84, notes: [82.41, 87.31, 73.42, 65.41], pulseType: 'triangle' }
         };
     }
 
