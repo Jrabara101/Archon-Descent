@@ -3,7 +3,7 @@ import { BOUNCE_MULT, ENEMY_BOUNCE_RANGE } from './terrainNew.js';
 import { biomeChoices } from './biomes.js';
 import { sfx, music } from './audio.js';
 import { AStar } from './astar.js';
-import { TILE, FLAMMABLE_TILES, BLAST_BREAKS, PUSH_LANDING } from './terrain.js';
+import { TILE, BLAST_BREAKS, PUSH_LANDING } from './terrain.js';
 import { computeHit, hazardScale, scaleMinion } from './progression.js';
 import { ENCHANT_MAP, UNDEAD_KEYS, findReaction } from './anvilData.js';
 
@@ -300,6 +300,7 @@ export const combatMethods = {
         const enemy = this.enemies[enemyIdx];
         const shot = opts.shot;
         this.lastPlayerTarget = enemy; // Pack Instinct and companion focus
+        this.revealActor(this.player);
         this.addGaugeFromPlayerHit(enemy);
         // Unaware target (or Shadowstep Tier V's next hit): guaranteed critical strike
         const isSneak = !isBonus && (enemy.aware === false || !!this.player.sneakReady);
@@ -640,8 +641,8 @@ export const combatMethods = {
                 const tx = x + dx, ty = y + dy;
                 if (tx < 0 || tx >= this.mapWidth || ty < 0 || ty >= this.mapHeight) continue;
                 const t = this.map[ty][tx];
-                if (t === TILE.ICE || FLAMMABLE_TILES.has(t) || this.flammableObjectAt(tx, ty)) this.igniteTile(tx, ty, 'an exploding barrel');
-                else if (t === 4 && BLAST_BREAKS.has(t)) this.breakDestructibleAt(tx, ty, null); // null: a blast, not a bump
+                if (this.blastTerrain(tx, ty, 'an exploding barrel')) continue;
+                if (t === 4 && BLAST_BREAKS.has(t)) this.breakDestructibleAt(tx, ty, null); // null: a blast, not a bump
                 else if (t === 9 && BLAST_BREAKS.has(t)) this.openSecretWallAt(tx, ty);
             }
         }
@@ -670,6 +671,7 @@ export const combatMethods = {
             // Floors with their own idle rules (Sentry Keep: sleepers, patrols) run unaware foes themselves
             const idleFloor = !enemy.aware && this.currentFloor && this.currentFloor();
             if (idleFloor && idleFloor.unawareTurn && idleFloor.unawareTurn(this, enemy)) return;
+            this.loseInGrass(enemy);
             this.updateEnemyAwareness(enemy);
             const tickMoveBleed = (ox, oy) => {
                 if ((enemy.x !== ox || enemy.y !== oy) && enemy.hp > 0 && !enemy.dying && this.hasStatus(enemy, 'bleed')) {
@@ -716,6 +718,7 @@ export const combatMethods = {
         for (const m of candidates) {
             // Searching enemies can't spot a hero standing in smoke (spec 5.12)
             if (m === this.player && enemy.search && this.playerInSmoke()) continue;
+            if (this.actorHidden(m, enemy)) continue; // tall grass
             const dist = Math.hypot(m.x - enemy.x, m.y - enemy.y);
             if (dist <= detectRadius) {
                 enemy.aware = true;
@@ -849,13 +852,15 @@ export const combatMethods = {
         if (taunter) return taunter;
         const party = this.getStandingParty ? this.getStandingParty() : (this.player ? [this.player] : []);
         if (party.length <= 1) return this.player;
-        if (this.partyMode !== 'search' && !(this.isCompanionLeading && this.isCompanionLeading())) {
+        const lost = this.actorHidden(this.player, enemy); // the hero is in tall grass: go for someone it can see
+        if (!lost && this.partyMode !== 'search' && !(this.isCompanionLeading && this.isCompanionLeading())) {
             return this.player;
         }
         let best = null;
         let bestDist = Infinity;
         for (const m of party) {
             if (m === this.player && this.playerInSmoke && this.playerInSmoke()) continue;
+            if (this.actorHidden(m, enemy)) continue;
             const d = Math.hypot(m.x - enemy.x, m.y - enemy.y);
             if (d < bestDist) { bestDist = d; best = m; }
         }
@@ -1302,7 +1307,7 @@ export const combatMethods = {
     canShootEnemy(enemy) {
         const p = this.player;
         if (!p || p.classType !== 'ranger' || !enemy || enemy.dying || enemy.hp <= 0) return false;
-        if (!this.fog[enemy.y] || this.fog[enemy.y][enemy.x] !== 2) return false;
+        if (!this.foeVisible(enemy)) return false;
         const d = Math.max(Math.abs(enemy.x - p.x), Math.abs(enemy.y - p.y));
         if (d < 2 || d > this.getShotRange()) return false;
         const path = this.shotPath(p, enemy, this.getShotRange());
@@ -1462,6 +1467,7 @@ export const combatMethods = {
             this.castFovFrom(this.partyAlert.x, this.partyAlert.y, Math.min(4, secondaryRadius), 72);
         }
         this.reflectSight();
+        this.notePlates();
         const fovFloor = this.currentFloor && this.currentFloor();
         if (fovFloor && fovFloor.afterFOV) fovFloor.afterFOV(this); // extra light sources (braziers)
         this.checkChampionTelegraph();
@@ -1908,6 +1914,10 @@ export const combatMethods = {
 
     // True when this step lands on ground the floor makes slow (stepCost 1); notes it once per floor.
     floorWadeAt(actor, x, y) {
+        if (actor.x === x && actor.y === y && this.map[y][x] === TILE.RUBBLE) {
+            if (!this.rubbleNoted) { this.rubbleNoted = true; this.logMessage('You pick your way over the rubble. Every step here costs an extra turn.', 'log-system'); }
+            return true;
+        }
         const floor = this.currentFloor && this.currentFloor();
         if (!floor || !floor.stepCost || actor.x !== x || actor.y !== y || !floor.stepCost(this, actor, x, y)) return false;
         if (!this.floorState.waded) {

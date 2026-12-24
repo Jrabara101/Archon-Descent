@@ -102,7 +102,8 @@ export const generationMethods = {
         this.mapWidth = 60; this.mapHeight = 60;
         this.enemies = []; this.chests = []; this.itemsOnGround = []; this.torches = [];
         this.shrines = []; this.destructibles = []; this.particles = []; this.telegraphs = [];
-        this.captives = []; this.trapStates = {}; this.playerTraps = []; this.terrainClock = 0;
+        this.captives = []; this.trapStates = {}; this.playerTraps = []; this.terrainClock = 0; this.terrainPlates = {}; this.rubbleNoted = false;
+        for (const a of [this.player, ...(this.allies || [])]) if (a) a.revealedUntil = 0; // the clock restarts
         this.ambushTriggers = []; this.secretWalls = []; this.classLockedWalls = []; this.switchLinks = {};
         this.shaftLinks = {}; this.shaftChamber = null; this.currents = {};
         this.smokeClouds = []; this.zones = []; this.pendingIgnites = [];
@@ -188,8 +189,10 @@ export const generationMethods = {
                 this.generateGauntlet();
             } else if (this.level > 1 && Math.random() < 0.3) {
                 this.generateCaverns();
+                this.scatterTerrain();
             } else {
                 this.generateDungeon();
+                this.scatterTerrain();
             }
 
             if (!isBossFloor && !isCamp && Math.random() < 0.30) this.spawnLoreScrap();

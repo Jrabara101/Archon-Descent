@@ -50,10 +50,10 @@ export const TERRAIN_INFO = {
 };
 
 // Extra path cost, in tiles, for stepping onto a hazard. Currents cost nothing.
-export const HAZARD_PATH_COST = { 5: 3, 7: 6, 8: 2, 19: 2, 25: 5, 26: 5 };
+export const HAZARD_PATH_COST = { 5: 3, 7: 6, 8: 2, 19: 2, 23: 1, 24: 4, 25: 5, 26: 5 };
 
 // Reaction tables later terrains plug into.
-export const FLAMMABLE_TILES = new Set([TILE.WEB, TILE.FLESH]);
+export const FLAMMABLE_TILES = new Set([TILE.WEB, TILE.FLESH, TILE.GRASS, TILE.OIL]);
 export const BLAST_BREAKS = new Set([TILE.BREAKABLE, TILE.SECRET]);
 
 // Biome natives shrug off their own hazard.
@@ -63,7 +63,7 @@ export const HAZARD_RESIST = {
     15: ['drowned_husk', 'siren', 'tide_leech', 'abyssal_angler', 'brine_spawn'],
 };
 
-const HAZARD_TILES = new Set([TILE.SPIKES, TILE.LAVA, TILE.WEB, TILE.CURRENT, TILE.ICE, TILE.BEAM, TILE.CHARGED]);
+const HAZARD_TILES = new Set([TILE.SPIKES, TILE.LAVA, TILE.WEB, TILE.CURRENT, TILE.ICE, TILE.BEAM, TILE.CHARGED, TILE.OIL]);
 
 // Timed tiles, in turns. Every floor starts dark, and danger always follows its warning.
 const PHASES = { beam: { off: 3, warn: 2, on: 3 }, charged: { off: 4, warn: 2, on: 1 } };
@@ -113,6 +113,7 @@ export const terrainMethods = {
         if (!cost) return 0;
         if (resistsTile(actor, tile)) return 0;
         if (frostWalker && (tile === TILE.SPIKES || tile === TILE.WEB)) return 0;
+        if (tile === TILE.PLATE && !this.avoidsPlate(actor, x, y)) return 0;
         if (tile === TILE.BEAM && terrainPhase('beam', this.terrainClock) === 'off') return 0;
         if (tile === TILE.CHARGED && terrainPhase('charged', this.terrainClock) === 'off') return 0;
         if (tile === TILE.SPIKES && !isSpikeDangerous(this.trapStates && this.trapStates[`${x},${y}`])) return 0;
@@ -143,6 +144,12 @@ export const terrainMethods = {
         const tile = this.map[y] && this.map[y][x];
         if (tile === TILE.ICE) {
             if (from) this.slideOnIce(actor, Math.sign(x - from.x), Math.sign(y - from.y));
+            return;
+        }
+        if (tile === TILE.SHALLOW) { this.douse(actor); return; }
+        if (tile === TILE.PLATE) { this.triggerPlate(x, y); return; }
+        if (tile === TILE.RUBBLE) { // slow ground: a foe loses its next action (heroes pay in floorWadeAt)
+            if (this.enemies && this.enemies.includes(actor)) actor.diagDebt = (actor.diagDebt || 0) + 10;
             return;
         }
         if (tile === TILE.BEAM) {
@@ -227,7 +234,7 @@ export const terrainMethods = {
             if (obj) return { ...OBJECT_INFO[obj.type] };
         }
         const info = TERRAIN_INFO[tile];
-        if (!info) return null;
+        if (!info || (tile === TILE.PLATE && !this.plateKnown(x, y))) return null; // an unseen plate passes for floor
         if (tile === TILE.SPIKES && this.fog[y][x] === 2) {
             const phase = spikePhase(this.trapStates && this.trapStates[`${x},${y}`]);
             const when = phase === 'up' ? 'Up now.' : phase === 'warn' ? 'Rising next turn.' : 'Down now.';
@@ -241,6 +248,8 @@ export const terrainMethods = {
     igniteTile(x, y, source = 'wildfire') {
         const tile = this.map && this.map[y] && this.map[y][x];
         if (this.meltIce(x, y)) return false; // heat on ice leaves water, not fire
+        if (tile === TILE.SHALLOW) { this.raiseSteam(x, y); return false; } // water stops fire
+        if (tile === TILE.OIL) return this.igniteOil(x, y, source);
         const plant = this.flammableObjectAt(x, y);
         if (!FLAMMABLE_TILES.has(tile) && !plant) return false;
         if (plant) {
@@ -248,6 +257,12 @@ export const terrainMethods = {
             else this.destructibles.splice(this.destructibles.indexOf(plant), 1);
         }
         this.map[y][x] = TILE.FLOOR;
+        this.addWildfire(x, y, source);
+        return true;
+    },
+
+    // A tile of spreading fire: it burns for 3 turns and reaches its neighbours on the next.
+    addWildfire(x, y, source) {
         if (!this.zones) this.zones = [];
         this.zones.push({ x, y, r: 0, turns: 3, dmg: 0, burnFloor: true, wildfire: true, source });
         if (!this.pendingIgnites) this.pendingIgnites = [];
@@ -257,7 +272,6 @@ export const terrainMethods = {
             if (dx || dy) this.pendingIgnites.push({ x: x + dx, y: y + dy, wait });
         }
         if (this.fog && this.fog[y] && this.fog[y][x] === 2 && this.spawnShards) this.spawnShards(x, y, '#f97316');
-        return true;
     },
 
     // Bumping a floor object. Returns true when handled here (plants, crystals), false for crates and barrels.
@@ -366,6 +380,7 @@ export const terrainMethods = {
         const actors = [this.player, ...(this.allies || []), ...(this.enemies || []).filter(e => !e.dying)];
         for (const a of actors) {
             if (!a || !a.statuses || !a.statuses.some(s => s.type === 'burn')) continue;
+            if (this.map[a.y] && this.map[a.y][a.x] === TILE.SHALLOW) continue; // standing in water
             this.igniteTile(a.x, a.y);
         }
     },

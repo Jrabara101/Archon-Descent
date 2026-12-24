@@ -86,7 +86,12 @@ export const motionMethods = {
         return ms;
     },
     // Hero half-visible while hidden in smoke (spec 5.11)
-    heroAlpha() { return this.player && this.playerInSmoke && this.playerInSmoke() ? 0.5 : 1; },
+    heroAlpha() {
+        const p = this.player;
+        if (!p || !this.playerInSmoke) return 1;
+        // Tall grass: half-visible too, solid again while an attack gives you away
+        return this.playerInSmoke() || (this.actorHidden && this.actorHidden(p, { x: -9, y: -9 })) ? 0.5 : 1;
+    },
 
     // A brief squash on the hero sprite (crouch before a spin, a slam) — eased back by the renderer
     heroSquash(ms = 100) { if (this.player && !this.calmMotion()) this.player.squashUntil = this.fxNow() + ms; },

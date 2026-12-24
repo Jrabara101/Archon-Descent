@@ -500,6 +500,9 @@ export const itemMethods = {
                 if (d.type === 'barrel') this.explodeBarrel(d.x, d.y);
                 else this.spawnShards(d.x, d.y, '#92400e');
             }
+            for (let by = leader.y - 2; by <= leader.y + 2; by++) for (let bx = leader.x - 2; bx <= leader.x + 2; bx++) {
+                if (this.map[by] && this.map[by][bx] === 23 && this.hasClearLine(leader.x, leader.y, bx, by)) this.blastTerrain(bx, by); // rubble
+            }
             sfx.playExplosion();
             if (this.fxNova) this.fxNova(leader.x, leader.y, '#f97316', 2.4, 480);
             this.triggerCameraShake(10, 220);

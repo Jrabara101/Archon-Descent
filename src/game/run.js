@@ -583,7 +583,7 @@ export const runMethods = {
             secretWalls: this.secretWalls, classLockedWalls: this.classLockedWalls, switchLinks: this.switchLinks, shaftLinks: this.shaftLinks, currents: this.currents,
             map: this.map, fog: this.fog, tileVariants: this.tileVariants,
             enemies: this.enemies, chests: this.chests, itemsOnGround: this.itemsOnGround, torches: this.torches,
-            shrines: this.shrines, destructibles: this.destructibles, captives: this.captives, trapStates: this.trapStates, terrainClock: this.terrainClock || 0,
+            shrines: this.shrines, destructibles: this.destructibles, captives: this.captives, trapStates: this.trapStates, terrainClock: this.terrainClock || 0, terrainPlates: this.terrainPlates || {},
             stairs: this.stairs, isBossArena: this.isBossArena, darknessFloor: this.darknessFloor, isGauntlet: this.isGauntlet,
             unstableFloor: this.unstableFloor, unstableTimer: this.unstableTimer, routeModifier: this.routeModifier,
             floorType: this.floorType || null, floorState: this.floorState || {}, recentFloors: this.recentFloors || [], pendingFloorType: this.pendingFloorType || null, floorLog: this.floorLog || [],
@@ -674,7 +674,7 @@ export const runMethods = {
         this.mapHeight = this.map.length; this.mapWidth = this.map[0].length;
         this.enemies = data.enemies || []; this.chests = data.chests || []; this.itemsOnGround = data.itemsOnGround || [];
         this.torches = data.torches || []; this.shrines = data.shrines || []; this.destructibles = data.destructibles || [];
-        this.captives = data.captives || []; this.trapStates = data.trapStates || {}; this.terrainClock = data.terrainClock || 0;
+        this.captives = data.captives || []; this.trapStates = data.trapStates || {}; this.terrainClock = data.terrainClock || 0; this.terrainPlates = data.terrainPlates || {};
         this.telegraphs = [];
         this.stairs = data.stairs; this.isBossArena = !!data.isBossArena; this.isEndlessArena = false;
         this.darknessFloor = !!data.darknessFloor; this.isGauntlet = !!data.isGauntlet;

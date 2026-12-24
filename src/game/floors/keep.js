@@ -61,6 +61,7 @@ function spotted(g, e) {
     for (const m of party) {
         if (!m || m.down) continue;
         if (m === g.player && g.playerInSmoke && g.playerInSmoke()) continue;
+        if (g.actorHidden && g.actorHidden(m, e)) continue;
         if (cheb(m, e) <= 1 || cone.some(t => t.x === m.x && t.y === m.y)) return m;
     }
     return null;

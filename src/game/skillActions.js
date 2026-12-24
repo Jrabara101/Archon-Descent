@@ -21,7 +21,7 @@ function nearestVisible(g, range, extra = () => true) {
     g.enemies.forEach(e => {
         if (e.dying) return;
         const dist = Math.hypot(e.x - g.player.x, e.y - g.player.y);
-        if (dist < range && g.fog[e.y] && g.fog[e.y][e.x] === 2 && dist < minDist && extra(e)) { target = e; minDist = dist; }
+        if (dist < range && g.foeVisible(e) && dist < minDist && extra(e)) { target = e; minDist = dist; }
     });
     return target;
 }
@@ -253,7 +253,7 @@ export const SKILL_ACTIONS = {
 
     death_mark(ctx) {
         let target = null, minHp = Infinity;
-        this.enemies.forEach(e => { if (e.dying) return; const dist = Math.hypot(e.x - this.player.x, e.y - this.player.y); if (dist < 10 && this.fog[e.y][e.x] === 2 && e.hp < minHp) { target = e; minHp = e.hp; } });
+        this.enemies.forEach(e => { if (e.dying) return; const dist = Math.hypot(e.x - this.player.x, e.y - this.player.y); if (dist < 10 && this.foeVisible(e) && e.hp < minHp) { target = e; minHp = e.hp; } });
         if (!target) return false;
         const spots = ORTHO.map(d => ({ x: target.x + d.x, y: target.y + d.y })).filter(s => this.map[s.y] && this.map[s.y][s.x] === 1 && !this.enemies.some(e => e.x === s.x && e.y === s.y));
         if (spots.length === 0) return false;
@@ -476,7 +476,7 @@ export const SKILL_ACTIONS = {
 
     rain_of_arrows(ctx) {
         const range = this.getFovRadius();
-        const targets = this.enemies.filter(e => !e.dying && this.fog[e.y] && this.fog[e.y][e.x] === 2 && Math.hypot(e.x - this.player.x, e.y - this.player.y) <= range);
+        const targets = this.enemies.filter(e => !e.dying && this.foeVisible(e) && Math.hypot(e.x - this.player.x, e.y - this.player.y) <= range);
         if (targets.length === 0) return false;
         targets.forEach((t, i) => {
             const dmg = this.applyDamageToEnemy(t, Math.floor(this.getPlayerAttack() * 1.4 * ctx.power));
@@ -521,7 +521,7 @@ export const SKILL_ACTIONS = {
                 if (!this.map[y] || this.blocksLine(x, y)) break;
                 const enemy = this.enemies.find(e => !e.dying && e.x === x && e.y === y);
                 if (enemy) {
-                    if (this.fog[y][x] === 2 && (!best || k < best.k)) best = { enemy, n, k };
+                    if (this.foeVisible(enemy) && (!best || k < best.k)) best = { enemy, n, k };
                     break;
                 }
                 if (!this.isFreeSpawnTile(x, y)) break;
@@ -555,7 +555,7 @@ export const SKILL_ACTIONS = {
         for (let j = 0; j < jumps; j++) {
             let next = null, nd = 999;
             this.enemies.forEach(e => {
-                if (e.dying || hit.includes(e) || !this.fog[e.y] || this.fog[e.y][e.x] !== 2) return;
+                if (e.dying || hit.includes(e) || !this.foeVisible(e)) return;
                 const d = Math.hypot(e.x - last.x, e.y - last.y);
                 if (d <= 3 && d < nd) { next = e; nd = d; }
             });
@@ -602,7 +602,7 @@ export const SKILL_ACTIONS = {
     fan_of_knives(ctx) {
         const p = this.player;
         const reach = ctx.t5 ? 3 : 2;
-        const hits = this.enemies.filter(e => !e.dying && Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y)) <= reach && this.fog[e.y] && this.fog[e.y][e.x] === 2);
+        const hits = this.enemies.filter(e => !e.dying && Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y)) <= reach && this.foeVisible(e));
         if (!hits.length) { this.logMessage('No one close enough for the knives.', 'log-system'); return false; }
         hits.forEach(enemy => {
             const dmg = this.applyDamageToEnemy(enemy, this.getPlayerAttack() * 0.8 * ctx.power);

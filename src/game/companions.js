@@ -252,6 +252,7 @@ export const companionMethods = {
     },
 
     companionAttack(c, enemy, mult = 1, opts = {}) {
+        this.revealActor(c);
         if (this.hasStatus(c, 'blind') && Math.random() >= (c.blindResist || 0) / 100) {
             this.spawnDamageNumber(c.x, c.y, 'MISS', '#94a3b8');
             return 0;
@@ -584,7 +585,9 @@ export const companionMethods = {
     // Timed burning floor (a zone with no damage of its own): burns enemies standing on it, never the party.
     addBurningFloor(x, y, turns, source) {
         if (!this.zones) this.zones = [];
+        const wet = this.map[y] && this.map[y][x] === 21; // shallow water
         if (this.igniteTile) this.igniteTile(x, y, source); // fire on a web sets it alight
+        if (wet) return; // it only steams
         const old = this.zones.find(z => z.burnFloor && z.x === x && z.y === y);
         if (old) { old.turns = Math.max(old.turns, turns); return; }
         this.zones.push({ x, y, r: 0, turns, dmg: 0, burnFloor: true, source });

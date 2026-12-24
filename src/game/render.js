@@ -240,6 +240,7 @@ export const renderMethods = {
         }
 
         this.renderArcWater(ox, oy);
+        this.renderLaunchers(ox, oy);
         this.renderAmbientMotes(ox, oy, startX, endX, startY, endY);
 
         this.renderFieldEffects(ox, oy);
@@ -327,7 +328,7 @@ export const renderMethods = {
         }
 
         this.enemies.forEach(enemy => {
-            if (enemy.x >= startX && enemy.x < endX && enemy.y >= startY && enemy.y < endY && this.fog[enemy.y][enemy.x] === 2) {
+            if (enemy.x >= startX && enemy.x < endX && enemy.y >= startY && enemy.y < endY && this.foeVisible(enemy)) {
                 const ex = enemy.visualX * this.tileSize + ox + (enemy.knockX||0);
                 const ey = enemy.visualY * this.tileSize + oy + (enemy.knockY||0);
                 const radius = enemy.isBoss ? 15 : 10;
@@ -860,6 +861,26 @@ export const renderMethods = {
             ctx.beginPath();
             for (const k of [0.35, 0.7]) { ctx.moveTo(px + T * 0.2, py + T * k); ctx.quadraticCurveTo(px + T * 0.5, py + T * k - 4, px + T * 0.8, py + T * k); }
             ctx.stroke();
+        } else if (tile === TILE.GRASS) { // tall blades, some in seed
+            for (let i = 0; i < 9; i++) {
+                const bx = px + T * (0.08 + i * 0.105), lean = ((variant + i * 7) % 5 - 2) * 1.6, top = py + T * (0.12 + ((variant + i * 3) % 4) * 0.07);
+                ctx.strokeStyle = i % 2 ? '#4d7c0f' : '#84a83a'; ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.moveTo(bx, py + T - 1); ctx.quadraticCurveTo(bx, py + T * 0.5, bx + lean, top); ctx.stroke();
+            }
+        } else if (tile === TILE.OIL) { // a black slick with a coloured sheen
+            ctx.fillStyle = 'rgba(8, 6, 12, 0.85)'; ctx.fillRect(px, py, T, T);
+            ctx.lineWidth = 1.5;
+            for (const [c, k] of [['rgba(192, 132, 252, 0.55)', 0.3], ['rgba(45, 212, 191, 0.5)', 0.2]]) { ctx.strokeStyle = c; ctx.beginPath(); ctx.ellipse(px + T * 0.5, py + T * 0.5, T * k, T * k * 0.5, 0.5, 0, Math.PI * 1.4); ctx.stroke(); }
+        } else if (tile === TILE.RUBBLE) { // broken stones
+            for (const [sx, sy, sr, c] of [[0.28, 0.35, 0.16, '#78716c'], [0.66, 0.3, 0.13, '#a8a29e'], [0.5, 0.66, 0.2, '#57534e'], [0.82, 0.7, 0.11, '#78716c'], [0.18, 0.76, 0.1, '#a8a29e']]) {
+                ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(px + T * (sx - sr), py + T * (sy + sr * 0.6)); ctx.lineTo(px + T * (sx - sr * 0.4), py + T * (sy - sr * 0.8)); ctx.lineTo(px + T * (sx + sr * 0.7), py + T * (sy - sr * 0.5)); ctx.lineTo(px + T * (sx + sr), py + T * (sy + sr * 0.7)); ctx.closePath(); ctx.fill();
+            }
+        } else if (tile === TILE.PLATE && this.plateKnown(x, y)) { // a faint square, with an arrow showing where the bolt flies
+            const p = this.terrainPlates[`${x},${y}`];
+            ctx.strokeStyle = p.cd > 0 ? 'rgba(148, 163, 184, 0.35)' : 'rgba(252, 165, 165, 0.75)'; ctx.lineWidth = 1.5;
+            ctx.strokeRect(px + T * 0.18, py + T * 0.18, T * 0.64, T * 0.64);
+            ctx.translate(px + T / 2, py + T / 2); ctx.rotate(Math.atan2(p.dy, p.dx));
+            ctx.beginPath(); ctx.moveTo(-T * 0.18, 0); ctx.lineTo(T * 0.18, 0); ctx.lineTo(T * 0.06, -T * 0.1); ctx.moveTo(T * 0.18, 0); ctx.lineTo(T * 0.06, T * 0.1); ctx.stroke();
         } else if (tile === TILE.BEAM) { // a pale strip; dashed when about to light, bright when lit
             this.drawPhase(terrainPhase('beam', this.terrainClock), px, py, '253, 230, 138');
         } else if (tile === TILE.CHARGED) { // an iron plate with a bolt
@@ -896,6 +917,17 @@ export const renderMethods = {
         const ctx = this.ctx, T = this.tileSize;
         ctx.strokeStyle = color; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.moveTo(px + T * 0.58, py + T * 0.2); ctx.lineTo(px + T * 0.4, py + T * 0.52); ctx.lineTo(px + T * 0.6, py + T * 0.5); ctx.lineTo(px + T * 0.42, py + T * 0.82); ctx.stroke();
+    },
+
+    // The wall slot a known arrow plate fires from.
+    renderLaunchers(ox, oy) {
+        const T = this.tileSize, ctx = this.ctx;
+        for (const p of Object.values(this.terrainPlates || {})) {
+            if (!p.seen || !this.fog[p.ly] || this.fog[p.ly][p.lx] === 0) continue;
+            const cx = p.lx * T + ox + T * (0.5 + p.dx * 0.32), cy = p.ly * T + oy + T * (0.5 + p.dy * 0.32);
+            ctx.fillStyle = '#0b0f19'; ctx.fillRect(cx - 5, cy - 5, 10, 10);
+            ctx.strokeStyle = '#fca5a5'; ctx.lineWidth = 1; ctx.strokeRect(cx - 5, cy - 5, 10, 10);
+        }
     },
 
     // Water joined to charged tiles carries the same warning as they do.
@@ -1096,7 +1128,7 @@ export const renderMethods = {
         }
         this.shrines.forEach(s => { if (this.fog[s.y][s.x] > 0) { ctx.fillStyle = s.type === 'black_market' ? '#f43f5e' : '#a855f7'; ctx.fillRect(s.x * scale - 1, s.y * scale - 1, scale + 2, scale + 2); } });
         this.enemies.forEach(e => {
-            if (!e.dying && this.fog[e.y] && this.fog[e.y][e.x] === 2) { ctx.fillStyle = e.isBoss ? '#f97316' : '#fb7185'; ctx.fillRect(e.x * scale, e.y * scale, scale + 1, scale + 1); }
+            if (!e.dying && this.foeVisible(e)) { ctx.fillStyle = e.isBoss ? '#f97316' : '#fb7185'; ctx.fillRect(e.x * scale, e.y * scale, scale + 1, scale + 1); }
         });
         if (this.stairs && this.stairs.x >= 0 && this.fog[this.stairs.y][this.stairs.x] > 0) {
             ctx.fillStyle = '#facc15';

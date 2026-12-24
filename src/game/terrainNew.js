@@ -1,8 +1,9 @@
 // Stage 3 terrain: slick ice and the walk planner that knows about slides, timed tiles (light beams,
-// charged tiles), living flesh, and crystals that bounce shots.
+// charged tiles), living flesh, crystals that bounce shots, and the general terrain any biome can have
+// (tall grass, shallow water, oil, rubble, arrow plates).
 // Tiles and shared rules live in terrain.js; this mixin holds what the new tiles do.
 import { sfx } from './audio.js';
-import { TILE, resistsTile, terrainPhase } from './terrain.js';
+import { TILE, FLAMMABLE_TILES, resistsTile, terrainPhase } from './terrain.js';
 
 const DIRS8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
 const DIRS4 = DIRS8.slice(0, 4);
@@ -15,6 +16,9 @@ export const FLESH_HEAL = 0.04;         // share of max HP a foe regains each tu
 export const BOUNCE_MULT = 0.75;        // a shot off a crystal
 export const ENEMY_BOUNCE_RANGE = 7;    // the longest bounce an archer tries, through the crystal
 export const CRYSTAL_SIGHT = 4;         // tiles a crystal in view shows round its corner
+export const GRASS_SIGHT = 2;           // anyone in tall grass is seen from this close
+export const PLATE_RESET = 5;           // turns before an arrow plate fires again
+const PLATE_REACH = [3, 8];             // tiles from the launcher to its plate
 export const NEW_HAZARD_CHANCE = 0.5;   // a trap spot in a new biome's arena is its own hazard
 const SLIDE_LIMIT = 60;
 
@@ -88,6 +92,38 @@ export const terrainNewMethods = {
         return null;
     },
 
+    // General terrain: 1-3 patches of random kinds on a standard floor, in any biome.
+    scatterTerrain() {
+        if (!this.newBiomesOn()) return;
+        const kinds = [TILE.GRASS, TILE.SHALLOW, TILE.OIL, TILE.RUBBLE, TILE.PLATE];
+        for (let n = rnd([1, 3]), tries = 0; n > 0 && tries < 60; tries++) {
+            const at = this.randomOpenGround();
+            if (!at) return;
+            const kind = kinds[Math.floor(Math.random() * kinds.length)];
+            if (kind === TILE.PLATE) { if (this.placePlate(at.x, at.y)) n--; continue; }
+            // Grass may grow round a foe: that is where it lies in wait
+            const cells = this.placeBlob(at.x, at.y, kind, rnd([5, 10]), null, { foes: kind !== TILE.GRASS });
+            if (cells.length >= 5) n--;
+            else cells.forEach(c => { this.map[c.y][c.x] = TILE.FLOOR; });
+        }
+    },
+
+    // An arrow plate in open floor, with a launcher in the wall in line with it.
+    placePlate(x, y) {
+        const open = DIRS8.filter(([dx, dy]) => this.map[y + dy] && this.map[y + dy][x + dx] === TILE.FLOOR).length;
+        if (open < 6) return false; // rooms only
+        for (const i of [0, 1, 2, 3].sort(() => Math.random() - 0.5)) {
+            const [dx, dy] = DIRS4[i];
+            let k = 1;
+            while (k <= PLATE_REACH[1] && this.map[y - dy * k] && !this.blocksLine(x - dx * k, y - dy * k)) k++;
+            if (k < PLATE_REACH[0] || k > PLATE_REACH[1] || !this.map[y - dy * k] || this.map[y - dy * k][x - dx * k] !== TILE.WALL) continue;
+            this.map[y][x] = TILE.PLATE;
+            this.terrainPlates[`${x},${y}`] = { lx: x - dx * k, ly: y - dy * k, dx, dy, cd: 0, seen: false };
+            return true;
+        }
+        return false;
+    },
+
     scatterObjects(props, count, rooms = null) {
         for (let n = 0, tries = 0; n < count && tries < 40; tries++) {
             const at = this.randomOpenGround(rooms);
@@ -121,22 +157,22 @@ export const terrainNewMethods = {
     },
 
     // Plain, empty floor that nothing stands on or waits at, away from the start and the stairs.
-    isOpenGround(x, y) {
+    isOpenGround(x, y, { foes = true } = {}) { // foes: a living foe counts as in the way
         if (!this.map[y] || this.map[y][x] !== TILE.FLOOR) return false;
         const p = { x, y };
         if (cheb(p, this.player) <= 1 || (this.stairs && cheb(p, this.stairs) <= 1)) return false;
         const at = o => o.x === x && o.y === y;
-        return ![this.enemies, this.chests, this.shrines, this.itemsOnGround, this.captives, this.ambushTriggers, this.hordeTriggers].some(l => (l || []).some(at));
+        return ![foes ? this.enemies : null, this.chests, this.shrines, this.itemsOnGround, this.captives, this.ambushTriggers, this.hordeTriggers].some(l => (l || []).some(at));
     },
 
     // Grow a patch of `tile` over open ground from (x, y). Returns the tiles it covers.
-    placeBlob(x, y, tile, size, bounds = null) {
+    placeBlob(x, y, tile, size, bounds = null, open = {}) {
         const inside = (cx, cy) => !bounds || (cx >= bounds.x && cx < bounds.x + bounds.w && cy >= bounds.y && cy < bounds.y + bounds.h);
         const cells = [];
         const edge = [[x, y]];
         while (edge.length && cells.length < size) {
             const [cx, cy] = edge.splice(Math.floor(Math.random() * edge.length), 1)[0];
-            if (!inside(cx, cy) || !this.isOpenGround(cx, cy)) continue;
+            if (!inside(cx, cy) || !this.isOpenGround(cx, cy, open)) continue;
             this.map[cy][cx] = tile;
             cells.push({ x: cx, y: cy });
             for (const [dx, dy] of DIRS4) edge.push([cx + dx, cy + dy]);
@@ -321,7 +357,9 @@ export const terrainNewMethods = {
         for (const p of [this.player, this.stairs]) {
             if (!p || p.x < 0) continue;
             for (let y = p.y - 1; y <= p.y + 1; y++) for (let x = p.x - 1; x <= p.x + 1; x++) {
-                if (this.map[y] && this.map[y][x] >= TILE.ICE) this.map[y][x] = TILE.FLOOR;
+                if (!this.map[y] || !(this.map[y][x] >= TILE.ICE)) continue;
+                this.map[y][x] = TILE.FLOOR;
+                delete this.terrainPlates[`${x},${y}`];
             }
         }
         if (this.isBossArena) { // arenas place their hazards before the hero and the stairs
@@ -356,6 +394,7 @@ export const terrainNewMethods = {
             actors.forEach(a => { if (arc.has(`${a.x},${a.y}`)) this.timedHit(a, 'charged'); });
         }
         this._timedHits = null;
+        for (const p of Object.values(this.terrainPlates || {})) if (p.cd > 0) p.cd--;
         for (const e of this.enemies || []) {
             if (e.dying || e.hp <= 0 || e.isBoss || e.hp >= e.maxHp || this.map[e.y][e.x] !== TILE.FLESH) continue;
             const heal = Math.min(e.maxHp - e.hp, Math.max(1, Math.round(e.maxHp * FLESH_HEAL)));
@@ -371,8 +410,13 @@ export const terrainNewMethods = {
         if (resistsTile(actor, beam ? TILE.BEAM : TILE.CHARGED)) return;
         if (!this._timedHits) this._timedHits = new Set();
         this._timedHits.add(actor);
-        const base = beam ? 7 : 9, source = beam ? 'a light beam' : 'a lightning arc', color = beam ? '#fde68a' : '#93c5fd';
-        const verb = beam ? 'burns' : 'jolts', what = beam ? 'The light' : 'Lightning';
+        this.terrainStrike(actor, beam
+            ? { base: 7, source: 'a light beam', color: '#fde68a', what: 'The light', verb: 'burns', burn: 2 }
+            : { base: 9, source: 'a lightning arc', color: '#93c5fd', what: 'Lightning', verb: 'jolts' });
+    },
+
+    // Terrain damage to one actor, scaled with depth like every hazard. Pets and rescued allies come to no harm.
+    terrainStrike(actor, { base, source, color, what, verb, burn = 0 }) {
         const seen = this.fog[actor.y] && this.fog[actor.y][actor.x] === 2;
         if (actor === this.player) {
             this.lastAttacker = source;
@@ -389,11 +433,11 @@ export const terrainNewMethods = {
             this.spawnDamageNumber(actor.x, actor.y, `-${dmg}`, color);
             if (seen) this.logMessage(`${what} ${verb} ${actor.name}!`, 'log-combat-player');
         } else {
-            if (actor.type !== 'companion') return; // pets and rescued allies come to no harm
+            if (actor.type !== 'companion') return;
             const dmg = this.damageCompanion(actor, this.terrainHazardDamage(base), source);
             if (dmg > 0) this.logMessage(`${what} ${verb} ${actor.name} for ${dmg}!`, 'log-combat-enemy');
         }
-        if (beam && actor.hp > 0) this.applyStatus(actor, 'burn', 2, { source });
+        if (burn && actor.hp > 0) this.applyStatus(actor, 'burn', burn, { source });
     },
 
     // Every tile a charged cluster's arc runs through: the clusters, and the water joined to them.
@@ -412,6 +456,130 @@ export const terrainNewMethods = {
             }
         }
         return seen;
+    },
+
+    // ---------------------------------------------------------------- tall grass
+
+    // Can viewer not see actor? Tall grass hides whoever stands in it from beyond 2 tiles, except
+    // guardians, foes already in the fight, and anyone who attacked in the last 2 turns.
+    actorHidden(actor, viewer) {
+        if (!actor || !viewer || !this.map[actor.y] || this.map[actor.y][actor.x] !== TILE.GRASS) return false;
+        if (actor.isBoss || (actor.revealedUntil || 0) > (this.terrainClock || 0)) return false;
+        if (actor.aware && this.enemies.includes(actor)) return false;
+        return cheb(actor, viewer) > GRASS_SIGHT;
+    },
+
+    // A foe on a lit tile that the party can actually make out.
+    foeVisible(e) {
+        if (!this.fog[e.y] || this.fog[e.y][e.x] !== 2) return false;
+        if (this.map[e.y][e.x] !== TILE.GRASS) return true;
+        const party = this.getStandingParty ? this.getStandingParty() : [this.player];
+        return !party.length || party.some(m => !this.actorHidden(e, m));
+    },
+
+    revealActor(actor) {
+        if (actor) actor.revealedUntil = (this.terrainClock || 0) + 2;
+    },
+
+    // A chasing foe that can no longer see anyone goes looking where it last saw them.
+    loseInGrass(enemy) {
+        if (!enemy.aware || enemy.isBoss || enemy.boundToBoss || this.map[this.player.y][this.player.x] !== TILE.GRASS) return false;
+        const party = this.getStandingParty ? this.getStandingParty() : [this.player];
+        if (!party.length || !party.every(m => this.actorHidden(m, enemy))) return false;
+        enemy.aware = false;
+        enemy.search = { x: this.player.x, y: this.player.y, wait: 2 };
+        if (this.foeVisible(enemy)) this.logMessage(`${enemy.name} loses sight of you.`, 'log-system');
+        return true;
+    },
+
+    // ---------------------------------------------------------------- water and oil
+
+    // Water puts out anyone burning.
+    douse(actor) {
+        if (!actor.statuses || !actor.statuses.some(s => s.type === 'burn')) return;
+        actor.statuses = actor.statuses.filter(s => s.type !== 'burn');
+        if (this.fog[actor.y] && this.fog[actor.y][actor.x] === 2) this.logMessage(actor === this.player ? 'The water puts out the flames.' : `The water puts out the flames on ${actor.name}.`, 'log-system');
+    },
+
+    // Fire on water: a cloud of steam that hides like smoke for 2 turns.
+    raiseSteam(x, y) {
+        if (!this.smokeClouds) this.smokeClouds = [];
+        const old = this.smokeClouds.find(c => c.x === x && c.y === y);
+        if (old) old.turns = Math.max(old.turns, 2);
+        else this.smokeClouds.push({ x, y, turns: 2 });
+    },
+
+    // Oil goes up all at once: the whole connected slick, and everyone on it.
+    igniteOil(x, y, source = 'wildfire') {
+        const cells = [], stack = [[x, y]];
+        while (stack.length) {
+            const [cx, cy] = stack.pop();
+            if (!this.map[cy] || this.map[cy][cx] !== TILE.OIL) continue;
+            this.map[cy][cx] = TILE.FLOOR; // spent: a slick burns once
+            cells.push({ x: cx, y: cy });
+            for (const [dx, dy] of DIRS8) stack.push([cx + dx, cy + dy]);
+        }
+        if (!cells.length) return false;
+        const on = new Set(cells.map(c => `${c.x},${c.y}`));
+        [this.player, ...(this.allies || []), ...this.enemies]
+            .filter(a => a && !a.dying && !a.down && a.hp > 0 && on.has(`${a.x},${a.y}`) && !resistsTile(a, TILE.OIL))
+            .forEach(a => this.terrainStrike(a, { base: 6, source: 'burning oil', color: '#fb923c', what: 'Burning oil', verb: 'sears', burn: 3 }));
+        cells.forEach(c => this.addWildfire(c.x, c.y, source));
+        this.checkEnemyDeaths();
+        return true;
+    },
+
+    // A blast reaching one tile: lights what burns, clears rubble, steams water.
+    blastTerrain(x, y, source) {
+        const t = this.map[y] && this.map[y][x];
+        if (t === TILE.RUBBLE) { this.map[y][x] = TILE.FLOOR; this.spawnShards(x, y, '#78716c'); return true; }
+        if (t !== TILE.ICE && t !== TILE.SHALLOW && !FLAMMABLE_TILES.has(t) && !this.flammableObjectAt(x, y)) return false;
+        this.igniteTile(x, y, source);
+        return true;
+    },
+
+    // ---------------------------------------------------------------- arrow plates
+
+    plateKnown(x, y) {
+        const p = this.terrainPlates && this.terrainPlates[`${x},${y}`];
+        return !!(p && p.seen);
+    },
+
+    // Awake foes know where the plates are; the party knows only those it has seen. A spent plate is safe.
+    avoidsPlate(actor, x, y) {
+        const p = this.terrainPlates && this.terrainPlates[`${x},${y}`];
+        if (!p || p.cd > 0) return false;
+        return this.enemies.includes(actor) || (actor && actor.codexKey) ? actor.aware !== false : p.seen;
+    },
+
+    // The party spots plates within 2 tiles, and remembers them.
+    notePlates() {
+        const plates = Object.entries(this.terrainPlates || {}).filter(([, p]) => !p.seen);
+        if (!plates.length) return;
+        const party = this.getStandingParty ? this.getStandingParty() : [this.player];
+        for (const [k, p] of plates) {
+            const [x, y] = k.split(',').map(Number);
+            if (this.fog[y][x] === 2 && party.some(m => cheb(m, { x, y }) <= GRASS_SIGHT)) p.seen = true;
+        }
+    },
+
+    // A step on the plate fires the launcher: the first actor along the line takes the bolt.
+    triggerPlate(x, y) {
+        const p = this.terrainPlates && this.terrainPlates[`${x},${y}`];
+        if (!p || p.cd > 0) return;
+        p.cd = PLATE_RESET;
+        const seen = this.fog[y][x] === 2;
+        if (seen) p.seen = true;
+        const actors = [this.player, ...(this.allies || []), ...this.enemies].filter(a => a && !a.dying && !a.down && a.hp > 0);
+        let cx = p.lx, cy = p.ly, hit = null;
+        for (let i = 0; i < 14 && !hit; i++) {
+            if (this.blocksLine(cx + p.dx, cy + p.dy)) break;
+            cx += p.dx; cy += p.dy;
+            hit = actors.find(a => a.x === cx && a.y === cy) || null;
+        }
+        if (seen) { this.spawnArrowShot(p.lx, p.ly, cx, cy); this.logMessage('Click. A bolt flies from the wall!', 'log-combat-enemy'); sfx.playHit(); }
+        if (hit) this.terrainStrike(hit, { base: 10, source: 'an arrow trap', color: '#fca5a5', what: 'The bolt', verb: 'hits' });
+        this.checkEnemyDeaths();
     },
 
     // ---------------------------------------------------------------- crystals
