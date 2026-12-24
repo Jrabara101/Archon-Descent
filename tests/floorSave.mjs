@@ -22,6 +22,7 @@ await page.evaluate(() => {
     // Save, wipe the live fields, resume from the stored autosave.
     window.__roundTrip = () => {
         localStorage.setItem('archonDescent_autosave', JSON.stringify(g.serializeRun()));
+        g.biomePath = null; g.terrainClock = 0; g.terrainPlates = {};
         g.floorType = null; g.floorState = {}; g.destructibles = []; g.enemies = []; g.map = g.map.map(r => r.map(() => 0));
         const ok = g.resumeRun(); g.ui.closeAllModals();
         return ok;
@@ -109,11 +110,25 @@ for (const [id, fn] of Object.entries(cases)) {
     check(`${id}: live state and chip survive save and resume`, res.ok && JSON.stringify(res.before) === JSON.stringify(res.after), JSON.stringify(res));
 }
 
+// Stage 3: the path, the terrain clock, ice, plates and crystals
+const terrain = await page.evaluate(() => {
+    const g = window.game; g.meta.devNewBiomes = true; g.startGame('warrior'); g.ui.closeAllModals(); g.transition = null;
+    g.biomePath = ['catacombs', 'frostbound']; g.routeModifier = 'vault'; g.level = 7; g.generateLevel(); g.ui.closeAllModals(); g.player.hp = g.player.maxHp = 100000;
+    const spots = []; for (let y = 1; y < 59 && spots.length < 3; y++) for (let x = 1; x < 59 && spots.length < 3; x++) if (g.isOpenGround(x, y)) spots.push([x, y]);
+    const [ice, plate, crystal] = spots;
+    g.map[ice[1]][ice[0]] = 19; g.map[plate[1]][plate[0]] = 24; g.terrainPlates[`${plate}`] = { lx: 0, ly: plate[1], dx: 1, dy: 0, cd: 4, seen: true };
+    g.map[crystal[1]][crystal[0]] = 4; g.destructibles.push({ x: crystal[0], y: crystal[1], type: 'crystal', hp: 1 }); g.terrainClock = 11;
+    const snap = () => JSON.stringify({ path: g.biomePath, clock: g.terrainClock, ice: g.map.flat().filter(t => t === 19).length, plate: g.terrainPlates[`${plate}`], tile: g.map[plate[1]][plate[0]], crystal: g.destructibles.filter(d => d.type === 'crystal') });
+    const before = snap(); const ok = window.__roundTrip(); const after = snap(); g.meta.devNewBiomes = false;
+    return { ok, before, after };
+});
+check('the path, terrain clock, ice, plate cooldown and crystals survive save and resume', terrain.ok && terrain.before === terrain.after, JSON.stringify(terrain));
+
 // Old save without floor fields
 const old = await page.evaluate(() => {
     const g = window.game; window.__floor('span');
     const data = g.serializeRun();
-    delete data.floorType; delete data.floorState; delete data.recentFloors; delete data.pendingFloorType;
+    delete data.floorType; delete data.floorState; delete data.recentFloors; delete data.pendingFloorType; delete data.terrainClock; delete data.terrainPlates;
     localStorage.setItem('archonDescent_autosave', JSON.stringify(data));
     const ok = g.resumeRun(); g.ui.closeAllModals();
     return { ok, type: g.floorType, state: g.floorState, recent: g.recentFloors, chip: window.__chip() };
