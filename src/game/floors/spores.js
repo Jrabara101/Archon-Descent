@@ -15,19 +15,6 @@ function freeFloor(g, x, y) {
         && !(g.captives || []).some(c => c.x === x && c.y === y);
 }
 
-function plant(g, x, y, type) {
-    g.map[y][x] = TILE.BREAKABLE;
-    const d = { x, y, type, hp: PLANT_HP[type], flammable: true };
-    g.destructibles.push(d);
-    return d;
-}
-
-function unplant(g, d) {
-    const i = g.destructibles.indexOf(d);
-    if (i >= 0) g.destructibles.splice(i, 1);
-    g.map[d.y][d.x] = TILE.FLOOR;
-}
-
 function stairsReachable(g) {
     return g.reachableTileSet(g.player.x, g.player.y).has(`${g.stairs.x},${g.stairs.y}`);
 }
@@ -44,10 +31,7 @@ function randomFloorTile(g, avoidStart = 0) {
 
 // Place a plant only if the stairs stay reachable with every plant counted as a wall.
 function tryPlant(g, x, y, type) {
-    const d = plant(g, x, y, type);
-    if (stairsReachable(g)) return d;
-    unplant(g, d);
-    return null;
+    return g.tryPlaceObject(x, y, { type, hp: PLANT_HP[type], flammable: true });
 }
 
 export const spores = {
@@ -89,18 +73,6 @@ export const spores = {
             const t = randomFloorTile(g, 1);
             if (t && tryPlant(g, t.x, t.y, 'bloodbloom')) n++;
         }
-    },
-
-    // Anything that ends a step next to a Puffcap bursts it.
-    onEnter(g, actor) {
-        const near = g.destructibles.filter(d => d.type === 'puffcap' && Math.max(Math.abs(d.x - actor.x), Math.abs(d.y - actor.y)) === 1);
-        near.forEach(d => g.burstPuffcap(d));
-    },
-
-    // Foes (unless enraged) and companions avoid the tiles around Puffcaps when another way exists.
-    pathCost(g, actor, x, y) {
-        if (actor === g.player || actor.enraged || (g.hasStatus && g.hasStatus(actor, 'enrage'))) return 0;
-        return g.destructibles.some(d => d.type === 'puffcap' && Math.max(Math.abs(d.x - x), Math.abs(d.y - y)) <= 1) ? 3 : 0;
     },
 
     hud(g) {

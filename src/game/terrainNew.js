@@ -1,6 +1,8 @@
-// Stage 3 terrain: slick ice, and the walk planner that knows about slides.
+// Stage 3 terrain: slick ice and the walk planner that knows about slides, timed tiles (light beams,
+// charged tiles), living flesh, and crystals that bounce shots.
 // Tiles and shared rules live in terrain.js; this mixin holds what the new tiles do.
-import { TILE, resistsTile } from './terrain.js';
+import { sfx } from './audio.js';
+import { TILE, resistsTile, terrainPhase } from './terrain.js';
 
 const DIRS8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
 const DIRS4 = DIRS8.slice(0, 4);
@@ -8,6 +10,11 @@ const DIRS4 = DIRS8.slice(0, 4);
 export const ICE_PATCHES = [4, 7];      // per floor
 export const ICE_PATCH_SIZE = [6, 12];  // tiles
 export const ARENA_ICE_SIZE = [3, 5];
+export const BEAM_LENGTH = [4, 8];
+export const FLESH_HEAL = 0.04;         // share of max HP a foe regains each turn on flesh
+export const BOUNCE_MULT = 0.75;        // a shot off a crystal
+export const ENEMY_BOUNCE_RANGE = 7;    // the longest bounce an archer tries, through the crystal
+export const CRYSTAL_SIGHT = 4;         // tiles a crystal in view shows round its corner
 export const NEW_HAZARD_CHANCE = 0.5;   // a trap spot in a new biome's arena is its own hazard
 const SLIDE_LIMIT = 60;
 
@@ -23,6 +30,21 @@ const WALK_BLOCK = new Set([TILE.WALL, TILE.BREAKABLE, TILE.VAULT_DOOR, TILE.SEC
 
 const rnd = ([lo, hi]) => lo + Math.floor(Math.random() * (hi - lo + 1));
 const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+
+const PUFFCAP = { type: 'puffcap', hp: 1, flammable: true };
+const CRYSTAL = { type: 'crystal', hp: 2 };
+const dropObject = props => (g, x, y) => { g.map[y][x] = TILE.BREAKABLE; g.destructibles.push({ x, y, ...props }); };
+const dropBlob = (tile, size) => (g, x, y) => g.placeBlob(x, y, tile, rnd(size));
+
+// One trap spot of a guardian's arena in each new biome
+const ARENA_HAZARD = {
+    frostbound: dropBlob(TILE.ICE, ARENA_ICE_SIZE),
+    storm: dropBlob(TILE.CHARGED, [3, 5]),
+    flesh: dropBlob(TILE.FLESH, [3, 5]),
+    hallowed: (g, x, y) => g.placeBeam(x, y, [3, 5]),
+    fungal: dropObject(PUFFCAP),
+    prism: dropObject(CRYSTAL),
+};
 
 export const terrainNewMethods = {
     // ---------------------------------------------------------------- placement
@@ -40,13 +62,62 @@ export const terrainNewMethods = {
             else this.placeCurrent(x, y);
             return;
         }
-        if (arena && biome === 'frostbound' && Math.random() < NEW_HAZARD_CHANCE) { this.placeBlob(x, y, TILE.ICE, rnd(ARENA_ICE_SIZE)); return; }
+        if (arena && ARENA_HAZARD[biome] && Math.random() < NEW_HAZARD_CHANCE) { ARENA_HAZARD[biome](this, x, y); return; }
         this.placeSpike(x, y);
     },
 
     // The biome's own hazard, spread over a finished floor. Does nothing in the old biomes.
     placeBiomeFeatures(rooms = null) {
-        if (this.textures.currentBiome === 'frostbound') this.scatterBlobs(TILE.ICE, rnd(ICE_PATCHES), ICE_PATCH_SIZE, rooms);
+        const biome = this.textures.currentBiome;
+        if (biome === 'frostbound') this.scatterBlobs(TILE.ICE, rnd(ICE_PATCHES), ICE_PATCH_SIZE, rooms);
+        else if (biome === 'storm') this.scatterBlobs(TILE.CHARGED, rnd([4, 7]), [5, 9], rooms);
+        else if (biome === 'flesh') this.scatterBlobs(TILE.FLESH, rnd([4, 7]), [6, 10], rooms);
+        else if (biome === 'hallowed') this.scatterBeams(rnd([4, 7]), rooms);
+        else if (biome === 'fungal' && this.floorType !== 'spores') this.scatterObjects(PUFFCAP, rnd([5, 8]), rooms); // the Spore Garden plants its own
+        else if (biome === 'prism') this.scatterObjects(CRYSTAL, rnd([4, 7]), rooms);
+    },
+
+    // Put an object on a breakable tile, but only if the stairs stay reachable with it counted as a wall.
+    tryPlaceObject(x, y, props) {
+        const d = { x, y, ...props };
+        this.map[y][x] = TILE.BREAKABLE;
+        this.destructibles.push(d);
+        if (this.reachableTileSet(this.player.x, this.player.y).has(`${this.stairs.x},${this.stairs.y}`)) return d;
+        this.destructibles.pop();
+        this.map[y][x] = TILE.FLOOR;
+        return null;
+    },
+
+    scatterObjects(props, count, rooms = null) {
+        for (let n = 0, tries = 0; n < count && tries < 40; tries++) {
+            const at = this.randomOpenGround(rooms);
+            if (at && cheb(at, this.player) > 2 && this.tryPlaceObject(at.x, at.y, props)) n++;
+        }
+    },
+
+    // A straight line of beam tiles through (x, y). Lays nothing when there is no room for the shortest one.
+    placeBeam(x, y, [lo, hi] = BEAM_LENGTH, bounds = null) {
+        const inside = (cx, cy) => !bounds || (cx >= bounds.x && cx < bounds.x + bounds.w && cy >= bounds.y && cy < bounds.y + bounds.h);
+        const want = rnd([lo, hi]);
+        const [dx, dy] = Math.random() < 0.5 ? [1, 0] : [0, 1];
+        const line = [];
+        for (const s of [1, -1]) {
+            for (let i = s === 1 ? 0 : 1; line.length < want; i++) {
+                const cx = x + dx * i * s, cy = y + dy * i * s;
+                if (!inside(cx, cy) || !this.isOpenGround(cx, cy)) break;
+                line.push([cx, cy]);
+            }
+        }
+        if (line.length < lo) return false;
+        line.forEach(([cx, cy]) => { this.map[cy][cx] = TILE.BEAM; });
+        return true;
+    },
+
+    scatterBeams(count, rooms = null) {
+        for (let n = 0, tries = 0; n < count && tries < 40; tries++) {
+            const at = this.randomOpenGround(rooms);
+            if (at && this.placeBeam(at.x, at.y, BEAM_LENGTH, at.room)) n++;
+        }
     },
 
     // Plain, empty floor that nothing stands on or waits at, away from the start and the stairs.
@@ -245,10 +316,20 @@ export const terrainNewMethods = {
         return removed;
     },
 
-    // Last step of generation: no ice beside the start or the stairs, and no way to be trapped by it.
-    settleIce() {
-        for (const c of this.icePatches().flat()) {
-            if (cheb(c, this.player) <= 1 || (this.stairs && cheb(c, this.stairs) <= 1)) this.map[c.y][c.x] = TILE.FLOOR;
+    // Last step of generation: nothing new beside the start or the stairs, and no way to be trapped by ice.
+    settleTerrain() {
+        for (const p of [this.player, this.stairs]) {
+            if (!p || p.x < 0) continue;
+            for (let y = p.y - 1; y <= p.y + 1; y++) for (let x = p.x - 1; x <= p.x + 1; x++) {
+                if (this.map[y] && this.map[y][x] >= TILE.ICE) this.map[y][x] = TILE.FLOOR;
+            }
+        }
+        if (this.isBossArena) { // arenas place their hazards before the hero and the stairs
+            this.destructibles = this.destructibles.filter(d => {
+                if ((d.type !== 'puffcap' && d.type !== 'crystal') || (cheb(d, this.player) > 1 && cheb(d, this.stairs) > 1)) return true;
+                if (this.map[d.y][d.x] === TILE.BREAKABLE) this.map[d.y][d.x] = TILE.FLOOR;
+                return false;
+            });
         }
         this.clearIceTraps(this.player, TILE.FLOOR);
     },
@@ -256,6 +337,116 @@ export const terrainNewMethods = {
     // The floor can change under the ice (a smashed crate no longer stops a slide). Never leave the party stuck.
     freeFromIce(leader) {
         if (this.clearIceTraps(leader, TILE.SHALLOW)) this.logMessage('The ice cracks and melts away around you.', 'log-system');
+    },
+
+    // ---------------------------------------------------------------- timed tiles and flesh
+
+    // End of a turn: the clock moves on, lit beams and live charged tiles strike everyone on them,
+    // and flesh feeds the foes standing on it.
+    tickTerrain() {
+        this.terrainClock = (this.terrainClock || 0) + 1;
+        const actors = [this.player, ...(this.allies || []), ...(this.enemies || [])].filter(a => a && !a.dying && !a.down && a.hp > 0);
+        const hitNow = this._timedHits || new Set(); // already struck by stepping in this turn
+        this._timedHits = null;
+        if (terrainPhase('beam', this.terrainClock) === 'on') {
+            actors.forEach(a => { if (this.map[a.y][a.x] === TILE.BEAM && !hitNow.has(a)) this.timedHit(a, 'beam'); });
+        }
+        if (terrainPhase('charged', this.terrainClock) === 'on') {
+            const arc = this.arcTiles();
+            actors.forEach(a => { if (arc.has(`${a.x},${a.y}`)) this.timedHit(a, 'charged'); });
+        }
+        this._timedHits = null;
+        for (const e of this.enemies || []) {
+            if (e.dying || e.hp <= 0 || e.isBoss || e.hp >= e.maxHp || this.map[e.y][e.x] !== TILE.FLESH) continue;
+            const heal = Math.min(e.maxHp - e.hp, Math.max(1, Math.round(e.maxHp * FLESH_HEAL)));
+            e.hp += heal;
+            this.spawnDamageNumber(e.x, e.y, `+${heal}`, '#34d399');
+        }
+        this.checkEnemyDeaths();
+    },
+
+    // A beam (7, and a 2-turn burn) or an arc (9) strikes one actor. Guardians shrug both off.
+    timedHit(actor, kind) {
+        const beam = kind === 'beam';
+        if (resistsTile(actor, beam ? TILE.BEAM : TILE.CHARGED)) return;
+        if (!this._timedHits) this._timedHits = new Set();
+        this._timedHits.add(actor);
+        const base = beam ? 7 : 9, source = beam ? 'a light beam' : 'a lightning arc', color = beam ? '#fde68a' : '#93c5fd';
+        const verb = beam ? 'burns' : 'jolts', what = beam ? 'The light' : 'Lightning';
+        const seen = this.fog[actor.y] && this.fog[actor.y][actor.x] === 2;
+        if (actor === this.player) {
+            this.lastAttacker = source;
+            const dmg = this.damagePlayer(this.hazardDamage(base));
+            this.triggerHitFlash(actor); this.resetGhostDelay(actor);
+            this.spawnDamageNumber(actor.x, actor.y, `-${dmg}`, color);
+            this.logMessage(`${what} ${verb} you!`, 'log-combat-enemy');
+            sfx.playHurt(); this.vibrate(50);
+        } else if (this.enemies.includes(actor)) {
+            const dmg = this.terrainHazardDamage(base);
+            actor.hp -= dmg;
+            if (actor.hp <= 0) actor.killedBy = source;
+            this.triggerHitFlash(actor); this.resetGhostDelay(actor);
+            this.spawnDamageNumber(actor.x, actor.y, `-${dmg}`, color);
+            if (seen) this.logMessage(`${what} ${verb} ${actor.name}!`, 'log-combat-player');
+        } else {
+            if (actor.type !== 'companion') return; // pets and rescued allies come to no harm
+            const dmg = this.damageCompanion(actor, this.terrainHazardDamage(base), source);
+            if (dmg > 0) this.logMessage(`${what} ${verb} ${actor.name} for ${dmg}!`, 'log-combat-enemy');
+        }
+        if (beam && actor.hp > 0) this.applyStatus(actor, 'burn', 2, { source });
+    },
+
+    // Every tile a charged cluster's arc runs through: the clusters, and the water joined to them.
+    arcTiles() {
+        const wet = t => t === TILE.CHARGED || t === TILE.SHALLOW || t === TILE.CURRENT;
+        const seen = new Set(), stack = [];
+        for (let y = 0; y < this.mapHeight; y++) for (let x = 0; x < this.mapWidth; x++) {
+            if (this.map[y][x] === TILE.CHARGED) { seen.add(`${x},${y}`); stack.push([x, y]); }
+        }
+        while (stack.length) {
+            const [x, y] = stack.pop();
+            for (const [dx, dy] of DIRS8) {
+                const nx = x + dx, ny = y + dy, k = `${nx},${ny}`;
+                if (seen.has(k) || !this.map[ny] || !wet(this.map[ny][nx])) continue;
+                seen.add(k); stack.push([nx, ny]);
+            }
+        }
+        return seen;
+    },
+
+    // ---------------------------------------------------------------- crystals
+
+    crystals() {
+        return (this.destructibles || []).filter(d => d.type === 'crystal');
+    },
+
+    // How a shot gets from one tile to another: straight (clear), off one crystal (via), or not at all.
+    // range counts the whole flight, through the crystal.
+    shotPath(from, to, range) {
+        if (cheb(from, to) <= range && this.hasClearLine(from.x, from.y, to.x, to.y)) return { clear: true, via: null };
+        let via = null, best = Infinity;
+        for (const c of this.crystals()) {
+            const d = cheb(from, c) + cheb(c, to);
+            if (d > range || d >= best) continue;
+            if (!this.hasClearLine(from.x, from.y, c.x, c.y) || !this.hasClearLine(c.x, c.y, to.x, to.y)) continue;
+            best = d; via = { x: c.x, y: c.y };
+        }
+        return { clear: false, via };
+    },
+
+    // Send a projectile from tile to tile, turning at the crystal when it bounces. cb runs on arrival.
+    // Coordinates are in tiles (visual positions are fine).
+    flyShot(from, to, via, color, cb) {
+        const T = this.tileSize;
+        const leg = (a, b, done) => this.particles.push({ x: a.x * T, y: a.y * T, tx: b.x * T, ty: b.y * T, life: 1, decay: 0.1, type: 'projectile', color, trailTimer: 0, cb: done });
+        if (via) leg(from, via, () => { this.spawnSparks(via.x, via.y); leg(via, to, cb); });
+        else leg(from, to, cb);
+    },
+
+    // A crystal in view shows a little of what lies round its corner.
+    reflectSight() {
+        const lit = this.crystals().filter(c => this.fog[c.y] && this.fog[c.y][c.x] === 2);
+        lit.forEach(c => this.castFovFrom(c.x, c.y, CRYSTAL_SIGHT, 72));
     },
 
     // ---------------------------------------------------------------- walking over ice

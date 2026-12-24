@@ -24,8 +24,8 @@ export async function openGame(url) {
         window.__b = await import('/src/game/biomes.js');
         // Walls everywhere except `rows`: strings whose characters are tiles, placed at (ox, oy).
         // # wall, . floor, I ice, S stairs, L lava, X chasm, W web, C crate, G grass, ~ shallow, O oil,
-        // R rubble, B beam, Z charged, F flesh, P plate, > ladder; @ hero start on floor.
-        const T = { '#': 0, '.': 1, '@': 1, S: 3, C: 4, L: 7, W: 8, X: 11, '>': 13, I: 19, G: 20, '~': 21, O: 22, R: 23, P: 24, B: 25, Z: 26, F: 27, V: 15 };
+        // K crystal, U puffcap, R rubble, B beam, Z charged, F flesh, P plate, > ladder; @ hero start on floor.
+        const T = { '#': 0, '.': 1, '@': 1, S: 3, C: 4, K: 4, U: 4, L: 7, W: 8, X: 11, '>': 13, I: 19, G: 20, '~': 21, O: 22, R: 23, P: 24, B: 25, Z: 26, F: 27, V: 15 };
         window.__map = (rows, { ox = 10, oy = 10, cls = 'warrior' } = {}) => {
             g.startGame(cls); g.ui.closeAllModals(); g.transition = null;
             g.level = 7; g.isBossArena = false; g.darknessFloor = false; g.unstableFloor = false; g.floorType = null; g.floorState = {};
@@ -39,6 +39,8 @@ export async function openGame(url) {
                 g.map[y][x] = T[ch] ?? 1;
                 if (ch === 'S') g.stairs = { x, y };
                 if (ch === 'C') g.destructibles.push({ x, y, hp: 1, type: 'crate' });
+                if (ch === 'K') g.destructibles.push({ x, y, hp: 2, type: 'crystal' });
+                if (ch === 'U') g.destructibles.push({ x, y, hp: 1, type: 'puffcap', flammable: true });
                 if (ch === '@') { g.player.x = g.player.visualX = x; g.player.y = g.player.visualY = y; }
             }));
             g.player.hp = g.player.maxHp = 100000; g.player.path = []; g.player.statuses = []; g.player.diagDebt = 0; g.player.hasteTurns = 0;

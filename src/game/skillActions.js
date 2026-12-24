@@ -10,6 +10,7 @@ import { SKILL_TUNING } from './data.js';
 import { sfx } from './audio.js';
 
 import { KNOCK } from './motion.js';
+import { BOUNCE_MULT } from './terrainNew.js';
 
 const ORTHO = [{ x: 0, y: 1 }, { x: 0, y: -1 }, { x: 1, y: 0 }, { x: -1, y: 0 }];
 const AROUND = [...ORTHO, { x: 1, y: 1 }, { x: -1, y: 1 }, { x: 1, y: -1 }, { x: -1, y: -1 }];
@@ -106,21 +107,26 @@ export const SKILL_ACTIONS = {
 
     // ---------------- Mage ----------------
     fireball(ctx) {
-        const target = nearestVisible(this, 7);
+        // Beside crystals the bolt needs a clear line or a bounce; elsewhere it finds any visible foe, as always
+        const crystals = this.crystals().length > 0;
+        const reach = e => this.shotPath(this.player, e, 7);
+        const target = nearestVisible(this, 7, e => { if (!crystals) return true; const s = reach(e); return s.clear || !!s.via; });
         if (!target) return false;
+        const via = crystals ? reach(target).via : null;
+        const power = ctx.power * (via ? BOUNCE_MULT : 1);
         sfx.playMagic();
         this.spawnCastWindup(this.player);
         this.fxCastCircle(this.player.x, this.player.y, '#f97316', 540);
-        this.particles.push({ x: this.player.visualX * this.tileSize, y: this.player.visualY * this.tileSize, tx: target.x * this.tileSize, ty: target.y * this.tileSize, life: 1, decay: 0.1, type: 'projectile', color: '#f97316', trailTimer: 0, cb: () => {
+        this.flyShot({ x: this.player.visualX, y: this.player.visualY }, { x: target.x, y: target.y }, via, '#f97316', () => {
             if (!this.player || !target || target.hp <= 0 || target.dying) return;
-            const fireballDmg = this.applyDamageToEnemy(target, this.getPlayerAttack() * SKILL_TUNING.fireballMult * ctx.power);
+            const fireballDmg = this.applyDamageToEnemy(target, this.getPlayerAttack() * SKILL_TUNING.fireballMult * power);
             target.hp -= fireballDmg;
             this.applyStatus(target, 'burn', 3, { source: 'Fireball' });
             applyArsenalSkillStatus(this, 'fireball', target);
             if (ctx.t5) this.enemies.forEach(o => {
                 // Tier V: the blast splashes the 8 tiles around the target for half damage
                 if (o === target || o.dying || Math.max(Math.abs(o.x - target.x), Math.abs(o.y - target.y)) !== 1) return;
-                const sd = this.applyDamageToEnemy(o, this.getPlayerAttack() * SKILL_TUNING.fireballMult * ctx.power * 0.5);
+                const sd = this.applyDamageToEnemy(o, this.getPlayerAttack() * SKILL_TUNING.fireballMult * power * 0.5);
                 o.hp -= sd; o.aware = true;
                 this.triggerHitFlash(o); this.resetGhostDelay(o);
                 this.spawnDamageNumber(o.x, o.y, `-${sd}`, '#fb923c');
@@ -134,7 +140,7 @@ export const SKILL_ACTIONS = {
             this.logMessage(`Fireball hits ${target.name}!`, 'log-combat-magic');
             if (target.hp <= 0) { this.hitStop(70); this.triggerCameraShake(10, 150); }
             this.checkEnemyDeaths();
-        }});
+        });
         return true;
     },
 
@@ -706,7 +712,7 @@ export const SKILL_ACTIONS = {
     },
 
     multishot(ctx) {
-        const targets = this.getShootTargets().slice(0, ctx.t5 ? 5 : 3);
+        const targets = this.getShootTargets({ bounce: false }).slice(0, ctx.t5 ? 5 : 3);
         if (!targets.length) { this.logMessage('No target in range.', 'log-system'); return false; }
         targets.forEach(t => {
             const dmg = this.applyDamageToEnemy(t, this.getPlayerAttack() * 0.9 * ctx.power);

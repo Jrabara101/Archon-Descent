@@ -13,6 +13,7 @@ export const TILE = {
 // Floor objects that sit on a breakable tile (4), for the inspect label and the Codex.
 export const OBJECT_INFO = {
     puffcap: { name: 'Puffcap', desc: 'Bursts into a poison cloud when anything steps beside it.' },
+    crystal: { name: 'Crystal', desc: 'Bounces arrows and fireballs around corners. Two hits break it.' },
     thornvine: { name: 'Thornvine', desc: 'Blocks the way. Cut it twice or burn it.' },
     bloodbloom: { name: 'Bloodbloom', desc: 'Pick it to heal 20% of max HP.' },
     brazier: { name: 'Brazier', desc: 'Bump it to light it. Its light freezes the Watcher.' },
@@ -49,10 +50,10 @@ export const TERRAIN_INFO = {
 };
 
 // Extra path cost, in tiles, for stepping onto a hazard. Currents cost nothing.
-export const HAZARD_PATH_COST = { 5: 3, 7: 6, 8: 2, 19: 2 };
+export const HAZARD_PATH_COST = { 5: 3, 7: 6, 8: 2, 19: 2, 25: 5, 26: 5 };
 
 // Reaction tables later terrains plug into.
-export const FLAMMABLE_TILES = new Set([TILE.WEB]);
+export const FLAMMABLE_TILES = new Set([TILE.WEB, TILE.FLESH]);
 export const BLAST_BREAKS = new Set([TILE.BREAKABLE, TILE.SECRET]);
 
 // Biome natives shrug off their own hazard.
@@ -62,7 +63,16 @@ export const HAZARD_RESIST = {
     15: ['drowned_husk', 'siren', 'tide_leech', 'abyssal_angler', 'brine_spawn'],
 };
 
-const HAZARD_TILES = new Set([TILE.SPIKES, TILE.LAVA, TILE.WEB, TILE.CURRENT, TILE.ICE]);
+const HAZARD_TILES = new Set([TILE.SPIKES, TILE.LAVA, TILE.WEB, TILE.CURRENT, TILE.ICE, TILE.BEAM, TILE.CHARGED]);
+
+// Timed tiles, in turns. Every floor starts dark, and danger always follows its warning.
+const PHASES = { beam: { off: 3, warn: 2, on: 3 }, charged: { off: 4, warn: 2, on: 1 } };
+
+export function terrainPhase(kind, clock) {
+    const p = PHASES[kind];
+    const t = (clock || 0) % (p.off + p.warn + p.on);
+    return t < p.off ? 'off' : t < p.off + p.warn ? 'warn' : 'on';
+}
 
 export function resistsTile(actor, tile) {
     if (!actor) return false;
@@ -87,7 +97,14 @@ export const terrainMethods = {
         const frostWalker = actor === this.player && Array.isArray(this.relics) && this.relics.includes('frost_walker');
         const floor = this.currentFloor && this.currentFloor();
         const floorCost = floor && floor.pathCost ? (x, y) => floor.pathCost(this, actor, x, y) || 0 : () => 0;
-        return (x, y) => floorCost(x, y) + this.tileHazardCost(actor, x, y, frostWalker);
+        // Foes (unless enraged) and companions keep clear of Puffcaps when another way exists
+        const wary = actor !== this.player && !actor.enraged && !(this.hasStatus && this.hasStatus(actor, 'enrage'));
+        const puffs = wary ? (this.destructibles || []).filter(d => d.type === 'puffcap') : [];
+        const puffCost = (x, y) => (puffs.some(d => Math.max(Math.abs(d.x - x), Math.abs(d.y - y)) <= 1) ? 3 : 0);
+        // Water joined to charged tiles is as dangerous as they are
+        const arc = terrainPhase('charged', this.terrainClock) !== 'off' && !resistsTile(actor, TILE.CHARGED) ? this.arcTiles() : null;
+        const arcCost = (x, y) => (arc && arc.has(`${x},${y}`) && this.map[y][x] !== TILE.CHARGED ? HAZARD_PATH_COST[TILE.CHARGED] : 0);
+        return (x, y) => floorCost(x, y) + puffCost(x, y) + arcCost(x, y) + this.tileHazardCost(actor, x, y, frostWalker);
     },
 
     tileHazardCost(actor, x, y, frostWalker) {
@@ -96,6 +113,8 @@ export const terrainMethods = {
         if (!cost) return 0;
         if (resistsTile(actor, tile)) return 0;
         if (frostWalker && (tile === TILE.SPIKES || tile === TILE.WEB)) return 0;
+        if (tile === TILE.BEAM && terrainPhase('beam', this.terrainClock) === 'off') return 0;
+        if (tile === TILE.CHARGED && terrainPhase('charged', this.terrainClock) === 'off') return 0;
         if (tile === TILE.SPIKES && !isSpikeDangerous(this.trapStates && this.trapStates[`${x},${y}`])) return 0;
         return cost;
     },
@@ -114,6 +133,7 @@ export const terrainMethods = {
         if (!actor || actor.dying || actor.down || !this.map) return;
         const floor = this.currentFloor && this.currentFloor();
         if (floor && floor.onEnter && !fromCurrent) floor.onEnter(this, actor);
+        if (!fromCurrent) this.burstPuffcapsBeside(actor);
         // Slow ground (flood): an enemy that wades in loses its next action
         if (floor && floor.stepCost && this.enemies && this.enemies.includes(actor) && floor.stepCost(this, actor, actor.x, actor.y)) {
             actor.diagDebt = (actor.diagDebt || 0) + 10;
@@ -123,6 +143,10 @@ export const terrainMethods = {
         const tile = this.map[y] && this.map[y][x];
         if (tile === TILE.ICE) {
             if (from) this.slideOnIce(actor, Math.sign(x - from.x), Math.sign(y - from.y));
+            return;
+        }
+        if (tile === TILE.BEAM) {
+            if (terrainPhase('beam', this.terrainClock) === 'on') this.timedHit(actor, 'beam');
             return;
         }
         if (tile !== TILE.SPIKES && tile !== TILE.LAVA && tile !== TILE.WEB && tile !== TILE.CURRENT) return;
@@ -236,12 +260,22 @@ export const terrainMethods = {
         return true;
     },
 
-    // Bumping a floor object. Returns true when handled here (plants), false for crates and barrels.
-    hitFloorObject(d, by = this.player) {
+    // Bumping a floor object. Returns true when handled here (plants, crystals), false for crates and barrels.
+    hitFloorObject(d, by = this.player, { blast = !by } = {}) {
         const floor = this.currentFloor && this.currentFloor();
         if (floor && floor.hitObject && floor.hitObject(this, d, by)) return true;
         const who = !by ? 'The blast' : by === this.player ? 'You' : by.name; // no bumper: a barrel blast
         if (d.type === 'puffcap') { this.burstPuffcap(d); return true; }
+        if (d.type === 'crystal') {
+            d.hp = blast ? 0 : (d.hp || 1) - 1;
+            sfx.playHit();
+            if (d.hp > 0) { this.logMessage(`${who} crack${by === this.player ? '' : 's'} the crystal. One more hit.`, 'log-system'); return true; }
+            this.destructibles.splice(this.destructibles.indexOf(d), 1);
+            this.map[d.y][d.x] = TILE.FLOOR;
+            if (this.spawnShards) this.spawnShards(d.x, d.y, '#a5f3fc');
+            this.logMessage('The crystal shatters.', 'log-system');
+            return true;
+        }
         if (d.type === 'thornvine') {
             d.hp = (d.hp || 1) - 1;
             sfx.playHit();
@@ -284,6 +318,13 @@ export const terrainMethods = {
             this.logMessage('A Puffcap bursts into a poison cloud!', 'log-combat-enemy');
             if (this.spawnShards) this.spawnShards(d.x, d.y, '#84cc16');
         }
+    },
+
+    // Anything that ends a step next to a Puffcap bursts it.
+    burstPuffcapsBeside(actor) {
+        (this.destructibles || [])
+            .filter(d => d.type === 'puffcap' && Math.max(Math.abs(d.x - actor.x), Math.abs(d.y - actor.y)) === 1)
+            .forEach(d => this.burstPuffcap(d));
     },
 
     // Poison clouds poison everyone inside; the Sporeling feeds on them instead.

@@ -1,5 +1,5 @@
 import { itemIconKey } from './iconArt.js';
-import { TILE, spikePhase } from './terrain.js';
+import { TILE, spikePhase, terrainPhase } from './terrain.js';
 import { COMPANION_DB, isEvolved } from './companionData.js';
 import { computeViewTiles, computeCameraTarget, clampFreeCamera, zoomAnchoredCamera } from './cameraZoom.js';
 
@@ -184,6 +184,8 @@ export const renderMethods = {
                         this.ctx.restore();
                         this.ctx.lineWidth = 1;
                     }
+                } else if (tile >= TILE.ICE && tile <= TILE.FLESH) { // Stage 3 terrain
+                    this.drawNewTerrain(tile, x, y, x*this.tileSize+ox, y*this.tileSize+oy, variant);
                 } else if (tile === 11) { // Chasm - a one-way drop to the next floor
                     const px = x*this.tileSize+ox, py = y*this.tileSize+oy;
                     this.ctx.fillStyle = '#020309'; this.ctx.fillRect(px, py, this.tileSize, this.tileSize);
@@ -237,6 +239,7 @@ export const renderMethods = {
             }
         }
 
+        this.renderArcWater(ox, oy);
         this.renderAmbientMotes(ox, oy, startX, endX, startY, endY);
 
         this.renderFieldEffects(ox, oy);
@@ -839,6 +842,76 @@ export const renderMethods = {
         }
     },
 
+    // The stage 3 terrain. Shape as well as colour tells the tiles apart.
+    drawNewTerrain(tile, x, y, px, py, variant) {
+        const ctx = this.ctx, T = this.tileSize;
+        ctx.drawImage(this.textures.floorCanvas, (variant % 4) * T, 0, T, T, px, py, T, T);
+        ctx.save();
+        if (tile === TILE.ICE) { // pale sheet with two diagonal glints
+            ctx.fillStyle = 'rgba(186, 230, 253, 0.55)'; ctx.fillRect(px, py, T, T);
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)'; ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(px + T * 0.2, py + T * 0.55); ctx.lineTo(px + T * 0.5, py + T * 0.25);
+            ctx.moveTo(px + T * 0.5, py + T * 0.75); ctx.lineTo(px + T * 0.7, py + T * 0.55);
+            ctx.stroke();
+        } else if (tile === TILE.SHALLOW) { // thin water with two ripples
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.28)'; ctx.fillRect(px, py, T, T);
+            ctx.strokeStyle = 'rgba(224, 242, 254, 0.5)'; ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (const k of [0.35, 0.7]) { ctx.moveTo(px + T * 0.2, py + T * k); ctx.quadraticCurveTo(px + T * 0.5, py + T * k - 4, px + T * 0.8, py + T * k); }
+            ctx.stroke();
+        } else if (tile === TILE.BEAM) { // a pale strip; dashed when about to light, bright when lit
+            this.drawPhase(terrainPhase('beam', this.terrainClock), px, py, '253, 230, 138');
+        } else if (tile === TILE.CHARGED) { // an iron plate with a bolt
+            const phase = terrainPhase('charged', this.terrainClock);
+            ctx.fillStyle = 'rgba(30, 41, 59, 0.75)'; ctx.fillRect(px + 2, py + 2, T - 4, T - 4);
+            this.drawPhase(phase, px, py, '147, 197, 253');
+            if (phase !== 'on') this.drawBolt(px, py, '#60a5fa');
+        } else if (tile === TILE.FLESH) { // wet red mass with two veins, slowly pulsing
+            const still = this.settings && this.settings.reduceMotion;
+            ctx.fillStyle = `rgba(159, 18, 57, ${0.55 + (still ? 0 : Math.sin(Date.now() * 0.003 + x + y) * 0.12)})`; ctx.fillRect(px, py, T, T);
+            ctx.strokeStyle = 'rgba(253, 164, 175, 0.7)'; ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.moveTo(px, py + T * 0.3); ctx.quadraticCurveTo(px + T * 0.5, py + T * 0.6, px + T, py + T * 0.25);
+            ctx.moveTo(px + T * 0.25, py + T); ctx.quadraticCurveTo(px + T * 0.4, py + T * 0.6, px + T * 0.8, py + T * 0.85); ctx.stroke();
+        }
+        ctx.restore();
+    },
+
+    // Timed tiles: a faint outline when dark, dashed when about to strike, filled with a cross when striking.
+    drawPhase(phase, px, py, rgb) {
+        const ctx = this.ctx, T = this.tileSize;
+        if (phase === 'on') {
+            ctx.fillStyle = `rgba(${rgb}, 0.75)`; ctx.fillRect(px, py, T, T);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.85)'; ctx.fillRect(px + T * 0.42, py + T * 0.15, T * 0.16, T * 0.7); ctx.fillRect(px + T * 0.15, py + T * 0.42, T * 0.7, T * 0.16);
+            return;
+        }
+        const warn = phase === 'warn';
+        ctx.strokeStyle = `rgba(${rgb}, ${warn ? 1 : 0.35})`; ctx.lineWidth = warn ? 2.5 : 1;
+        ctx.setLineDash(warn ? [5, 4] : []);
+        ctx.strokeRect(px + 3, py + 3, T - 6, T - 6);
+        ctx.setLineDash([]);
+    },
+
+    drawBolt(px, py, color) {
+        const ctx = this.ctx, T = this.tileSize;
+        ctx.strokeStyle = color; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(px + T * 0.58, py + T * 0.2); ctx.lineTo(px + T * 0.4, py + T * 0.52); ctx.lineTo(px + T * 0.6, py + T * 0.5); ctx.lineTo(px + T * 0.42, py + T * 0.82); ctx.stroke();
+    },
+
+    // Water joined to charged tiles carries the same warning as they do.
+    renderArcWater(ox, oy) {
+        const phase = terrainPhase('charged', this.terrainClock);
+        if (phase === 'off') return;
+        const c = this._arcArt, now = Date.now(); // redone once a turn, or twice a second when the floor changes mid-turn
+        if (!c || c.map !== this.map || c.clock !== this.terrainClock || now - c.at > 500) this._arcArt = { map: this.map, clock: this.terrainClock, at: now, tiles: [...this.arcTiles()].map(k => k.split(',').map(Number)) };
+        this.ctx.save();
+        for (const [x, y] of this._arcArt.tiles) {
+            if (this.map[y][x] === TILE.CHARGED || !this.fog[y] || this.fog[y][x] !== 2) continue;
+            this.drawPhase(phase, x * this.tileSize + ox, y * this.tileSize + oy, '147, 197, 253');
+        }
+        this.ctx.restore();
+    },
+
     // One minimap tile. Hazards differ in shape as well as colour, so they read without colour vision.
     drawMinimapTile(ctx, t, f, px, py, scale) {
         const s = Math.ceil(scale), base = f === 2 ? '#64748b' : '#334155';
@@ -932,7 +1005,7 @@ export const renderMethods = {
     // Floor objects on a breakable tile that are not crates or barrels. Returns false for those.
     drawFloorObject(x, y, ox, oy, variant) {
         const d = this.destructibles.find(o => o.x === x && o.y === y);
-        if (!d || (d.type !== 'puffcap' && d.type !== 'thornvine' && d.type !== 'bloodbloom' && d.type !== 'ward_pillar' && d.type !== 'brazier' && d.type !== 'bell')) return false;
+        if (!d || (d.type !== 'puffcap' && d.type !== 'thornvine' && d.type !== 'bloodbloom' && d.type !== 'ward_pillar' && d.type !== 'brazier' && d.type !== 'bell' && d.type !== 'crystal')) return false;
         const ctx = this.ctx, T = this.tileSize, px = x * T + ox, py = y * T + oy;
         ctx.drawImage(this.textures.floorCanvas, (variant % 4) * T, 0, T, T, px, py, T, T);
         ctx.save();
@@ -966,6 +1039,15 @@ export const renderMethods = {
             ctx.beginPath(); ctx.moveTo(px + T / 2, py + T * 0.28); ctx.lineTo(px + T * 0.6, py + T * 0.45); ctx.lineTo(px + T / 2, py + T * 0.62); ctx.lineTo(px + T * 0.4, py + T * 0.45); ctx.closePath(); ctx.fill();
             if (d.hp < 3) { ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(px + T * 0.33, py + T * 0.2); ctx.lineTo(px + T * 0.45, py + T * 0.38); ctx.lineTo(px + T * 0.38, py + T * 0.55); ctx.stroke(); }
             if (d.hp < 2) { ctx.beginPath(); ctx.moveTo(px + T * 0.67, py + T * 0.6); ctx.lineTo(px + T * 0.55, py + T * 0.72); ctx.lineTo(px + T * 0.62, py + T * 0.86); ctx.stroke(); }
+        } else if (d.type === 'crystal') { // three shards; a dark crack once hit
+            for (const [bx, top, w, c] of [[0.3, 0.38, 0.12, '#7c3aed'], [0.7, 0.32, 0.12, '#0e7490'], [0.5, 0.1, 0.17, '#a5f3fc']]) {
+                ctx.fillStyle = c;
+                ctx.beginPath(); ctx.moveTo(px + T * bx, py + T * top); ctx.lineTo(px + T * (bx + w), py + T * (top + 0.2)); ctx.lineTo(px + T * (bx + w * 0.7), py + T * 0.88);
+                ctx.lineTo(px + T * (bx - w * 0.7), py + T * 0.88); ctx.lineTo(px + T * (bx - w), py + T * (top + 0.2)); ctx.closePath(); ctx.fill();
+            }
+            ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(px + T * 0.46, py + T * 0.28); ctx.lineTo(px + T * 0.46, py + T * 0.7); ctx.stroke();
+            if (d.hp < 2) { ctx.strokeStyle = '#1e1b4b'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px + T * 0.36, py + T * 0.36); ctx.lineTo(px + T * 0.56, py + T * 0.5); ctx.lineTo(px + T * 0.42, py + T * 0.66); ctx.stroke(); }
         } else if (d.type === 'puffcap') { // a domed cap with pale spots
             const swell = this.settings && this.settings.reduceMotion ? 0 : Math.sin(Date.now() * 0.003 + x + y) * 1.2;
             ctx.fillStyle = '#e7e5c6'; ctx.fillRect(px + T * 0.44, py + T * 0.5, T * 0.12, T * 0.32);

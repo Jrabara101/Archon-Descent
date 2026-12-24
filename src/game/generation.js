@@ -102,7 +102,7 @@ export const generationMethods = {
         this.mapWidth = 60; this.mapHeight = 60;
         this.enemies = []; this.chests = []; this.itemsOnGround = []; this.torches = [];
         this.shrines = []; this.destructibles = []; this.particles = []; this.telegraphs = [];
-        this.captives = []; this.trapStates = {}; this.playerTraps = [];
+        this.captives = []; this.trapStates = {}; this.playerTraps = []; this.terrainClock = 0;
         this.ambushTriggers = []; this.secretWalls = []; this.classLockedWalls = []; this.switchLinks = {};
         this.shaftLinks = {}; this.shaftChamber = null; this.currents = {};
         this.smokeClouds = []; this.zones = []; this.pendingIgnites = [];
@@ -194,13 +194,13 @@ export const generationMethods = {
 
             if (!isBossFloor && !isCamp && Math.random() < 0.30) this.spawnLoreScrap();
             this.maybeSpawnBlackMarket({ isCamp, isBossFloor }); // after the lore scrap, so the stall avoids it
-            this.settleIce(); // once everything that can stop a slide is in place
 
             if (!isBossFloor && !isCamp && Math.random() < 0.4) {
                 const b = BOUNTY_POOL[Math.floor(Math.random() * BOUNTY_POOL.length)];
                 this.activeBounty = { id: b.id, turns: 0, kills: 0, failed: false };
             }
         }
+        this.settleTerrain(); // once everything that can stop a slide is in place
         this.updateBountyBadge();
 
         this.allies.forEach(a => {

@@ -74,7 +74,7 @@ export class DungeonEngine {
         this.tileVariants = [];
         this.telegraphs = [];
         this.captives = [];
-        this.trapStates = {};
+        this.trapStates = {}; this.terrainClock = 0; // turns on this floor, for timed tiles
 
         this.particles = [];
         this.ambientMotes = [];

@@ -494,7 +494,7 @@ export const itemMethods = {
                 const idx = this.destructibles.indexOf(d);
                 if (idx === -1) continue;
                 // floor objects (pillars, braziers, plants) take the blast through their own rules
-                if (this.hitFloorObject && this.hitFloorObject(d, this.player)) continue;
+                if (this.hitFloorObject && this.hitFloorObject(d, this.player, { blast: true })) continue;
                 this.destructibles.splice(idx, 1);
                 this.map[d.y][d.x] = 1;
                 if (d.type === 'barrel') this.explodeBarrel(d.x, d.y);

@@ -503,7 +503,7 @@ export const partyControlMethods = {
         const avoidVisibleHazards = (x, y) => {
             const t = this.map[y]?.[x];
             if (!isRoamerPassableTile(t)) return true;
-            if ((this.fog[y]?.[x] || 0) > 0 && (t === 5 || t === 7 || t === 8)) return true;
+            if ((this.fog[y]?.[x] || 0) > 0 && (t === 5 || t === 7 || t === 8 || ((t === TILE.BEAM || t === TILE.CHARGED) && this.tileHazardCost(actor, x, y) > 0))) return true;
             return false;
         };
         let path = AStar.findPath(

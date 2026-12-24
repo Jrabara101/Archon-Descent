@@ -1,4 +1,5 @@
 import { CAPTIVE_BARKS, CAPTIVE_CLASS_BARKS, CAPTIVE_ACT_LINES, CLASS_WALL_VERBS, AFFIX_NAMES, GUARDIAN_INTERVAL, RANGER_SHOT } from './data.js';
+import { BOUNCE_MULT, ENEMY_BOUNCE_RANGE } from './terrainNew.js';
 import { biomeChoices } from './biomes.js';
 import { sfx, music } from './audio.js';
 import { AStar } from './astar.js';
@@ -306,6 +307,8 @@ export const combatMethods = {
         if (isSneak && enemy.aware !== false) this.player.sneakReady = false;
         // Enemy DEF is applied once, inside applyDamageToEnemy
         let rawDmg = this.getPlayerAttack();
+        const bounce = shot === 'ranged' ? this.shotPath(this.player, enemy, this.getShotRange()).via : null; // off a crystal
+        if (bounce) rawDmg *= BOUNCE_MULT;
         if (shot === 'pointblank') rawDmg = Math.round(rawDmg * RANGER_SHOT.pointBlankMult);
         // Kiting (Ranger passive): a shot right after stepping away hits harder
         if (shot === 'ranged' && this.player.kiteReady && this.hasPassive('kiting')) {
@@ -368,7 +371,10 @@ export const combatMethods = {
             this.triggerKnockback(enemy, this.player.x, this.player.y, 3);
             if (shot === 'ranged') {
                 if (!calm) this.triggerKnockback(this.player, enemy.x, enemy.y, 2);
-                this.spawnArrowShot(this.player.x, this.player.y, enemy.x, enemy.y);
+                if (bounce) {
+                    this.spawnArrowShot(this.player.x, this.player.y, bounce.x, bounce.y);
+                    this.later(() => this.spawnArrowShot(bounce.x, bounce.y, enemy.x, enemy.y), 25 * Math.max(1, Math.abs(bounce.x - this.player.x), Math.abs(bounce.y - this.player.y)));
+                } else this.spawnArrowShot(this.player.x, this.player.y, enemy.x, enemy.y);
             } else {
                 this.spawnPointBlankPuff(enemy.x, enemy.y);
             }
@@ -801,6 +807,7 @@ export const combatMethods = {
     // Smoke clouds (and later zones) count down after the enemies have acted
     tickFieldEffects() {
         const p = this.player;
+        this.tickTerrain(); // before immunity runs down, so this turn's shield still counts
         if (p && p.immuneTurns > 0) p.immuneTurns--;
         this.tickTitanWall();
         // Fire spreads along webs one ring per turn, and burning actors light the web they stand on
@@ -935,8 +942,12 @@ export const combatMethods = {
             }
         }
 
-        if (enemy.ai === 'ranged' && inView) {
-            if (dist < 2.5) {
+        // Beside crystals an archer needs a clear line or a bounce; elsewhere its old, looser rule stands
+        const refract = enemy.ai === 'ranged' && this.crystals().length ? this.shotPath(enemy, target, ENEMY_BOUNCE_RANGE) : null;
+        const bounce = refract ? refract.via : null;
+        if (enemy.ai === 'ranged' && (inView || bounce)) {
+            const power = bounce ? BOUNCE_MULT : 1;
+            if (dist < 2.5 && !bounce) {
                 // Kite: the target closed the distance, so back off instead of standing and shooting point-blank
                 let best = null, bestDist = dist;
                 for (let dy = -1; dy <= 1; dy++) {
@@ -963,13 +974,13 @@ export const combatMethods = {
                 }
                 return;
             }
-            if (dist === Math.floor(dist) || dist < 4) { // Roughly line of sight
+            if (refract ? refract.clear || bounce : (dist === Math.floor(dist) || dist < 4)) { // Roughly line of sight
                 if (isCompTarget) {
                     const shieldedAtFire = target.titanWall > 0;
-                    this.particles.push({ x: enemy.visualX * this.tileSize, y: enemy.visualY * this.tileSize, tx: target.visualX * this.tileSize, ty: target.visualY * this.tileSize, life: 1, decay: 0.1, type: 'projectile', color: '#d1d5db', trailTimer: 0, cb: () => {
+                    this.flyShot({ x: enemy.visualX, y: enemy.visualY }, { x: target.visualX, y: target.visualY }, bounce, '#d1d5db', () => {
                         if (this.gameOverHandled || !this.player || target.down) return;
                         if (shieldedAtFire) { this.spawnDamageNumber(target.x, target.y, 'IMMUNE', '#a8b59a'); return; }
-                        const dmg = this.damageCompanion(target, this.enemyAttackPower(enemy), enemy.name, enemy);
+                        const dmg = this.damageCompanion(target, this.enemyAttackPower(enemy) * power, enemy.name, enemy);
                         this.spawnSparks(target.x, target.y);
                         if (dmg > 0) this.logMessage(`${enemy.name} ${enemy.codexKey === 'siren' ? 'sings at' : 'shoots'} ${target.name} for ${dmg}!`, 'log-combat-enemy');
                         if (enemy.codexKey === 'siren' && Math.random() < 0.35) this.applyStatus(target, 'chill', 2);
@@ -981,18 +992,18 @@ export const combatMethods = {
                         if (!this.worldPhase && !this.partyAlert && this.partyAlertQueue && this.partyAlertQueue.length > 0 && this.surfaceNextPartyAlert) {
                             this.surfaceNextPartyAlert();
                         }
-                    }});
+                    });
                     return;
                 }
                 // Shoot player. Immunity is judged when the arrow is loosed, not when it lands,
                 // so a shield that expires mid-flight still blocks it.
                 const shieldedAtFire = this.player.immuneTurns > 0 || this.isPlayerImmune();
-                this.particles.push({ x: enemy.visualX * this.tileSize, y: enemy.visualY * this.tileSize, tx: this.player.visualX * this.tileSize, ty: this.player.visualY * this.tileSize, life: 1, decay: 0.1, type: 'projectile', color: '#d1d5db', trailTimer: 0, cb: () => {
+                this.flyShot({ x: enemy.visualX, y: enemy.visualY }, { x: this.player.visualX, y: this.player.visualY }, bounce, '#d1d5db', () => {
                     if (this.gameOverHandled || !this.player) return;
                     if (shieldedAtFire) { this.spawnDamageNumber(this.player.x, this.player.y, 'IMMUNE', '#fde68a'); return; }
                     if (this.tryAvoidAttack(enemy, false)) return;
                     this.lastAttacker = enemy.name;
-                    const dmg = this.damagePlayer(computeHit(this.enemyAttackPower(enemy), this.getPlayerDefense()));
+                    const dmg = this.damagePlayer(computeHit(this.enemyAttackPower(enemy) * power, this.getPlayerDefense()));
                     this.triggerHitFlash(this.player); this.triggerKnockback(this.player, enemy.x, enemy.y); this.resetGhostDelay(this.player);
                     this.spawnBloodParticles(this.player.x, this.player.y, '#fb7185');
                     this.spawnSparks(this.player.x, this.player.y);
@@ -1008,7 +1019,7 @@ export const combatMethods = {
                     else if (!this.worldPhase && !this.partyAlert && this.partyAlertQueue && this.partyAlertQueue.length > 0 && this.surfaceNextPartyAlert) {
                         this.surfaceNextPartyAlert();
                     }
-                }});
+                });
                 return;
             }
         }
@@ -1294,14 +1305,15 @@ export const combatMethods = {
         if (!this.fog[enemy.y] || this.fog[enemy.y][enemy.x] !== 2) return false;
         const d = Math.max(Math.abs(enemy.x - p.x), Math.abs(enemy.y - p.y));
         if (d < 2 || d > this.getShotRange()) return false;
-        return this.hasClearLine(p.x, p.y, enemy.x, enemy.y);
+        const path = this.shotPath(p, enemy, this.getShotRange());
+        return path.clear || !!path.via;
     },
 
     // Valid targets, nearest first (Chebyshev, then straight-line distance)
-    getShootTargets() {
+    getShootTargets({ bounce = true } = {}) {
         const p = this.player;
         const cheb = e => Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y));
-        return this.enemies.filter(e => this.canShootEnemy(e))
+        return this.enemies.filter(e => this.canShootEnemy(e) && (bounce || this.hasClearLine(p.x, p.y, e.x, e.y)))
             .sort((a, b) => cheb(a) - cheb(b) || Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
     },
 
@@ -1449,6 +1461,7 @@ export const combatMethods = {
         if (this.partyAlert && Number.isFinite(this.partyAlert.x) && Number.isFinite(this.partyAlert.y)) {
             this.castFovFrom(this.partyAlert.x, this.partyAlert.y, Math.min(4, secondaryRadius), 72);
         }
+        this.reflectSight();
         const fovFloor = this.currentFloor && this.currentFloor();
         if (fovFloor && fovFloor.afterFOV) fovFloor.afterFOV(this); // extra light sources (braziers)
         this.checkChampionTelegraph();
