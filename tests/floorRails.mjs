@@ -203,6 +203,32 @@ const ore = await page.evaluate(() => {
 check('an ore vein gives gold after three hits and opens up', ore.gold && ore.tile === 1 && ore.gone && ore.hp.join(',') === '2,1,0', JSON.stringify(ore));
 check('the chip counts the carts', /^Carts \d+$/.test(ore.chip), ore.chip);
 
+// 7. A cart wedged where nobody can pass is heaved off the rails; one you can walk around stays put
+const wedge = await page.evaluate(() => {
+    const g = window.game; const out = {};
+    const corridor = (y1) => { // a one-wide corridor along y 23, rail 12..20, stairs beyond it
+        window.__lab();
+        for (let y = 0; y < 60; y++) for (let x = 0; x < 60; x++) g.map[y][x] = (y >= 23 && y <= y1 && x >= 10 && x <= 30) ? 1 : 0;
+        g.stairs = { x: 30, y: 23 }; g.map[23][30] = 3;
+        window.__rail(12, 23, 20, 23);
+        const c = window.__cart(18, 23); window.__put(g.player, 17, 23); g.updateFOV();
+        g.processAction(18, 23); // rolls to the end of its rail, x 20
+        window.__put(g.player, 19, 23);
+        return c;
+    };
+    let c = corridor(23);
+    const parked = c.x, L = window.__logs();
+    g.processAction(20, 23);
+    L.done();
+    out.stuck = { parked, gone: !g.destructibles.includes(c), tile: g.map[23][20], log: L.logs.some(l => /off the rails/.test(l)), open: g.reachableTileSet(g.player.x, g.player.y).has('30,23') };
+    c = corridor(25);
+    g.processAction(20, 23);
+    out.passable = { stays: g.destructibles.includes(c) && c.x === 20 };
+    return out;
+});
+check('a wedged cart blocking the only way on is heaved off the rails', wedge.stuck.parked === 20 && wedge.stuck.gone && wedge.stuck.tile === 18 && wedge.stuck.log && wedge.stuck.open, JSON.stringify(wedge));
+check('a wedged cart you can walk around stays put', wedge.passable.stays, JSON.stringify(wedge));
+
 check('no page errors', errors.length === 0, errors.join(' | '));
 await browser.close();
 console.log(failed ? `${failed} FAILED` : 'ALL PASS');

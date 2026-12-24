@@ -64,12 +64,12 @@ check('onEnemyDeath fires once per kill', death === 1, String(death));
 // 3. Sleeping foes take double damage from the first hit only
 const sleep = await page.evaluate(() => {
     const g = window.game; window.__hookFloor();
-    const a = window.__foe(22, 22, { def: 0, aware: false, asleep: true });
-    const b = window.__foe(24, 22, { def: 0, aware: false });
+    const a = window.__foe(22, 22, { def: 0, ai: 'melee', aware: false, asleep: true });
+    const b = window.__foe(24, 22, { def: 0, ai: 'melee', aware: false }); // not tanks: a tank would shield its neighbour
     const r = [];
-    for (let i = 0; i < 40; i++) { a.asleep = true; r.push([g.applyDamageToEnemy(a, 100), g.applyDamageToEnemy(b, 100)]); }
+    for (let i = 0; i < 40; i++) { a.asleep = true; a.aware = false; r.push([g.applyDamageToEnemy(a, 100), g.applyDamageToEnemy(b, 100)]); }
     const first = r.map(x => x[0]), plain = r.map(x => x[1]);
-    a.asleep = true; g.applyDamageToEnemy(a, 100);
+    a.asleep = true; a.aware = false; g.applyDamageToEnemy(a, 100);
     const after = { asleep: a.asleep, aware: a.aware };
     const second = g.applyDamageToEnemy(a, 100);
     // a ward swallows the hit and keeps the foe asleep

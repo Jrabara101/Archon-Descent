@@ -180,6 +180,20 @@ check('a bell takes two hits to smash', counters.afterOne === true && counters.b
 check('with every bell smashed, a spotting sentry just fights', counters.noBells.state === 'fight' && counters.noBells.rung === false, JSON.stringify(counters));
 check('a sleeper stays asleep beside you, and wakes when hit', counters.sleeper.asleep && !counters.sleeper.aware && counters.hitWakes, JSON.stringify(counters));
 
+// 6. Double damage is for a foe still asleep, not one that fire or a trap already woke
+const woken = await page.evaluate(() => {
+    const g = window.game; window.__keep(); window.__park();
+    const [sl] = g.enemies.filter(x => x.keepRole === 'sleeper');
+    g.enemies = [sl]; Object.assign(sl, { affixes: [], wardCharge: 0, hp: 5000, maxHp: 5000 });
+    const hit = () => { const rnd = Math.random; Math.random = () => 0.5; try { return g.applyDamageToEnemy(sl, 100); } finally { Math.random = rnd; } };
+    const asleep = hit(), awake = hit();
+    Object.assign(sl, { asleep: true, aware: false });
+    g.triggerHitFlash(sl); // what every hazard does when it hurts a foe
+    return { asleep, awake, afterHazard: hit(), flag: sl.asleep };
+});
+check('a sleeper takes double damage once', Math.abs(woken.asleep - woken.awake * 2) <= 1, JSON.stringify(woken));
+check('a sleeper already woken by a hazard takes normal damage', woken.afterHazard === woken.awake && !woken.flag, JSON.stringify(woken));
+
 check('no page errors', errors.length === 0, errors.join(' | '));
 await browser.close();
 console.log(failed ? `${failed} FAILED` : 'ALL PASS');

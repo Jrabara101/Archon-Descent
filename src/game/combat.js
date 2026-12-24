@@ -80,8 +80,8 @@ export const combatMethods = {
             return 0;
         }
         let mult = 1;
-        // A sleeping foe takes double damage from the hit that wakes it (Sentry Keep)
-        if (enemy.asleep) { mult *= 2; enemy.asleep = false; enemy.aware = true; }
+        // A sleeping foe takes double damage from the hit that wakes it (Sentry Keep), unless a hazard woke it first
+        if (enemy.asleep) { if (enemy.aware === false) mult *= 2; enemy.asleep = false; enemy.aware = true; }
         if (enemy.affixes && enemy.affixes.includes('armored')) mult *= 0.6;
         // Tank enemies guard nearby allies, soaking some of the damage meant for them
         if (enemy.ai !== 'tank' && this.enemies.some(e => e !== enemy && e.ai === 'tank' && !e.dying && e.hp > 0 && Math.abs(e.x - enemy.x) <= 2 && Math.abs(e.y - enemy.y) <= 2)) {

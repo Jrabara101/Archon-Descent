@@ -301,7 +301,18 @@ export const rails = {
         if (d.type === 'cart') {
             if (cheb(by, d) > 1) return true;
             const dx = Math.sign(d.x - by.x), dy = Math.sign(d.y - by.y);
-            if ((dx && dy) || !isRail(g, d.x + dx, d.y + dy)) { g.logMessage("The cart won't roll that way.", 'log-system'); return true; }
+            if ((dx && dy) || !isRail(g, d.x + dx, d.y + dy)) {
+                // A stuck cart may never seal the floor: with no way round to the stairs, heave it off the rails
+                if (!g.reachableTileSet(by.x, by.y).has(`${g.stairs.x},${g.stairs.y}`)) {
+                    g.destructibles.splice(g.destructibles.indexOf(d), 1);
+                    g.map[d.y][d.x] = d.under;
+                    sfx.playHit();
+                    g.logMessage('You heave the stuck cart off the rails.', 'log-system');
+                    return true;
+                }
+                g.logMessage("The cart won't roll that way.", 'log-system');
+                return true;
+            }
             g.logMessage('The ore cart rumbles down the rails!', 'log-system');
             rollCart(g, d, dx, dy);
             return true;
