@@ -18,10 +18,10 @@ test('unknown, empty and non-string codes give null', () => {
     for (const s of ['', '   ', 'All In', 'allinn', null, undefined, 42]) assert.equal(resolveAccessCode(s), null, String(s));
 });
 
-test('every code is a lowercase key with a positive soul reward and a message', () => {
+test('every code is a lowercase key with a soul reward or a toggle, and a message', () => {
     for (const [k, v] of Object.entries(ACCESS_CODES)) {
         assert.equal(k, k.toLowerCase());
-        assert.ok(Number.isInteger(v.souls) && v.souls > 0);
+        assert.ok(v.toggle ? typeof v.toggle === 'string' : Number.isInteger(v.souls) && v.souls > 0, k);
         assert.equal(typeof v.message, 'string');
     }
 });

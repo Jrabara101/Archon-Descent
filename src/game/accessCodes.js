@@ -6,6 +6,7 @@
 
 export const ACCESS_CODES = {
     allin: { souls: 9999, message: 'Access granted: +9,999 souls.' },
+    tenbiomes: { toggle: 'devNewBiomes', message: 'New biomes' }, // the branching ten-biome path (stage 3)
 };
 
 // The reward for a typed code (any case, spaces trimmed), or null for an unknown code.

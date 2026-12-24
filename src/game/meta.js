@@ -71,7 +71,22 @@ function migrateMeta(raw) {
     return meta;
 }
 
+// Developer switches work in dev builds only: a production build always reads them as off.
+const IS_DEV = !!(typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.DEV);
+
 export const metaMethods = {
+    // The ten-biome branching path and the new terrain (stage 3), hidden until stage 4.
+    newBiomesOn() {
+        return IS_DEV && !!this.meta && this.meta.devNewBiomes === true;
+    },
+
+    toggleDevFlag(key) {
+        if (!IS_DEV) return false;
+        this.meta[key] = this.meta[key] !== true;
+        this.saveMeta();
+        return this.meta[key];
+    },
+
     loadMeta() {
         try {
             const raw = localStorage.getItem(META_KEY);

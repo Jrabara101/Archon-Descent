@@ -410,17 +410,6 @@ export const CLASS_INFO = {
     ranger: { name: 'Ranger', role: 'Marksman', blurb: 'Shoots from 4 tiles away. Sees furthest in the dark and pins whole corridors with a single arrow.', hp: 100, mp: 50, atk: 13, def: 0, abilities: ['Piercing Shot', 'Snare Trap', 'Rain of Arrows'], difficulty: 2 }
 };
 
-export const BIOME_INFO = {
-    catacombs: { name: 'Catacombs', depths: 'B01–B05', guardian: 'Bone Colossus' },
-    forges: { name: 'Forges', depths: 'B06–B10', guardian: 'Molten Behemoth' },
-    drowned: { name: 'Drowned Depths', depths: 'B11–B15', guardian: 'Tidemother' },
-    void: { name: 'Void', depths: 'B16+', guardian: 'Void Archon Prime' }
-};
-export const BIOME_ORDER = ['catacombs', 'forges', 'drowned', 'void'];
+export { BIOME_INFO, BIOME_ORDER, biomeForDepth } from './biomes.js';
 export const GUARDIAN_INTERVAL = 5; // a guardian waits at the end of every biome
-export function biomeForDepth(level) {
-    if (level <= 5) return 'catacombs';
-    if (level <= 10) return 'forges';
-    if (level <= 15) return 'drowned';
-    return 'void';
-}
+
