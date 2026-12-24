@@ -62,6 +62,17 @@ export async function openGame(url) {
         window.__rand = (v, fn) => { const r = Math.random; Math.random = () => v; try { return fn(); } finally { Math.random = r; } };
         window.__logs = fn => { const out = []; const o = g.logMessage; g.logMessage = function (m, c) { out.push(m); return o.call(this, m, c); }; try { fn(); } finally { g.logMessage = o; } return out; };
         window.__at = a => [a.x - 10, a.y - 10];
+        // Did the new terrain cut the stairs off? (A shrine in a doorway sometimes does, with or without it.)
+        window.__cutByTerrain = g => {
+            const open = () => g.reachableTileSet(g.player.x, g.player.y).has(`${g.stairs.x},${g.stairs.y}`);
+            if (open()) return false;
+            const map = g.map, objects = g.destructibles;
+            const added = objects.filter(d => d.type === 'crystal' || d.type === 'puffcap');
+            g.map = map.map((row, y) => row.map((t, x) => (t >= 19 || added.some(d => d.x === x && d.y === y) ? 1 : t)));
+            g.destructibles = objects.filter(d => !added.includes(d));
+            const was = open(); g.map = map; g.destructibles = objects;
+            return was;
+        };
         // A generated floor on a path through `id`
         window.__floorIn = (id, level, floorType = null) => {
             const { BIOMES, TIERS } = window.__b;

@@ -112,7 +112,7 @@ r = await page.evaluate(() => {
     for (let i = 0; i < 40; i++) {
         const g = window.__floorIn(['forges', 'drowned', 'void'][i % 3], [6, 11, 26][i % 3]); if (g.floorType || g.isGauntlet) { continue; }
         const o = out.on; o.n++; const seen = new Set(); g.map.forEach(row => row.forEach(t => { if ([20, 21, 22, 23, 24].includes(t)) seen.add(t); })); if (seen.size) o.with++; seen.forEach(t => { o.kinds[t] = (o.kinds[t] || 0) + 1; });
-        if (!g.reachableTileSet(g.player.x, g.player.y).has(`${g.stairs.x},${g.stairs.y}`)) o.bad.push('stairs');
+        if (window.__cutByTerrain(g)) o.bad.push('stairs');
         for (const p of [g.player, g.stairs]) for (let y = p.y - 1; y <= p.y + 1; y++) for (let x = p.x - 1; x <= p.x + 1; x++) if (g.map[y] && g.map[y][x] >= 19) o.bad.push('near');
         const plates = Object.keys(g.terrainPlates); g.map.forEach((row, y) => row.forEach((t, x) => { if ((t === 24) !== plates.includes(`${x},${y}`)) o.bad.push('plate state'); }));
         for (const [k, p] of Object.entries(g.terrainPlates)) { const [x, y] = k.split(',').map(Number); let cx = p.lx, cy = p.ly, ok = g.map[cy][cx] === 0; do { cx += p.dx; cy += p.dy; if (g.blocksLine(cx, cy)) ok = false; } while (ok && (cx !== x || cy !== y)); if (!ok) o.bad.push('launcher'); }

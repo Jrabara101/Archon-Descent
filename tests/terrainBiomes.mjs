@@ -164,8 +164,7 @@ r = await page.evaluate(() => {
             if (id === 'fungal' || id === 'prism') cells.push(...g.destructibles.filter(d => d.type === (id === 'fungal' ? 'puffcap' : 'crystal')));
             if (!g.floorType && !g.isGauntlet) { o.standard = (o.standard || 0) + 1; if (cells.length) o.with++; } // special floors lay out their own rooms
             o.counts.push(`${g.floorType || (g.isGauntlet ? 'gauntlet' : '-')}:${cells.length}`);
-            const bare = g.reachableTileSet(g.player.x, g.player.y).has(`${g.stairs.x},${g.stairs.y}`);
-            if (!bare && !['sanctum', 'rift', 'span'].includes(g.floorType)) o.unreachable++;
+            if (window.__cutByTerrain(g)) o.unreachable++;
             if (id !== 'fungal' && cells.some(c => Math.max(Math.abs(c.x - g.player.x), Math.abs(c.y - g.player.y)) <= 1)) o.near++;
         }
         const boss = window.__floorIn(id, id === 'fungal' ? 15 : id === 'hallowed' || id === 'prism' ? 20 : 25);
