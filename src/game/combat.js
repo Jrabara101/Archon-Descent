@@ -1,4 +1,5 @@
 import { CAPTIVE_BARKS, CAPTIVE_CLASS_BARKS, CAPTIVE_ACT_LINES, CLASS_WALL_VERBS, AFFIX_NAMES, GUARDIAN_INTERVAL, RANGER_SHOT } from './data.js';
+import { biomeChoices } from './biomes.js';
 import { sfx, music } from './audio.js';
 import { AStar } from './astar.js';
 import { FLAMMABLE_TILES, BLAST_BREAKS, PUSH_LANDING } from './terrain.js';
@@ -1700,7 +1701,11 @@ export const combatMethods = {
             this.resolveBounty();
             const nextLevel = this.level + 1;
             const offerChoice = !this.dailyMode && nextLevel % 3 === 0 && nextLevel % GUARDIAN_INTERVAL !== 0 && nextLevel % 4 !== 0;
-            if (offerChoice) {
+            const biomes = nextLevel % GUARDIAN_INTERVAL === 1 ? biomeChoices(this.biomePath, nextLevel) : [];
+            if (biomes.length) {
+                // The hero waits beside the stairs until a pick is made, so a reload offers it again
+                this.ui.openModal('route', { nextLevel, biomes, thenFloor: offerChoice });
+            } else if (offerChoice) {
                 this.ui.openModal('route', { nextLevel, offer: this.buildRouteOffer(nextLevel) });
             } else {
                 this.startLevelTransition(() => {

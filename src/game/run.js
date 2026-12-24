@@ -2,7 +2,7 @@
 // --- RUN LIFECYCLE: MODES, BOSS RUSH, TRIALS, DEATH, AUTOSAVE ---
 // ============================================================================
 import { buildRouteOffer } from './floors/index.js';
-import { CLASSIC_ORDER, seededPath } from './biomes.js';
+import { CLASSIC_ORDER, seededPath, tierOf } from './biomes.js';
 import { sfx, music } from './audio.js';
 import {
     ALL_CLASSES, MUTATOR_POOL, TRIALS_DB, todayKey, hashStr
@@ -527,6 +527,24 @@ export const runMethods = {
 
     buildRouteOffer(nextLevel) {
         return buildRouteOffer(nextLevel, this.recentFloors || [], Math.random, undefined, this.blockedFloors(nextLevel), this.favouredFloors(nextLevel));
+    },
+
+    // The biome picked after a guardian. On a route-choice floor the floor step follows, built after
+    // the pick so the new biome's favourite floors count.
+    chooseBiome(id) {
+        const top = this.ui.topModal();
+        const props = top && top.type === 'route' ? top.props : null;
+        if (!props || !Array.isArray(props.biomes) || !props.biomes.includes(id) || !Array.isArray(this.biomePath)) return;
+        this.biomePath[tierOf(props.nextLevel)] = id;
+        if (props.thenFloor) {
+            this.ui.openModal('route', { nextLevel: props.nextLevel, offer: this.buildRouteOffer(props.nextLevel), afterBiome: true });
+            return;
+        }
+        this.ui.closeModal('route');
+        this.startLevelTransition(() => {
+            this.level++;
+            this.generateLevel();
+        });
     },
 
     chooseRoute(type) {

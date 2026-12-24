@@ -2,15 +2,18 @@
 // --- TEXTURE, SPRITE & LIGHTING CACHE ENGINE ---
 // ============================================================================
 
+// Each biome's look: two floor colours and three wall colours. The biome cards show the same colours.
+export const BIOME_TEXTURES = {
+    catacombs: { floor: ['#1e293b', '#0f172a'], wall: ['#0f172a', '#1e293b', '#334155'] },
+    forges:    { floor: ['#451a03', '#290b02'], wall: ['#7c2d12', '#9a3412', '#431407'] },
+    drowned:   { floor: ['#0b3b3f', '#062528'], wall: ['#115e59', '#134e4a', '#042f2e'] },
+    void:      { floor: ['#2e1065', '#17053b'], wall: ['#4c1d95', '#5b21b6', '#2e1065'] }
+};
+
 export class TextureCache {
     constructor(tileSize) {
         this.tileSize = tileSize;
-        this.biomes = {
-            catacombs: { floor: ['#1e293b', '#0f172a'], wall: ['#0f172a', '#1e293b', '#334155'] },
-            forges:    { floor: ['#451a03', '#290b02'], wall: ['#7c2d12', '#9a3412', '#431407'] },
-            drowned:   { floor: ['#0b3b3f', '#062528'], wall: ['#115e59', '#134e4a', '#042f2e'] },
-            void:      { floor: ['#2e1065', '#17053b'], wall: ['#4c1d95', '#5b21b6', '#2e1065'] }
-        };
+        this.biomes = BIOME_TEXTURES;
         this.currentBiome = 'catacombs';
         this.generateCanvases();
     }

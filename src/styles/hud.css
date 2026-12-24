@@ -883,6 +883,10 @@ html[data-route="play"]:has(.party-alert) .toasts {
 .route__icon { font-size: 1.8rem; }
 .route__name { font-weight: 700; color: var(--text-strong); }
 .route__desc { color: var(--muted); font-size: var(--fs-sm); }
+/* Two biome cards: side by side, or stacked on a phone */
+.routes--biomes { grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); }
+.route__swatch { width: 100%; height: 2.6rem; border: 2px solid; border-radius: var(--r-control, 6px); }
+.route__guardian { color: var(--gold-soft); font-size: var(--fs-sm); font-weight: 600; }
 .route--danger { border-color: rgba(251, 113, 133, 0.45); }
 .route--danger:hover { border-color: var(--red); }
 

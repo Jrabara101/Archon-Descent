@@ -9,6 +9,8 @@ import HowToPlayModal from './HowToPlayModal.jsx';
 import SupportPrompt from './SupportPrompt.jsx';
 import { SettingsBody } from '../pages/Settings.jsx';
 import { CLASS_INFO, LORE_DB } from '../game/data.js';
+import { BIOMES } from '../game/biomes.js';
+import { BIOME_TEXTURES } from '../game/sprites.js';
 import { ENCHANT_MAP } from '../game/anvilData.js';
 import { formatDailyShare, copyShareText } from '../game/dailyShare.js';
 
@@ -796,14 +798,47 @@ function Forge({ offer, current }) {
     );
 }
 
-function Route({ nextLevel, offer }) {
+function BiomeStep({ biomes }) {
     const engine = getEngine();
+    return (
+        <Modal title="Choose the road below" wide>
+            <div className="routes routes--biomes">
+                {biomes.map((id, i) => {
+                    const b = BIOMES[id], tex = BIOME_TEXTURES[id] || BIOME_TEXTURES.catacombs;
+                    return (
+                        <button key={id} className="route route--biome" data-biome={id} data-autofocus={i === 0 ? true : undefined} onClick={() => engine.chooseBiome(id)}>
+                            <span className="route__swatch" aria-hidden="true" style={{ background: `linear-gradient(90deg, ${tex.floor[0]} 50%, ${tex.wall[1]} 50%)`, borderColor: tex.wall[2] }} />
+                            <span className="route__name">{b.name}</span>
+                            <span className="route__desc">{b.look}.</span>
+                            <span className="route__desc">{b.hazardText}</span>
+                            <span className="route__guardian">Guardian: {b.guardian}</span>
+                        </button>
+                    );
+                })}
+            </div>
+        </Modal>
+    );
+}
+
+const DOUBLE_CLICK_MS = 300;
+
+function Route({ nextLevel, offer, biomes, afterBiome }) {
+    return biomes && biomes.length
+        ? <BiomeStep key="biome" biomes={biomes} />
+        : <FloorStep key="floor" nextLevel={nextLevel} offer={offer} afterBiome={afterBiome} />;
+}
+
+function FloorStep({ nextLevel, offer, afterBiome }) {
+    const engine = getEngine();
+    // The tail of a double click on a biome card must not pick a floor as well
+    const [openedAt] = useState(() => performance.now());
+    const choose = id => { if (!afterBiome || performance.now() - openedAt > DOUBLE_CLICK_MS) engine.chooseRoute(id); };
     const routes = offer && offer.length ? offer : STANDARD_ROUTES;
     return (
         <Modal title={`The way to ${depthCode(nextLevel)} splits`} wide>
             <div className="routes">
                 {routes.map(r => (
-                    <button key={r.id} className={`route${r.danger ? ' route--danger' : ''}${r.kind === 'floor' ? ' route--floor' : ''}`} onClick={() => engine.chooseRoute(r.id)}>
+                    <button key={r.id} className={`route${r.danger ? ' route--danger' : ''}${r.kind === 'floor' ? ' route--floor' : ''}`} onClick={() => choose(r.id)}>
                         <span className="route__icon" aria-hidden="true">{r.icon}</span>
                         <span className="route__name">{r.name}</span>
                         <span className="route__desc">{r.desc}</span>
