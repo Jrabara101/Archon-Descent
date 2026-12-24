@@ -10,6 +10,7 @@ import {
     GUIDE_ENEMIES,
     GUIDE_INVENTORY,
     GUIDE_WIN,
+    guideWin,
 } from '../src/game/guideData.js';
 
 test('detectDefaultGuidePlatform prioritizes native Android and touch settings', () => {
@@ -50,6 +51,17 @@ test('controls, potions, enemies, inventory, and win sections are populated', ()
     assert.ok(GUIDE_INVENTORY.length >= 3);
     assert.equal(GUIDE_WIN.biomes.length, 4);
     assert.ok(GUIDE_WIN.loops.length >= 2);
+});
+
+test('the guide shows 4 biomes with the switch off and all 10 by tier with it on', () => {
+    assert.equal(guideWin(false), GUIDE_WIN);
+    const on = guideWin(true);
+    assert.equal(on.biomes.length, 10);
+    assert.deepEqual(on.biomes.map(b => b.step), [1, 2, 2, 3, 3, 4, 4, 5, 5, 6]);
+    assert.deepEqual([on.biomes[0].depths, on.biomes[2].depths, on.biomes[9].depths], ['B01–B05', 'B06–B10', 'B26+']);
+    assert.ok(on.biomes.every(b => b.name && b.guardian));
+    assert.ok(!/4 biomes|B20/.test(on.summary + on.loops.map(l => l.points.join(' ')).join(' ')), 'no old depths left over');
+    assert.ok(/4 biomes/.test(GUIDE_WIN.summary));
 });
 
 test('Android controls do not claim Android Back pauses or closes panels', () => {

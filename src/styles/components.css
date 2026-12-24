@@ -426,6 +426,13 @@ select {
 .guide__biome--forges { border-top-color: var(--biome-forges); }
 .guide__biome--drowned { border-top-color: #14b8a6; }
 .guide__biome--void { border-top-color: var(--biome-void); }
+.guide__biomes--tiers { grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); }
+.guide__biome--frostbound { border-top-color: #7dd3fc; }
+.guide__biome--fungal { border-top-color: #84cc16; }
+.guide__biome--hallowed { border-top-color: #fde68a; }
+.guide__biome--prism { border-top-color: #a5f3fc; }
+.guide__biome--storm { border-top-color: #60a5fa; }
+.guide__biome--flesh { border-top-color: #fb7185; }
 .guide__biome-step {
     display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 999px;
     background: var(--surface-2); color: var(--text-strong); font-size: var(--fs-xs); font-weight: 700;

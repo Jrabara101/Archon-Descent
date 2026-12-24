@@ -8,6 +8,9 @@ import {
     BLAST_BREAKS,
     resistsTile,
     spikePhase,
+    OBJECT_INFO,
+    codexTerrain,
+    turnsUntilOn,
     isSpikeDangerous,
 } from '../src/game/terrain.js';
 
@@ -37,6 +40,23 @@ test('tables: hazard costs, flammables, blast-breakables and info entries', () =
     assert.ok(BLAST_BREAKS.has(TILE.BREAKABLE) && BLAST_BREAKS.has(TILE.SECRET));
     for (const t of [3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 15]) assert.ok(TERRAIN_INFO[t]?.name && TERRAIN_INFO[t]?.desc, `info for ${t}`);
     for (const t of [0, 1, 9, 10]) assert.equal(TERRAIN_INFO[t], undefined, `no info for ${t}`);
+});
+
+test('every new tile and the crystal have a name and one sentence; the Codex lists them only with the switch on', () => {
+    for (let t = TILE.ICE; t <= TILE.FLESH; t++) {
+        assert.ok(TERRAIN_INFO[t]?.name, `name for ${t}`);
+        assert.match(TERRAIN_INFO[t].desc, /^[^.]+\.( [^.]+\.)?$/, `short effect for ${t}`);
+    }
+    assert.ok(OBJECT_INFO.crystal.name && OBJECT_INFO.crystal.desc);
+    const names = on => codexTerrain(on).map(([, i]) => i.name);
+    assert.equal(names(true).length, names(false).length + 10);
+    assert.ok(!names(false).includes('Slick ice') && !names(false).includes('Crystal'));
+    assert.ok(names(true).includes('Slick ice') && names(true).includes('Crystal'));
+});
+
+test('turnsUntilOn counts down through the warning', () => {
+    assert.deepEqual([0, 3, 4, 5].map(c => turnsUntilOn('beam', c)), [5, 2, 1, 0]);
+    assert.deepEqual([4, 5, 6, 7].map(c => turnsUntilOn('charged', c)), [2, 1, 0, 6]);
 });
 
 test('resistsTile: variants keep their native biome resistance (Iron Guardian rolled from a Lava Orc)', () => {

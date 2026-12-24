@@ -81,6 +81,20 @@ const mm = await page.evaluate(() => {
 });
 check('the minimap paints lava orange', mm[0] > 180 && mm[1] > 60 && mm[1] < 140 && mm[2] < 60, JSON.stringify(mm));
 
+// 4b. Each new tile has its own look on the minimap; an unseen plate passes for floor
+const marks = await page.evaluate(() => {
+    const g = window.game; window.__start();
+    const c = document.createElement('canvas'); c.width = c.height = 6; const ctx = c.getContext('2d');
+    const look = t => { ctx.clearRect(0, 0, 6, 6); g.drawMinimapTile(ctx, t, 2, 0, 0, 6); return c.toDataURL(); };
+    g.terrainPlates = { '0,0': { cd: 0, seen: true } };
+    const all = [1, 5, 7, 8, 11, 15, 16, 19, 20, 21, 22, 23, 24, 25, 26, 27].map(look);
+    const saved = g.destructibles; g.destructibles = [{ x: 0, y: 0, type: 'crystal', hp: 2 }]; all.push(look(4)); g.destructibles = saved;
+    g.terrainPlates = { '0,0': { cd: 0, seen: false } };
+    return { n: all.length, distinct: new Set(all).size, unseen: look(24) === all[0] };
+});
+check('every new tile has its own minimap mark', marks.distinct === marks.n, JSON.stringify(marks));
+check('an unseen plate is not on the minimap', marks.unseen, JSON.stringify(marks));
+
 // 5. Embers: spawned near lava normally, none with Reduce Motion
 const embers = await page.evaluate(() => {
     const g = window.game; window.__start();

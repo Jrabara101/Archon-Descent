@@ -16,7 +16,7 @@ import {
     GUIDE_POTIONS,
     GUIDE_ENEMIES,
     GUIDE_INVENTORY,
-    GUIDE_WIN,
+    guideWin,
 } from '../game/guideData.js';
 
 const TAB_ICONS = {
@@ -175,14 +175,15 @@ function CardGrid({ cards, footer }) {
     );
 }
 
-function WinTab() {
+function WinTab({ newBiomes }) {
+    const win = guideWin(newBiomes);
     return (
         <div className="guide__section">
-            <p className="guide__summary">{GUIDE_WIN.summary}</p>
-            <ol className="guide__biomes" aria-label="Four biomes and floor guardians">
-                {GUIDE_WIN.biomes.map((b, i) => (
+            <p className="guide__summary">{win.summary}</p>
+            <ol className={`guide__biomes${newBiomes ? ' guide__biomes--tiers' : ''}`} aria-label={newBiomes ? 'Biomes by tier and their floor guardians' : 'Four biomes and floor guardians'}>
+                {win.biomes.map((b, i) => (
                     <li key={b.id} className={`guide__biome guide__biome--${b.id}`}>
-                        <span className="guide__biome-step num">{i + 1}</span>
+                        <span className="guide__biome-step num">{b.step || i + 1}</span>
                         <div>
                             <strong className="guide__biome-name">{b.name}</strong>
                             <span className="guide__biome-depths num">{b.depths}</span>
@@ -192,7 +193,7 @@ function WinTab() {
                 ))}
             </ol>
             <div className="guide__cards">
-                {GUIDE_WIN.loops.map(card => (
+                {win.loops.map(card => (
                     <article key={card.title} className="guide__card">
                         <h3 className="guide__card-title">
                             <span aria-hidden="true">{card.icon}</span> {card.title}
@@ -311,7 +312,7 @@ export default function HowToPlayModal({ preRun = false, classType = 'warrior', 
                 )}
                 {tab === 'enemies' && <CardGrid cards={GUIDE_ENEMIES} />}
                 {tab === 'inventory' && <CardGrid cards={GUIDE_INVENTORY} footer={rarityStrip} />}
-                {tab === 'win' && <WinTab />}
+                {tab === 'win' && <WinTab newBiomes={!!(engine && engine.newBiomesOn && engine.newBiomesOn())} />}
             </div>
         </Modal>
     );

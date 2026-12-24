@@ -46,8 +46,21 @@ export const TERRAIN_INFO = {
     17: { name: 'Rift pad', desc: 'Step on it to arrive at the pad with the same mark.' },
     18: { name: 'Mine rail', desc: 'Ore carts roll along it. Arrows on a junction show where carts turn.' },
     19: { name: 'Slick ice', desc: 'Slides you onward until something stops you. Fire melts it.' },
-    21: { name: 'Shallow water', desc: 'Ankle-deep water.' },
+    20: { name: 'Tall grass', desc: 'Hides whoever stands in it from more than 2 tiles away. Burns.' },
+    21: { name: 'Shallow water', desc: 'Puts out anyone burning. Lightning runs through it.' },
+    22: { name: 'Oil slick', desc: 'Any fire sets the whole slick alight at once.' },
+    23: { name: 'Rubble', desc: 'Slow going: a step here costs an extra turn.' },
+    24: { name: 'Arrow plate', desc: 'Fires a bolt from the wall at the first one in line.' },
+    25: { name: 'Light beam', desc: 'Burns whoever stands in it while it is lit.' },
+    26: { name: 'Charged tile', desc: 'Lightning strikes everyone on it every few turns.' },
+    27: { name: 'Living flesh', desc: 'Heals the foes standing on it. Fire burns it away.' },
 };
+
+// The Codex terrain page: [key, info] pairs. The stage 3 terrain shows only while the switch is on.
+export function codexTerrain(newTerrain = false) {
+    const list = Object.entries(TERRAIN_INFO).filter(([t]) => newTerrain || Number(t) < TILE.ICE);
+    return newTerrain ? [...list, ['crystal', OBJECT_INFO.crystal]] : list;
+}
 
 // Extra path cost, in tiles, for stepping onto a hazard. Currents cost nothing.
 export const HAZARD_PATH_COST = { 5: 3, 7: 6, 8: 2, 19: 2, 23: 1, 24: 4, 25: 5, 26: 5 };
@@ -72,6 +85,22 @@ export function terrainPhase(kind, clock) {
     const p = PHASES[kind];
     const t = (clock || 0) % (p.off + p.warn + p.on);
     return t < p.off ? 'off' : t < p.off + p.warn ? 'warn' : 'on';
+}
+
+// Turns until the next strike; 0 while it is on.
+export function turnsUntilOn(kind, clock) {
+    let n = 0;
+    while (terrainPhase(kind, (clock || 0) + n) !== 'on') n++;
+    return n;
+}
+
+// "Lit now.", "Lights in 2 turns.", "Dark now." and the like, for the inspect label.
+const PHASE_WORDS = { beam: ['Dark now.', 'Lights', 'Lit now.'], charged: ['Quiet now.', 'Arcs', 'Arcing now.'] };
+const inTurns = n => `in ${n} turn${n === 1 ? '' : 's'}.`;
+
+function phaseText(kind, clock) {
+    const phase = terrainPhase(kind, clock), [off, verb, on] = PHASE_WORDS[kind];
+    return phase === 'off' ? off : phase === 'on' ? on : `${verb} ${inTurns(turnsUntilOn(kind, clock))}`;
 }
 
 export function resistsTile(actor, tile) {
@@ -239,6 +268,12 @@ export const terrainMethods = {
             const phase = spikePhase(this.trapStates && this.trapStates[`${x},${y}`]);
             const when = phase === 'up' ? 'Up now.' : phase === 'warn' ? 'Rising next turn.' : 'Down now.';
             return { name: info.name, desc: `${info.desc} ${when}` };
+        }
+        if (this.fog[y][x] === 2) {
+            const now = tile === TILE.BEAM ? phaseText('beam', this.terrainClock)
+                : tile === TILE.CHARGED ? phaseText('charged', this.terrainClock)
+                    : tile === TILE.PLATE ? (this.terrainPlates[`${x},${y}`].cd > 0 ? `Ready ${inTurns(this.terrainPlates[`${x},${y}`].cd)}` : 'Ready now.') : '';
+            if (now) return { name: info.name, desc: `${info.desc} ${now}` };
         }
         return { name: info.name, desc: info.desc };
     },

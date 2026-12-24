@@ -964,11 +964,28 @@ export const renderMethods = {
             ctx.fillStyle = '#14b8a6'; ctx.fillRect(px, py + s * 0.3, s, Math.max(1, s * 0.4));
         } else if (t === 16) { // cracked bridge: dashed
             ctx.fillStyle = '#a16207'; ctx.fillRect(px, py, Math.max(1, s / 2), Math.max(1, s / 2)); ctx.fillRect(px + s / 2, py + s / 2, Math.max(1, s / 2), Math.max(1, s / 2));
+        } else if (t >= TILE.ICE && t <= TILE.FLESH) {
+            this.drawMinimapTerrain(ctx, t, px, py, s, scale);
         } else if (t === 4) { // floor objects
             const d = this.destructibles.find(o => o.x === Math.round(px / scale) && o.y === Math.round(py / scale));
             if (d && d.type === 'brazier') { ctx.fillStyle = d.lit ? '#facc15' : '#78716c'; ctx.fillRect(px, py, s, s); }
+            else if (d && d.type === 'crystal') { ctx.fillStyle = '#a5f3fc'; ctx.beginPath(); ctx.moveTo(px + s / 2, py); ctx.lineTo(px + s, py + s); ctx.lineTo(px, py + s); ctx.closePath(); ctx.fill(); }
             else if (d && d.type === 'ward_pillar') { ctx.fillStyle = '#ef4444'; ctx.fillRect(px, py, s, s); }
         }
+    },
+
+    // Stage 3 terrain on the minimap: a colour and a mark each.
+    drawMinimapTerrain(ctx, t, px, py, s, scale) {
+        const box = (c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(px + s * x, py + s * y, Math.max(1, s * w), Math.max(1, s * h)); };
+        if (t === TILE.ICE) { box('#bae6fd', 0, 0, 1, 1); box('#ffffff', 0.35, 0.35, 0.3, 0.3); }
+        else if (t === TILE.GRASS) { box('#65a30d', 0.1, 0, 0.25, 1); box('#65a30d', 0.6, 0, 0.25, 1); }
+        else if (t === TILE.SHALLOW) { box('#0ea5e9', 0, 0.15, 1, 0.25); box('#0ea5e9', 0, 0.6, 1, 0.25); }
+        else if (t === TILE.OIL) { box('#0c0a12', 0, 0, 1, 1); box('#a78bfa', 0.55, 0.15, 0.3, 0.3); }
+        else if (t === TILE.RUBBLE) { box('#a8a29e', 0.05, 0.55, 0.4, 0.4); box('#a8a29e', 0.55, 0.1, 0.4, 0.4); }
+        else if (t === TILE.BEAM) { box('#fde68a', 0.35, 0, 0.3, 1); }
+        else if (t === TILE.CHARGED) { box('#1e3a8a', 0, 0, 1, 1); box('#93c5fd', 0.35, 0.1, 0.3, 0.8); }
+        else if (t === TILE.FLESH) { box('#be123c', 0, 0, 1, 1); box('#fda4af', 0.1, 0.4, 0.8, 0.2); }
+        else if (t === TILE.PLATE && this.plateKnown(Math.round(px / scale), Math.round(py / scale))) { ctx.strokeStyle = '#fca5a5'; ctx.lineWidth = 1; ctx.strokeRect(px + 0.5, py + 0.5, s - 1, s - 1); }
     },
 
     // Lantern Labyrinth: an eye on the rim of your light, pointing at the hidden Watcher.

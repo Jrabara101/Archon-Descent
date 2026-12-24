@@ -9,7 +9,7 @@ import { arsenalFor, ARSENAL_DB } from '../game/arsenalData.js';
 import { ENCHANTS, REACTIONS } from '../game/anvilData.js';
 import { BLACK_MARKET_ITEMS, COLLAR_ITEMS, ROTATING_SUPPLIES, BEASTMASTER_SUPPLIES } from '../game/merchantData.js';
 import { MAX_TIER } from '../game/skillData.js';
-import { TERRAIN_INFO } from '../game/terrain.js';
+import { codexTerrain } from '../game/terrain.js';
 
 const TABS = [
     { id: 'bestiary', label: 'Bestiary' },
@@ -35,8 +35,18 @@ const TERRAIN_REACTIONS = [
     'Currents carry anyone, foes included.',
 ];
 
+const NEW_TERRAIN_REACTIONS = [
+    'Fire burns tall grass and living flesh, and melts ice into shallow water.',
+    'Oil goes up all at once, and only once.',
+    'Water stops fire in a cloud of steam that hides you like smoke.',
+    'Lightning from charged tiles runs through any water joined to them.',
+    'Explosions clear rubble and shatter crystals.',
+];
+
 function TerrainCodex({ meta, engine }) {
-    const tiles = Object.entries(TERRAIN_INFO);
+    const fresh = !!(engine && engine.newBiomesOn && engine.newBiomesOn());
+    const tiles = codexTerrain(fresh);
+    const reactions = fresh ? [...TERRAIN_REACTIONS, ...NEW_TERRAIN_REACTIONS] : TERRAIN_REACTIONS;
     const floors = engine && engine.floorRegistry ? engine.floorRegistry() : [];
     const seen = (meta && meta.floorsSeen) || [];
     return (
@@ -72,7 +82,7 @@ function TerrainCodex({ meta, engine }) {
             </div>
             <h3 className="codex-section__title">Reactions</h3>
             <ul className="codex-list">
-                {TERRAIN_REACTIONS.map(line => <li key={line}>{line}</li>)}
+                {reactions.map(line => <li key={line}>{line}</li>)}
             </ul>
             <h3 className="codex-section__title">Who ignores what</h3>
             <p className="muted">Lava Orcs and Fire Elementals ignore lava. Void foes and Hex Weavers ignore webs. Drowned foes are not carried by currents. Bosses ignore all hazards.</p>

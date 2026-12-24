@@ -3,6 +3,7 @@
 // Engine-accurate reference for both PC (web) and Android (touch) players.
 // ============================================================================
 import { BIOME_INFO, BIOME_ORDER, ALL_CLASSES } from './data.js';
+import { ALL_BIOMES, BIOMES, TIERS, TIER_FLOORS } from './biomes.js';
 import { SKILL_DB, starterKit } from './skillData.js';
 
 export function detectDefaultGuidePlatform({ isNative = false, touchControls = 'auto', coarsePointer = false } = {}) {
@@ -234,3 +235,25 @@ export const GUIDE_WIN = {
         },
     ],
 };
+
+// The "How to win" page. With the new biomes on: all 10, in tiers, and the deeper road to the Void.
+const pad = n => `B${String(n).padStart(2, '0')}`;
+const tierDepths = tier => (tier === TIERS.length - 1 ? `${pad(tier * TIER_FLOORS + 1)}+` : `${pad(tier * TIER_FLOORS + 1)}–${pad((tier + 1) * TIER_FLOORS)}`);
+
+const GUIDE_WIN_NEW = {
+    summary: 'Fight your way down through 6 biomes to Depth B30 and defeat the Void Archon Prime — or keep descending as deep as your build can survive.',
+    biomes: ALL_BIOMES.map(id => ({ id, name: BIOMES[id].name, guardian: BIOMES[id].guardian, step: BIOMES[id].tier + 1, depths: tierDepths(BIOMES[id].tier) })),
+    loops: GUIDE_WIN.loops.map((card, i) => (i > 0 ? card : {
+        ...card,
+        points: [
+            card.points[0],
+            'Every 5th depth is a sealed Floor Guardian arena — slay the Guardian to unseal the stairs and claim a Legendary drop + Relic.',
+            'After a Guardian the road forks: pick one of two biomes for the next five floors. Every road ends in the Void.',
+            'Defeating Void Archon Prime at B30 completes the Descent epilogue; you can keep delving infinitely afterward.',
+        ],
+    })),
+};
+
+export function guideWin(newBiomes = false) {
+    return newBiomes ? GUIDE_WIN_NEW : GUIDE_WIN;
+}
