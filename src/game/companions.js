@@ -215,8 +215,9 @@ export const companionMethods = {
         );
         const next = path[0];
         if (!next || (next.x === goal.x && next.y === goal.y) || (next.x === this.player.x && next.y === this.player.y)) return false;
+        const from = { x: c.x, y: c.y };
         c.x = next.x; c.y = next.y;
-        this.enterTile(c);
+        this.enterTile(c, { from });
         return true;
     },
 
@@ -244,8 +245,9 @@ export const companionMethods = {
         }
         if (!best) return false;
         this.spawnFootstepDust(c.x, c.y);
+        const from = { x: c.x, y: c.y };
         c.x = best.x; c.y = best.y;
-        this.enterTile(c);
+        this.enterTile(c, { from });
         return true;
     },
 

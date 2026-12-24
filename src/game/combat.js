@@ -2,7 +2,7 @@ import { CAPTIVE_BARKS, CAPTIVE_CLASS_BARKS, CAPTIVE_ACT_LINES, CLASS_WALL_VERBS
 import { biomeChoices } from './biomes.js';
 import { sfx, music } from './audio.js';
 import { AStar } from './astar.js';
-import { FLAMMABLE_TILES, BLAST_BREAKS, PUSH_LANDING } from './terrain.js';
+import { TILE, FLAMMABLE_TILES, BLAST_BREAKS, PUSH_LANDING } from './terrain.js';
 import { computeHit, hazardScale, scaleMinion } from './progression.js';
 import { ENCHANT_MAP, UNDEAD_KEYS, findReaction } from './anvilData.js';
 
@@ -634,7 +634,7 @@ export const combatMethods = {
                 const tx = x + dx, ty = y + dy;
                 if (tx < 0 || tx >= this.mapWidth || ty < 0 || ty >= this.mapHeight) continue;
                 const t = this.map[ty][tx];
-                if (FLAMMABLE_TILES.has(t) || this.flammableObjectAt(tx, ty)) this.igniteTile(tx, ty, 'an exploding barrel');
+                if (t === TILE.ICE || FLAMMABLE_TILES.has(t) || this.flammableObjectAt(tx, ty)) this.igniteTile(tx, ty, 'an exploding barrel');
                 else if (t === 4 && BLAST_BREAKS.has(t)) this.breakDestructibleAt(tx, ty, null); // null: a blast, not a bump
                 else if (t === 9 && BLAST_BREAKS.has(t)) this.openSecretWallAt(tx, ty);
             }
@@ -738,11 +738,12 @@ export const combatMethods = {
             const next = path[0];
             if (next && !(next.x === this.player.x && next.y === this.player.y) && !this.allies.some(a => a.x === next.x && a.y === next.y)) {
                 const isDiag = next.x !== enemy.x && next.y !== enemy.y;
+                const from = { x: enemy.x, y: enemy.y };
                 enemy.x = next.x; enemy.y = next.y;
                 if (isDiag) enemy.diagDebt = (enemy.diagDebt || 0) + 4;
                 walked = true;
                 this.checkPlayerTrapTrigger(enemy);
-                this.enterTile(enemy);
+                this.enterTile(enemy, { from });
             }
         }
         if (!walked && --s.wait <= 0) {
@@ -955,9 +956,10 @@ export const combatMethods = {
                 if (best) {
                     const isDiag = best.x !== enemy.x && best.y !== enemy.y;
                     this.spawnFootstepDust(enemy.x, enemy.y);
+                    const from = { x: enemy.x, y: enemy.y };
                     enemy.x = best.x; enemy.y = best.y;
                     if (isDiag) enemy.diagDebt = (enemy.diagDebt || 0) + 4;
-                    this.enterTile(enemy);
+                    this.enterTile(enemy, { from });
                 }
                 return;
             }
@@ -1100,10 +1102,11 @@ export const combatMethods = {
                 if ((this.player.x !== next.x || this.player.y !== next.y) && !this.allies.some(a => a.x === next.x && a.y === next.y)) {
                     const isDiag = next.x !== enemy.x && next.y !== enemy.y;
                     this.spawnFootstepDust(enemy.x, enemy.y);
+                    const from = { x: enemy.x, y: enemy.y };
                     enemy.x = next.x; enemy.y = next.y;
                     if (isDiag) enemy.diagDebt = (enemy.diagDebt || 0) + 4;
                     this.checkPlayerTrapTrigger(enemy);
-                    this.enterTile(enemy);
+                    this.enterTile(enemy, { from });
                 }
             }
         }
@@ -1120,10 +1123,11 @@ export const combatMethods = {
         if (this.enemies.some(e => e !== enemy && !e.dying && e.x === next.x && e.y === next.y)) return false;
         const isDiag = next.x !== enemy.x && next.y !== enemy.y;
         this.spawnFootstepDust(enemy.x, enemy.y);
+        const from = { x: enemy.x, y: enemy.y };
         enemy.x = next.x; enemy.y = next.y;
         if (isDiag) enemy.diagDebt = (enemy.diagDebt || 0) + 4;
         this.checkPlayerTrapTrigger(enemy);
-        this.enterTile(enemy);
+        this.enterTile(enemy, { from });
         return true;
     },
 
@@ -1208,7 +1212,7 @@ export const combatMethods = {
                     (x, y) => this.map[y][x] === 6, undefined,
                     { allowDiagonal: true, isCornerSolid: (x, y) => this.isDiagonalCornerSolid(x, y), tileCost: this.hazardPathCost(a) }
                 );
-                if (path.length > 0 && !(path[0].x === leader.x && path[0].y === leader.y) && !(path[0].x === this.player.x && path[0].y === this.player.y)) { a.x = path[0].x; a.y = path[0].y; this.enterTile(a); }
+                if (path.length > 0 && !(path[0].x === leader.x && path[0].y === leader.y) && !(path[0].x === this.player.x && path[0].y === this.player.y)) { const from = { x: a.x, y: a.y }; a.x = path[0].x; a.y = path[0].y; this.enterTile(a, { from }); }
             }
         }
         if (this.isCompanionLeading && this.isCompanionLeading() && this.heroAiTurn) {
@@ -1336,10 +1340,11 @@ export const combatMethods = {
             || this.enemies.some(e => !e.dying && e.x === nx && e.y === ny)
             || (this.allies || []).some(a => a.x === nx && a.y === ny);
         if (taken) return 'blocked';
+        const from = { x: actor.x, y: actor.y };
         actor.x = nx; actor.y = ny;
         if (this.spawnFootstepDust) this.spawnFootstepDust(nx, ny);
         if (!actor.type) this.checkPlayerTrapTrigger(actor);
-        this.enterTile(actor);
+        this.enterTile(actor, { from });
         return 'moved';
     },
 
@@ -1826,13 +1831,13 @@ export const combatMethods = {
             swapAlly.x = prevX;
             swapAlly.y = prevY;
             this.logMessage(`You swap places with ${swapAlly.name}.`, 'log-system');
-            this.enterTile(swapAlly);
+            this.enterTile(swapAlly, { from: { x: targetX, y: targetY } });
         }
         this.playStepFor(this.map[targetY][targetX]);
 
         const steppedTile = this.map[targetY][targetX];
         if (steppedTile !== 12 && steppedTile !== 13 && steppedTile !== 14) {
-            this.enterTile(this.player); // hazards, and floor rules (pads, cracks, puffcaps) on any tile
+            this.enterTile(this.player, { from: { x: prevX, y: prevY } }); // hazards, and floor rules (pads, cracks, puffcaps) on any tile
         } else if (steppedTile === 12) {
             const link = this.switchLinks && this.switchLinks[`${targetX},${targetY}`];
             if (link && this.map[link.y] && this.map[link.y][link.x] === 6) {
@@ -1854,10 +1859,11 @@ export const combatMethods = {
             }
         }
 
-        const ambush = this.ambushTriggers.find(t => !t.spawned && t.x === targetX && t.y === targetY);
+        const landed = t => !t.spawned && ((t.x === targetX && t.y === targetY) || (steppedTile === TILE.ICE && t.x === this.player.x && t.y === this.player.y));
+        const ambush = this.ambushTriggers.find(landed);
         if (ambush) this.spawnAmbush(ambush);
 
-        const horde = this.hordeTriggers.find(t => !t.spawned && t.x === targetX && t.y === targetY);
+        const horde = this.hordeTriggers.find(landed);
         if (horde) this.startHorde(horde);
 
         const isDiagStep = stepDx !== 0 && stepDy !== 0;

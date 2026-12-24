@@ -194,6 +194,7 @@ export const generationMethods = {
 
             if (!isBossFloor && !isCamp && Math.random() < 0.30) this.spawnLoreScrap();
             this.maybeSpawnBlackMarket({ isCamp, isBossFloor }); // after the lore scrap, so the stall avoids it
+            this.settleIce(); // once everything that can stop a slide is in place
 
             if (!isBossFloor && !isCamp && Math.random() < 0.4) {
                 const b = BOUNTY_POOL[Math.floor(Math.random() * BOUNTY_POOL.length)];
@@ -413,11 +414,7 @@ export const generationMethods = {
                 if (Math.random() < 0.3) {
                     const tx = r.x + 1 + Math.floor(Math.random() * (r.w - 2));
                     const ty = r.y + 1 + Math.floor(Math.random() * (r.h - 2));
-                    const biome = this.textures.currentBiome;
-                    if (biome === 'forges' && Math.random() < 0.5) this.placeLavaPatch(tx, ty);
-                    else if (biome === 'void' && Math.random() < 0.5) this.placeWebPatch(tx, ty);
-                    else if (biome === 'drowned' && Math.random() < 0.7) this.placeCurrent(tx, ty);
-                    else this.placeSpike(tx, ty);
+                    this.placeBiomeHazard(tx, ty, 'room');
                 }
                 if (Math.random() < 0.3) this.spawnChest(r.cx, r.cy);
                 if (Math.random() < 0.12 && this.captives.length === 0) {
@@ -450,6 +447,7 @@ export const generationMethods = {
         this.placeClassLockedWall();
         this.placeChasm(rooms);
         this.addVerticalShaft(rooms);
+        this.placeBiomeFeatures(rooms);
     },
 
     // [new] 
@@ -761,14 +759,10 @@ export const generationMethods = {
             this.destructibles.forEach(d => { this.map[d.y][d.x] = 1; });
             this.destructibles = [];
         }
-        const cavernBiome = this.textures.currentBiome;
         for (let i = 0; i < trapCount && idx < shuffled.length; i++, idx++) {
             const c = shuffled[idx];
             if (this.map[c.y][c.x] === 1) {
-                if (cavernBiome === 'forges' && Math.random() < 0.4) this.placeLavaPatch(c.x, c.y);
-                else if (cavernBiome === 'void' && Math.random() < 0.4) this.placeWebPatch(c.x, c.y);
-                else if (cavernBiome === 'drowned' && Math.random() < 0.6) this.placeCurrent(c.x, c.y);
-                else this.placeSpike(c.x, c.y);
+                this.placeBiomeHazard(c.x, c.y, 'cavern');
             }
         }
         for (let i = 0; i < chestCount && idx < shuffled.length; i++, idx++) {
@@ -791,6 +785,7 @@ export const generationMethods = {
             const cc = shuffled[shuffled.length - 2];
             if (this.map[cc.y][cc.x] === 1) this.captives.push({x: cc.x, y: cc.y, icon: '🧑‍🦯', rescued: false});
         }
+        this.placeBiomeFeatures();
     },
 
     // [old] 
@@ -820,17 +815,13 @@ export const generationMethods = {
         }
 
         // Hazard patches scattered near the outer ring - themed to the current biome
-        const arenaBiome = this.textures.currentBiome;
         for (let i = 0; i < 14; i++) {
             const angle = Math.random() * Math.PI * 2;
             const pr = radius * (0.75 + Math.random() * 0.2);
             const px = Math.round(cx + Math.cos(angle) * pr);
             const py = Math.round(cy + Math.sin(angle) * pr);
             if (px >= 0 && px < this.mapWidth && py >= 0 && py < this.mapHeight && this.map[py][px] === 1) {
-                if (arenaBiome === 'forges') this.map[py][px] = 7;
-                else if (arenaBiome === 'void') this.map[py][px] = 8;
-                else if (arenaBiome === 'drowned') this.placeCurrent(px, py, 2);
-                else this.placeSpike(px, py);
+                this.placeBiomeHazard(px, py, 'arena');
             }
         }
 
@@ -1184,6 +1175,10 @@ export const generationMethods = {
     // [old] 
     placeLavaPatch(x, y) {
         [{x,y},{x:x+1,y},{x:x-1,y},{x,y:y+1}].forEach(c => { if (this.map[c.y] && this.map[c.y][c.x] === 1) this.map[c.y][c.x] = 7; });
+        // Lava melts the ice around it
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+            if (Math.abs(dx) + Math.abs(dy) <= 2) this.meltIce(x + dx, y + dy);
+        }
     },
 
     // [old] 

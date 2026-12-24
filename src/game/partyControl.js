@@ -4,6 +4,7 @@
 // ============================================================================
 import { sfx } from './audio.js';
 import { AStar } from './astar.js';
+import { TILE } from './terrain.js';
 import { COMPANION_DB, GAUGE_MAX, SKILL_UNLOCK_LEVEL, ULT_UNLOCK_LEVEL, isEvolved, loyaltyState } from './companionData.js';
 import { computeCameraTarget, clampFreeCamera, computeViewTiles, ZOOM_DEFAULT } from './cameraZoom.js';
 import {
@@ -255,18 +256,18 @@ export const partyControlMethods = {
             this.player.x = prevX;
             this.player.y = prevY;
             this.logMessage(`${c.name} swaps places with you.`, 'log-system');
-            this.enterTile(this.player);
+            this.enterTile(this.player, { from: { x: targetX, y: targetY } });
         } else if (swapAlly) {
             swapAlly.x = prevX;
             swapAlly.y = prevY;
             this.logMessage(`${c.name} swaps places with ${swapAlly.name}.`, 'log-system');
-            this.enterTile(swapAlly);
+            this.enterTile(swapAlly, { from: { x: targetX, y: targetY } });
         }
         sfx.playStep();
 
         const steppedTile = this.map[targetY][targetX];
         if (steppedTile !== 12 && steppedTile !== 13 && steppedTile !== 14) {
-            this.enterTile(c); // hazards, and floor rules (pads, cracks, puffcaps) on any tile
+            this.enterTile(c, { from: { x: prevX, y: prevY } }); // hazards, and floor rules (pads, cracks, puffcaps) on any tile
         } else if (steppedTile === 12) {
             const link = this.switchLinks && this.switchLinks[`${targetX},${targetY}`];
             if (link && this.map[link.y] && this.map[link.y][link.x] === 6) {
@@ -288,9 +289,10 @@ export const partyControlMethods = {
             }
         }
 
-        const ambush = (this.ambushTriggers || []).find(t => !t.spawned && t.x === targetX && t.y === targetY);
+        const landed = t => !t.spawned && ((t.x === targetX && t.y === targetY) || (steppedTile === TILE.ICE && t.x === c.x && t.y === c.y));
+        const ambush = (this.ambushTriggers || []).find(landed);
         if (ambush && this.spawnAmbush) this.spawnAmbush(ambush);
-        const horde = (this.hordeTriggers || []).find(t => !t.spawned && t.x === targetX && t.y === targetY);
+        const horde = (this.hordeTriggers || []).find(landed);
         if (horde && this.startHorde) this.startHorde(horde);
 
         const isDiagStep = stepDx !== 0 && stepDy !== 0;
@@ -387,7 +389,7 @@ export const partyControlMethods = {
         const safeTile = (x, y) => {
             if (x < 0 || x >= this.mapWidth || y < 0 || y >= this.mapHeight) return false;
             const t = this.map[y]?.[x];
-            if (t !== 1 && t !== 3 && t !== 8 && t !== 12) return false;
+            if (t !== 1 && t !== 3 && t !== 8 && t !== 12 && t !== TILE.SHALLOW) return false;
             if (this.player && this.player.x === x && this.player.y === y) return false;
             if (this.enemies && this.enemies.some(e => !e.dying && e.x === x && e.y === y)) return false;
             if (this.allies && this.allies.some(a => a.x === x && a.y === y)) return false;
@@ -442,9 +444,10 @@ export const partyControlMethods = {
         if (next.x === target.x && next.y === target.y) return false;
         if (actor !== this.player && this.player && next.x === this.player.x && next.y === this.player.y) return false;
         if ((this.allies || []).some(a => a !== actor && a.x === next.x && a.y === next.y)) return false;
+        const from = { x: actor.x, y: actor.y };
         actor.x = next.x;
         actor.y = next.y;
-        this.enterTile(actor);
+        this.enterTile(actor, { from });
         return true;
     },
 
@@ -524,9 +527,10 @@ export const partyControlMethods = {
         if (!isHero && this.player && next.x === this.player.x && next.y === this.player.y) return false;
         if ((this.allies || []).some(a => a !== actor && a.x === next.x && a.y === next.y)) return false;
         if ((this.enemies || []).some(e => !e.dying && e.x === next.x && e.y === next.y)) return false;
+        const from = { x: actor.x, y: actor.y };
         actor.x = next.x;
         actor.y = next.y;
-        this.applyRoamerStep(actor, isHero);
+        this.applyRoamerStep(actor, isHero, from);
         return true;
     },
 
@@ -609,7 +613,7 @@ export const partyControlMethods = {
         return this.followTarget(actor, this.getActiveLeader());
     },
 
-    applyRoamerStep(actor, isHero) {
+    applyRoamerStep(actor, isHero, from = null) {
         const memberId = isHero ? 'hero' : actor.cid;
         const name = isHero ? capClass(this.player.classType) : actor.name;
         const tx = actor.x, ty = actor.y;
@@ -640,6 +644,8 @@ export const partyControlMethods = {
             this.applyStatus(actor, 'chill', 2);
             this.logMessage(`${name} tangles in sticky webs!`, 'log-system');
             this.recordPartyIncident(memberId, 'hazard', { reason: `${name} is caught in sticky webs!`, x: tx, y: ty });
+        } else if (steppedTile >= TILE.ICE) {
+            this.enterTile(actor, { from }); // stage 3 terrain follows the shared rule
         }
 
         const ambush = (this.ambushTriggers || []).find(t => !t.spawned && t.x === tx && t.y === ty);

@@ -1,5 +1,5 @@
 import { itemIconKey } from './iconArt.js';
-import { spikePhase } from './terrain.js';
+import { TILE, spikePhase } from './terrain.js';
 import { COMPANION_DB, isEvolved } from './companionData.js';
 import { computeViewTiles, computeCameraTarget, clampFreeCamera, zoomAnchoredCamera } from './cameraZoom.js';
 

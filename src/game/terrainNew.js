@@ -1,0 +1,308 @@
+// Stage 3 terrain: slick ice, and the walk planner that knows about slides.
+// Tiles and shared rules live in terrain.js; this mixin holds what the new tiles do.
+import { TILE, resistsTile } from './terrain.js';
+
+const DIRS8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+const DIRS4 = DIRS8.slice(0, 4);
+
+export const ICE_PATCHES = [4, 7];      // per floor
+export const ICE_PATCH_SIZE = [6, 12];  // tiles
+export const ARENA_ICE_SIZE = [3, 5];
+export const NEW_HAZARD_CHANCE = 0.5;   // a trap spot in a new biome's arena is its own hazard
+const SLIDE_LIMIT = 60;
+
+// The hazard rolled at a trap spot in the four old biomes. These chances are the ones the game always had.
+const OLD_HAZARD = {
+    forges: { room: 0.5, cavern: 0.4 },
+    void: { room: 0.5, cavern: 0.4 },
+    drowned: { room: 0.7, cavern: 0.6 },
+};
+// Never slid onto: solid tiles, the stairs, and tiles that act only when stepped on
+const SLIDE_STOPS = new Set([TILE.WALL, TILE.STAIRS, TILE.BREAKABLE, TILE.VAULT_DOOR, TILE.SECRET, TILE.CLASS_WALL, TILE.SWITCH, TILE.LADDER_DOWN, TILE.LADDER_UP]);
+const WALK_BLOCK = new Set([TILE.WALL, TILE.BREAKABLE, TILE.VAULT_DOOR, TILE.SECRET, TILE.CLASS_WALL]);
+
+const rnd = ([lo, hi]) => lo + Math.floor(Math.random() * (hi - lo + 1));
+const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+
+export const terrainNewMethods = {
+    // ---------------------------------------------------------------- placement
+
+    // One trap spot, themed to the biome. where: 'room' | 'cavern' | 'arena'. The old biomes keep
+    // their exact chances and Math.random calls, so seeded floors never change.
+    placeBiomeHazard(x, y, where = 'room') {
+        const biome = this.textures.currentBiome;
+        const arena = where === 'arena';
+        const odds = OLD_HAZARD[biome];
+        if (odds && (arena || Math.random() < odds[where])) {
+            if (biome === 'forges') { if (arena) this.map[y][x] = TILE.LAVA; else this.placeLavaPatch(x, y); }
+            else if (biome === 'void') { if (arena) this.map[y][x] = TILE.WEB; else this.placeWebPatch(x, y); }
+            else if (arena) this.placeCurrent(x, y, 2);
+            else this.placeCurrent(x, y);
+            return;
+        }
+        if (arena && biome === 'frostbound' && Math.random() < NEW_HAZARD_CHANCE) { this.placeBlob(x, y, TILE.ICE, rnd(ARENA_ICE_SIZE)); return; }
+        this.placeSpike(x, y);
+    },
+
+    // The biome's own hazard, spread over a finished floor. Does nothing in the old biomes.
+    placeBiomeFeatures(rooms = null) {
+        if (this.textures.currentBiome === 'frostbound') this.scatterBlobs(TILE.ICE, rnd(ICE_PATCHES), ICE_PATCH_SIZE, rooms);
+    },
+
+    // Plain, empty floor that nothing stands on or waits at, away from the start and the stairs.
+    isOpenGround(x, y) {
+        if (!this.map[y] || this.map[y][x] !== TILE.FLOOR) return false;
+        const p = { x, y };
+        if (cheb(p, this.player) <= 1 || (this.stairs && cheb(p, this.stairs) <= 1)) return false;
+        const at = o => o.x === x && o.y === y;
+        return ![this.enemies, this.chests, this.shrines, this.itemsOnGround, this.captives, this.ambushTriggers, this.hordeTriggers].some(l => (l || []).some(at));
+    },
+
+    // Grow a patch of `tile` over open ground from (x, y). Returns the tiles it covers.
+    placeBlob(x, y, tile, size, bounds = null) {
+        const inside = (cx, cy) => !bounds || (cx >= bounds.x && cx < bounds.x + bounds.w && cy >= bounds.y && cy < bounds.y + bounds.h);
+        const cells = [];
+        const edge = [[x, y]];
+        while (edge.length && cells.length < size) {
+            const [cx, cy] = edge.splice(Math.floor(Math.random() * edge.length), 1)[0];
+            if (!inside(cx, cy) || !this.isOpenGround(cx, cy)) continue;
+            this.map[cy][cx] = tile;
+            cells.push({ x: cx, y: cy });
+            for (const [dx, dy] of DIRS4) edge.push([cx + dx, cy + dy]);
+        }
+        return cells;
+    },
+
+    // An open spot in a random room (dungeons) or anywhere on the floor (caverns), or null.
+    randomOpenGround(rooms = null) {
+        for (let i = 0; i < 120; i++) {
+            const r = rooms && rooms.length ? rooms[Math.floor(Math.random() * rooms.length)] : { x: 1, y: 1, w: this.mapWidth - 2, h: this.mapHeight - 2 };
+            const x = r.x + Math.floor(Math.random() * r.w), y = r.y + Math.floor(Math.random() * r.h);
+            if (this.isOpenGround(x, y)) return { x, y, room: rooms ? r : null };
+        }
+        return null;
+    },
+
+    scatterBlobs(tile, count, size, rooms = null) {
+        for (let i = 0; i < count; i++) {
+            const at = this.randomOpenGround(rooms);
+            if (at) this.placeBlob(at.x, at.y, tile, rnd(size), at.room);
+        }
+    },
+
+    // ---------------------------------------------------------------- slick ice
+
+    slideBlocked(actor, x, y) {
+        const t = this.map[y] && this.map[y][x];
+        if (t === undefined || SLIDE_STOPS.has(t)) return true;
+        const at = o => o !== actor && o.x === x && o.y === y;
+        return (actor !== this.player && this.player.x === x && this.player.y === y)
+            || (this.stairs && at(this.stairs))
+            || this.enemies.some(e => !e.dying && at(e)) || (this.allies || []).some(at)
+            || this.chests.some(c => !c.opened && at(c)) || this.shrines.some(at)
+            || (this.captives || []).some(c => !c.rescued && at(c));
+    },
+
+    // Carry an actor standing on ice onward until something stops it or it is one tile past the ice.
+    // Returns whether it moved. The tile it ends on applies as usual; an edge is a fall.
+    slideOnIce(actor, dx, dy) {
+        if ((!dx && !dy) || resistsTile(actor, TILE.ICE)) return false;
+        const isHero = actor === this.player;
+        const isEnemy = this.enemies.includes(actor);
+        let moved = 0;
+        while (this.map[actor.y][actor.x] === TILE.ICE && moved < SLIDE_LIMIT) {
+            const nx = actor.x + dx, ny = actor.y + dy;
+            if (this.slideBlocked(actor, nx, ny)) break;
+            if (dx && dy && this.isDiagonalCornerSolid(nx, actor.y) && this.isDiagonalCornerSolid(actor.x, ny)) break;
+            if (this.map[ny][nx] === TILE.CHASM) {
+                const leads = !isEnemy && actor === ((this.getActiveLeader && this.getActiveLeader()) || this.player);
+                actor.path = [];
+                if (isHero || leads) this.dropPartyToNextFloor(isHero ? 'You slide off the edge!' : `${actor.name} slides off the edge!`, { fallDamage: isHero });
+                else this.fallIntoChasm(actor, nx, ny, 'a slide off the edge');
+                return true;
+            }
+            actor.x = nx; actor.y = ny;
+            moved++;
+            if (!isEnemy && (isHero || actor.type === 'companion') && this.pickupAllAt) this.pickupAllAt(nx, ny);
+        }
+        if (!moved) return false;
+        this.spawnFootstepDust(actor.x, actor.y);
+        if (isHero) this.logMessage('You slide across the ice!', 'log-system');
+        else if (!isEnemy || (this.fog[actor.y] && this.fog[actor.y][actor.x] === 2)) this.logMessage(`${actor.name} slides across the ice!`, 'log-system');
+        if (isEnemy) this.checkPlayerTrapTrigger(actor);
+        this.enterTile(actor); // no `from`: the landing tile applies once and never starts a new slide
+        if (!isEnemy && actor === ((this.getActiveLeader && this.getActiveLeader()) || this.player)) this.freeFromIce(actor);
+        return true;
+    },
+
+    // Heat turns ice to shallow water.
+    meltIce(x, y) {
+        if (!this.map[y] || this.map[y][x] !== TILE.ICE) return false;
+        this.map[y][x] = TILE.SHALLOW;
+        return true;
+    },
+
+    // solid: shrines and objects, never walked onto. pause: closed chests and captives, which stop a
+    // slide but can be opened (or freed) and then walked over.
+    walkBlockers() {
+        const keys = (...lists) => new Set(lists.flatMap(l => l || []).map(o => `${o.x},${o.y}`));
+        return {
+            solid: keys(this.shrines, this.destructibles),
+            pause: keys((this.chests || []).filter(c => !c.opened), (this.captives || []).filter(c => !c.rescued)),
+        };
+    },
+
+    // Where one step from (x, y) toward (dx, dy) ends, with real slide rules and nobody in the way.
+    // Null when the step is not possible or drops off the floor.
+    slideStep(x, y, dx, dy, blockers) {
+        const solid = (cx, cy) => { const t = this.map[cy] && this.map[cy][cx]; return t === undefined || WALK_BLOCK.has(t) || blockers.solid.has(`${cx},${cy}`); };
+        const pauses = (cx, cy) => blockers.pause.has(`${cx},${cy}`);
+        const pinched = (cx, cy) => dx && dy && solid(cx + dx, cy) && solid(cx, cy + dy);
+        const nx = x + dx, ny = y + dy;
+        if (solid(nx, ny) || pinched(x, y) || this.map[ny][nx] === TILE.CHASM) return null;
+        if (pauses(nx, ny)) return { x: nx, y: ny };
+        let cx = nx, cy = ny;
+        for (let i = 0; i < SLIDE_LIMIT && this.map[cy][cx] === TILE.ICE; i++) {
+            const tx = cx + dx, ty = cy + dy;
+            if (solid(tx, ty) || pauses(tx, ty) || SLIDE_STOPS.has(this.map[ty][tx]) || pinched(cx, cy)) break;
+            if (this.map[ty][tx] === TILE.CHASM) return null;
+            cx = tx; cy = ty;
+        }
+        return { x: cx, y: cy };
+    },
+
+    // Every tile a walker can come to rest on from `from`, and the moves between them.
+    slideGraph(from) {
+        const blockers = this.walkBlockers();
+        const start = `${from.x},${from.y}`;
+        const stops = new Set([start]), back = new Map();
+        const queue = [{ x: from.x, y: from.y }];
+        const stairs = this.stairs ? `${this.stairs.x},${this.stairs.y}` : null;
+        for (let i = 0; i < queue.length; i++) {
+            const c = queue[i], ck = `${c.x},${c.y}`;
+            if (ck === stairs) continue; // the stairs leave the floor
+            for (const [dx, dy] of DIRS8) {
+                const s = this.slideStep(c.x, c.y, dx, dy, blockers);
+                if (!s) continue;
+                const k = `${s.x},${s.y}`;
+                if (!back.has(k)) back.set(k, []);
+                back.get(k).push(ck);
+                if (!stops.has(k)) { stops.add(k); queue.push(s); }
+            }
+        }
+        return { stops, back, stairs };
+    },
+
+    slideReachable(from) {
+        return this.slideGraph(from).stops;
+    },
+
+    // Stops reachable from `from` that have no way on to the stairs, or null when all is well.
+    iceTraps(from) {
+        const { stops, back, stairs } = this.slideGraph(from);
+        const good = new Set(stops.has(stairs) ? [stairs] : []);
+        const queue = [...good];
+        while (queue.length) for (const p of back.get(queue.pop()) || []) if (!good.has(p)) { good.add(p); queue.push(p); }
+        const bad = [...stops].filter(k => !good.has(k));
+        return bad.length ? bad.map(k => { const [x, y] = k.split(',').map(Number); return { x, y }; }) : null;
+    },
+
+    icePatches() {
+        const seen = new Set(), out = [];
+        for (let y = 0; y < this.mapHeight; y++) for (let x = 0; x < this.mapWidth; x++) {
+            if (this.map[y][x] !== TILE.ICE || seen.has(`${x},${y}`)) continue;
+            const patch = [], stack = [[x, y]];
+            seen.add(`${x},${y}`);
+            while (stack.length) {
+                const [cx, cy] = stack.pop();
+                patch.push({ x: cx, y: cy });
+                for (const [dx, dy] of DIRS8) {
+                    const k = `${cx + dx},${cy + dy}`;
+                    if (!seen.has(k) && this.map[cy + dy] && this.map[cy + dy][cx + dx] === TILE.ICE) { seen.add(k); stack.push([cx + dx, cy + dy]); }
+                }
+            }
+            out.push(patch);
+        }
+        return out;
+    },
+
+    // Remove ice patches, nearest to the trouble first, until every place a walker from `from` can stop
+    // has a way to the stairs. Leaves the ice alone when it is not what blocks the way. Returns patches removed.
+    clearIceTraps(from, into) {
+        if (!this.stairs || this.stairs.x < 0) return 0;
+        const patches = this.icePatches();
+        if (!patches.length) return 0;
+        const walk = this.reachableTileSet(from.x, from.y);
+        if (!walk.has(`${this.stairs.x},${this.stairs.y}`)) return 0;
+        let removed = 0;
+        for (let bad = this.iceTraps(from); bad && patches.length; bad = this.iceTraps(from)) {
+            const gap = patch => Math.min(...patch.map(c => Math.min(...bad.map(b => cheb(b, c)))));
+            const gaps = patches.map(gap);
+            const [patch] = patches.splice(gaps.indexOf(Math.min(...gaps)), 1);
+            patch.forEach(c => { this.map[c.y][c.x] = into; });
+            removed++;
+        }
+        return removed;
+    },
+
+    // Last step of generation: no ice beside the start or the stairs, and no way to be trapped by it.
+    settleIce() {
+        for (const c of this.icePatches().flat()) {
+            if (cheb(c, this.player) <= 1 || (this.stairs && cheb(c, this.stairs) <= 1)) this.map[c.y][c.x] = TILE.FLOOR;
+        }
+        this.clearIceTraps(this.player, TILE.FLOOR);
+    },
+
+    // The floor can change under the ice (a smashed crate no longer stops a slide). Never leave the party stuck.
+    freeFromIce(leader) {
+        if (this.clearIceTraps(leader, TILE.SHALLOW)) this.logMessage('The ice cracks and melts away around you.', 'log-system');
+    },
+
+    // ---------------------------------------------------------------- walking over ice
+
+    // A tap-to-walk route over a floor with ice: the tiles to step onto, one per turn, using real slides.
+    // Goes to the stop nearest the goal when nobody can stop on the goal itself.
+    planWalk(actor, goal) {
+        const goalKey = `${goal.x},${goal.y}`;
+        const { solid, pause } = this.walkBlockers();
+        const blockers = { solid: new Set([...solid, ...pause]), pause: new Set() };
+        blockers.solid.delete(goalKey); // the goal may be a chest or shrine: walk up and bump it
+        actor.pathSlides = true;
+        const cost = this.hazardPathCost(actor);
+        const start = `${actor.x},${actor.y}`;
+        const best = new Map([[start, { x: actor.x, y: actor.y, g: 0, prev: null, step: null }]]);
+        const open = [start], closed = new Set();
+        const goalSolid = WALK_BLOCK.has(this.map[goal.y][goal.x]);
+        let end = null, near = best.get(start), nearGap = cheb(actor, goal);
+        while (open.length) {
+            let bi = 0;
+            for (let i = 1; i < open.length; i++) if (best.get(open[i]).g < best.get(open[bi]).g) bi = i;
+            const k = open.splice(bi, 1)[0];
+            if (closed.has(k)) continue;
+            closed.add(k);
+            const c = best.get(k);
+            const gap = cheb(c, goal);
+            if (gap < nearGap) { nearGap = gap; near = c; }
+            if (k === goalKey) { end = c; break; }
+            for (const [dx, dy] of DIRS8) {
+                const sx = c.x + dx, sy = c.y + dy;
+                // The goal may be something to open or smash: walk up to it and bump it
+                const s = goalSolid && sx === goal.x && sy === goal.y ? { x: sx, y: sy } : this.slideStep(c.x, c.y, dx, dy, blockers);
+                if (!s) continue;
+                if (`${s.x},${s.y}` !== goalKey && this.stairs && s.x === this.stairs.x && s.y === this.stairs.y) continue; // never take the stairs by accident
+                const nk = `${s.x},${s.y}`;
+                const g = c.g + (dx && dy ? 1.4 : 1) + (nk === goalKey ? 0 : cost(s.x, s.y));
+                if (closed.has(nk) || (best.has(nk) && best.get(nk).g <= g)) continue;
+                best.set(nk, { ...s, g, prev: c, step: { x: sx, y: sy } });
+                open.push(nk);
+            }
+        }
+        const path = [];
+        for (let c = end || near; c.prev; c = c.prev) path.push(c.step);
+        return path.reverse();
+    },
+
+    hasIce() {
+        return !!this.map && this.map.some(row => row.includes(TILE.ICE));
+    },
+};

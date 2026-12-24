@@ -7,6 +7,7 @@ export const TILE = {
     WALL: 0, FLOOR: 1, STAIRS: 3, BREAKABLE: 4, SPIKES: 5, VAULT_DOOR: 6, LAVA: 7, WEB: 8,
     SECRET: 9, CLASS_WALL: 10, CHASM: 11, SWITCH: 12, LADDER_DOWN: 13, LADDER_UP: 14, CURRENT: 15,
     CRACKED: 16, RIFT: 17, RAIL: 18,
+    ICE: 19, GRASS: 20, SHALLOW: 21, OIL: 22, RUBBLE: 23, PLATE: 24, BEAM: 25, CHARGED: 26, FLESH: 27,
 };
 
 // Floor objects that sit on a breakable tile (4), for the inspect label and the Codex.
@@ -24,7 +25,7 @@ export const OBJECT_INFO = {
 };
 
 // Tiles a shove can land an actor on (hazards included: pushing a foe into lava is fair play).
-export const PUSH_LANDING = new Set([1, 5, 7, 8, 12, 15, 16, 17, 18]);
+export const PUSH_LANDING = new Set([1, 5, 7, 8, 12, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]);
 
 // What a tile is and does, for the inspect label and the Codex. Walls, plain floor, secret walls
 // and class-locked walls have no entry: secret and class walls must pass for ordinary rock.
@@ -43,10 +44,12 @@ export const TERRAIN_INFO = {
     16: { name: 'Cracked bridge', desc: 'Breaks into the chasm after two crossings.' },
     17: { name: 'Rift pad', desc: 'Step on it to arrive at the pad with the same mark.' },
     18: { name: 'Mine rail', desc: 'Ore carts roll along it. Arrows on a junction show where carts turn.' },
+    19: { name: 'Slick ice', desc: 'Slides you onward until something stops you. Fire melts it.' },
+    21: { name: 'Shallow water', desc: 'Ankle-deep water.' },
 };
 
 // Extra path cost, in tiles, for stepping onto a hazard. Currents cost nothing.
-export const HAZARD_PATH_COST = { 5: 3, 7: 6, 8: 2 };
+export const HAZARD_PATH_COST = { 5: 3, 7: 6, 8: 2, 19: 2 };
 
 // Reaction tables later terrains plug into.
 export const FLAMMABLE_TILES = new Set([TILE.WEB]);
@@ -59,7 +62,7 @@ export const HAZARD_RESIST = {
     15: ['drowned_husk', 'siren', 'tide_leech', 'abyssal_angler', 'brine_spawn'],
 };
 
-const HAZARD_TILES = new Set([TILE.SPIKES, TILE.LAVA, TILE.WEB, TILE.CURRENT]);
+const HAZARD_TILES = new Set([TILE.SPIKES, TILE.LAVA, TILE.WEB, TILE.CURRENT, TILE.ICE]);
 
 export function resistsTile(actor, tile) {
     if (!actor) return false;
@@ -106,7 +109,8 @@ export const terrainMethods = {
     // Apply the tile an actor has just moved onto: spikes, lava, webs and currents, for the
     // player, companions, other allies and enemies alike. Switches and ladders stay with the
     // movers that already handle them. A current ride applies the landing tile once.
-    enterTile(actor, { fromCurrent = false } = {}) {
+    // `from` is the tile stepped (or shoved) off: ice carries the actor on in that direction.
+    enterTile(actor, { fromCurrent = false, from = null } = {}) {
         if (!actor || actor.dying || actor.down || !this.map) return;
         const floor = this.currentFloor && this.currentFloor();
         if (floor && floor.onEnter && !fromCurrent) floor.onEnter(this, actor);
@@ -117,6 +121,10 @@ export const terrainMethods = {
         if (actor.dying || actor.down || actor.hp <= 0) return;
         const x = actor.x, y = actor.y;
         const tile = this.map[y] && this.map[y][x];
+        if (tile === TILE.ICE) {
+            if (from) this.slideOnIce(actor, Math.sign(x - from.x), Math.sign(y - from.y));
+            return;
+        }
         if (tile !== TILE.SPIKES && tile !== TILE.LAVA && tile !== TILE.WEB && tile !== TILE.CURRENT) return;
         if (resistsTile(actor, tile)) return;
         if (tile === TILE.CURRENT) {
@@ -208,6 +216,7 @@ export const terrainMethods = {
     // reaches its neighbours next turn. Each web burns once, so a spread always ends.
     igniteTile(x, y, source = 'wildfire') {
         const tile = this.map && this.map[y] && this.map[y][x];
+        if (this.meltIce(x, y)) return false; // heat on ice leaves water, not fire
         const plant = this.flammableObjectAt(x, y);
         if (!FLAMMABLE_TILES.has(tile) && !plant) return false;
         if (plant) {

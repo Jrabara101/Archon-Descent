@@ -32,7 +32,7 @@ test('resistsTile: bosses resist all hazards; natives resist their biome hazard 
 });
 
 test('tables: hazard costs, flammables, blast-breakables and info entries', () => {
-    assert.deepEqual(HAZARD_PATH_COST, { 5: 3, 7: 6, 8: 2 });
+    for (const [t, c] of [[5, 3], [7, 6], [8, 2], [TILE.ICE, 2]]) assert.equal(HAZARD_PATH_COST[t], c, `cost of ${t}`);
     assert.ok(FLAMMABLE_TILES.has(TILE.WEB));
     assert.ok(BLAST_BREAKS.has(TILE.BREAKABLE) && BLAST_BREAKS.has(TILE.SECRET));
     for (const t of [3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 15]) assert.ok(TERRAIN_INFO[t]?.name && TERRAIN_INFO[t]?.desc, `info for ${t}`);

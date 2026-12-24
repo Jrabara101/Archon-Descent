@@ -28,6 +28,7 @@ import { itemMethods } from './items.js';
 import { renderMethods } from './render.js';
 import { inputMethods } from './input.js';
 import { terrainMethods } from './terrain.js';
+import { terrainNewMethods } from './terrainNew.js';
 import {
     ZOOM_DEFAULT, ZOOM_MAX, computeMinZoom, clampZoom, computeViewTiles,
     computeCameraTarget, computeFloorCenterCamera, clampFreeCamera, panCameraByPixels, zoomAnchoredCamera,
@@ -385,7 +386,10 @@ export class DungeonEngine {
                     if (activeLeader === this.player) this.processAction(nextStep.x, nextStep.y);
                     else if (this.processCompanionAction) this.processCompanionAction(activeLeader, nextStep.x, nextStep.y);
                     // A step that didn't land on its tile (locked door, chest, shrine, attack) ends the walk
-                    if (activeLeader.x !== nextStep.x || activeLeader.y !== nextStep.y) activeLeader.path = [];
+                    // unless it slid over ice to where the route expected (planWalk routes already count slides)
+                    const [after] = activeLeader.path;
+                    const slid = activeLeader.pathSlides && after && Math.max(Math.abs(after.x - activeLeader.x), Math.abs(after.y - activeLeader.y)) === 1;
+                    if ((activeLeader.x !== nextStep.x || activeLeader.y !== nextStep.y) && !slid) activeLeader.path = [];
                 }
                 this.lastPathStepTime = t;
             }
@@ -669,5 +673,5 @@ export class DungeonEngine {
 Object.assign(
     DungeonEngine.prototype,
     metaMethods, runMethods, generationMethods, combatMethods, companionMethods, companionKitMethods, partyControlMethods,
-    skillMethods, passiveMethods, motionMethods, itemMethods, renderMethods, inputMethods, terrainMethods
+    skillMethods, passiveMethods, motionMethods, itemMethods, renderMethods, inputMethods, terrainMethods, terrainNewMethods
 );

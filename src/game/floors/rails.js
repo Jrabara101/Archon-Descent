@@ -67,8 +67,9 @@ function shoveAside(g, a, dx, dy) {
         const nx = a.x + sx, ny = a.y + sy, t = g.map[ny] && g.map[ny][nx];
         if (!PUSH_LANDING.has(t) && t !== TILE.RAIL) continue;
         if (actorAt(g, nx, ny)) continue;
+        const from = { x: a.x, y: a.y };
         a.x = nx; a.y = ny;
-        if (g.enterTile) g.enterTile(a);
+        if (g.enterTile) g.enterTile(a, { from });
         return true;
     }
     return false;
