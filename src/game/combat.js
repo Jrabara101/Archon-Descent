@@ -3,7 +3,7 @@ import { BOUNCE_MULT, ENEMY_BOUNCE_RANGE } from './terrainNew.js';
 import { biomeChoices } from './biomes.js';
 import { sfx, music } from './audio.js';
 import { AStar } from './astar.js';
-import { TILE, BLAST_BREAKS, PUSH_LANDING } from './terrain.js';
+import { TILE, BLAST_BREAKS, PUSH_LANDING, STANDABLE } from './terrain.js';
 import { computeHit, hazardScale, scaleMinion } from './progression.js';
 import { ENCHANT_MAP, UNDEAD_KEYS, findReaction } from './anvilData.js';
 
@@ -954,13 +954,13 @@ export const combatMethods = {
             const power = bounce ? BOUNCE_MULT : 1;
             if (dist < 2.5 && !bounce) {
                 // Kite: the target closed the distance, so back off instead of standing and shooting point-blank
-                let best = null, bestDist = dist;
+                let best = null, bestDist = dist, hemmed = false;
                 for (let dy = -1; dy <= 1; dy++) {
                     for (let dx = -1; dx <= 1; dx++) {
                         if (dx === 0 && dy === 0) continue;
                         const nx = enemy.x + dx, ny = enemy.y + dy;
                         if (nx < 0 || nx >= this.mapWidth || ny < 0 || ny >= this.mapHeight) continue;
-                        if (this.map[ny][nx] !== 1) continue;
+                        if (!STANDABLE.has(this.map[ny][nx])) { if (this.map[ny][nx] >= TILE.ICE) hemmed = true; continue; }
                         if (dx !== 0 && dy !== 0 && this.isDiagonalCornerSolid(nx, enemy.y) && this.isDiagonalCornerSolid(enemy.x, ny)) continue;
                         if (this.player && this.player.x === nx && this.player.y === ny) continue;
                         if (this.enemies.some(e => e !== enemy && !e.dying && e.x === nx && e.y === ny)) continue;
@@ -977,7 +977,7 @@ export const combatMethods = {
                     if (isDiag) enemy.diagDebt = (enemy.diagDebt || 0) + 4;
                     this.enterTile(enemy, { from });
                 }
-                return;
+                if (best || !hemmed) return; // hemmed in by ice, beams or the like: stand and shoot
             }
             if (refract ? refract.clear || bounce : (dist === Math.floor(dist) || dist < 4)) { // Roughly line of sight
                 if (isCompTarget) {
@@ -1384,13 +1384,22 @@ export const combatMethods = {
         return 'fell';
     },
 
+    // The nearest free, safe tile: the eight beside (cx, cy) first, then outward over ground that can be crossed.
     freeTileBeside(cx, cy) {
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
-            const x = cx + dx, y = cy + dy;
-            if (!this.map[y] || this.map[y][x] !== 1) continue;
-            if ((this.player.x === x && this.player.y === y) || this.enemies.some(e => !e.dying && e.x === x && e.y === y)
-                || (this.allies || []).some(a => a.x === x && a.y === y)) continue;
-            return { x, y };
+        const seen = new Set([`${cx},${cy}`]);
+        let ring = [[cx, cy]];
+        for (let depth = 0; depth < 6 && ring.length; depth++) {
+            const next = [];
+            for (const [rx, ry] of ring) {
+                for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+                    const x = rx + dx, y = ry + dy, k = `${x},${y}`;
+                    if (seen.has(k) || !this.map[y] || this.map[y][x] === undefined) continue;
+                    seen.add(k);
+                    if (this.isFreeSpawnTile(x, y)) return { x, y };
+                    if (STANDABLE.has(this.map[y][x]) || this.map[y][x] >= TILE.ICE) next.push([x, y]);
+                }
+            }
+            ring = next;
         }
         return null;
     },
@@ -1419,7 +1428,7 @@ export const combatMethods = {
     },
 
     isFreeSpawnTile(x, y) {
-        if (!this.map[y] || this.map[y][x] !== 1) return false;
+        if (!this.map[y] || !STANDABLE.has(this.map[y][x])) return false;
         if (this.player && this.player.x === x && this.player.y === y) return false;
         if (this.enemies.some(e => !e.dying && e.x === x && e.y === y)) return false;
         return !this.allies.some(a => a.x === x && a.y === y);
@@ -1857,6 +1866,7 @@ export const combatMethods = {
         const steppedTile = this.map[targetY][targetX];
         if (steppedTile !== 12 && steppedTile !== 13 && steppedTile !== 14) {
             this.enterTile(this.player, { from: { x: prevX, y: prevY } }); // hazards, and floor rules (pads, cracks, puffcaps) on any tile
+            if (this.chasmFalling) return true; // already falling: like a step into a chasm, foes get no turn
         } else if (steppedTile === 12) {
             const link = this.switchLinks && this.switchLinks[`${targetX},${targetY}`];
             if (link && this.map[link.y] && this.map[link.y][link.x] === 6) {

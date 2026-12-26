@@ -69,6 +69,10 @@ export const HAZARD_PATH_COST = { 5: 3, 7: 6, 8: 2, 19: 2, 23: 1, 24: 4, 25: 5, 
 export const FLAMMABLE_TILES = new Set([TILE.WEB, TILE.FLESH, TILE.GRASS, TILE.OIL]);
 export const BLAST_BREAKS = new Set([TILE.BREAKABLE, TILE.SECRET]);
 
+// Ground anyone can safely be put on: plain floor and the harmless stage 3 terrain. Not for placing
+// things while a floor is being built, which stays on plain floor.
+export const STANDABLE = new Set([TILE.FLOOR, TILE.GRASS, TILE.SHALLOW, TILE.OIL, TILE.RUBBLE, TILE.FLESH]);
+
 // Biome natives shrug off their own hazard.
 export const HAZARD_RESIST = {
     7: ['fire_elemental', 'lava_orc'],
@@ -391,7 +395,7 @@ export const terrainMethods = {
             }
         }
         for (const e of this.enemies || []) {
-            if (!inZone(e) || e.hp <= 0) continue;
+            if (!inZone(e) || e.hp <= 0 || e.isBoss || e.boundToBoss) continue; // guardians ignore hazards
             this.applyStatus(e, 'poison', 3, { source: z.source });
             e.aware = true;
         }

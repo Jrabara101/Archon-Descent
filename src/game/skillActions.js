@@ -11,6 +11,7 @@ import { sfx } from './audio.js';
 
 import { KNOCK } from './motion.js';
 import { BOUNCE_MULT } from './terrainNew.js';
+import { STANDABLE } from './terrain.js';
 
 const ORTHO = [{ x: 0, y: 1 }, { x: 0, y: -1 }, { x: 1, y: 0 }, { x: -1, y: 0 }];
 const AROUND = [...ORTHO, { x: 1, y: 1 }, { x: -1, y: 1 }, { x: 1, y: -1 }, { x: -1, y: -1 }];
@@ -255,7 +256,7 @@ export const SKILL_ACTIONS = {
         let target = null, minHp = Infinity;
         this.enemies.forEach(e => { if (e.dying) return; const dist = Math.hypot(e.x - this.player.x, e.y - this.player.y); if (dist < 10 && this.foeVisible(e) && e.hp < minHp) { target = e; minHp = e.hp; } });
         if (!target) return false;
-        const spots = ORTHO.map(d => ({ x: target.x + d.x, y: target.y + d.y })).filter(s => this.map[s.y] && this.map[s.y][s.x] === 1 && !this.enemies.some(e => e.x === s.x && e.y === s.y));
+        const spots = ORTHO.map(d => ({ x: target.x + d.x, y: target.y + d.y })).filter(s => this.map[s.y] && STANDABLE.has(this.map[s.y][s.x]) && !this.enemies.some(e => e.x === s.x && e.y === s.y));
         if (spots.length === 0) return false;
         const spot = spots[Math.floor(Math.random() * spots.length)];
         const markFromX = this.player.x, markFromY = this.player.y;
@@ -457,7 +458,7 @@ export const SKILL_ACTIONS = {
     },
 
     snare_trap(ctx) {
-        if (this.map[this.player.y][this.player.x] !== 1) return false;
+        if (!STANDABLE.has(this.map[this.player.y][this.player.x])) return false;
         const trapDmg = Math.round(this.getPlayerAttack() * SKILL_TUNING.snareTrapMult * ctx.power);
         this.playerTraps.push({ x: this.player.x, y: this.player.y, dmg: trapDmg });
         if (ctx.t5) {

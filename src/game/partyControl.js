@@ -268,6 +268,7 @@ export const partyControlMethods = {
         const steppedTile = this.map[targetY][targetX];
         if (steppedTile !== 12 && steppedTile !== 13 && steppedTile !== 14) {
             this.enterTile(c, { from: { x: prevX, y: prevY } }); // hazards, and floor rules (pads, cracks, puffcaps) on any tile
+            if (this.chasmFalling) return true; // already falling: foes get no turn
         } else if (steppedTile === 12) {
             const link = this.switchLinks && this.switchLinks[`${targetX},${targetY}`];
             if (link && this.map[link.y] && this.map[link.y][link.x] === 6) {

@@ -223,8 +223,9 @@ export const terrainNewMethods = {
             if (dx && dy && this.isDiagonalCornerSolid(nx, actor.y) && this.isDiagonalCornerSolid(actor.x, ny)) break;
             if (this.map[ny][nx] === TILE.CHASM) {
                 const leads = !isEnemy && actor === ((this.getActiveLeader && this.getActiveLeader()) || this.player);
+                if (isHero && !leads) break; // a hero who is only following never takes the party down
                 actor.path = [];
-                if (isHero || leads) this.dropPartyToNextFloor(isHero ? 'You slide off the edge!' : `${actor.name} slides off the edge!`, { fallDamage: isHero });
+                if (leads) this.dropPartyToNextFloor(isHero ? 'You slide off the edge!' : `${actor.name} slides off the edge!`, { fallDamage: isHero });
                 else this.fallIntoChasm(actor, nx, ny, 'a slide off the edge');
                 return true;
             }
