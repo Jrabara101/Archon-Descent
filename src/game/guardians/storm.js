@@ -50,6 +50,6 @@ export const storm = {
         }
         boss.gs.move = null;
         g.exposeGuardian(boss, SPENT_EXPOSED, 'The storm is spent.');
-        return true;
+        return holdsStill(g, boss, target);
     },
 };

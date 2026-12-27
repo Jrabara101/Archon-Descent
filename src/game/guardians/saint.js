@@ -34,7 +34,7 @@ export const saint = {
         if (move.lit) { // the warned set has just burned
             move.lit = false;
             g.triggerCameraShake(5, 120);
-            if (move.set >= move.sets) { boss.gs.move = null; return true; }
+            if (move.set >= move.sets) { boss.gs.move = null; return holdsStill(g, boss, target); }
             if (move.sets === SETS[0]) return holdsStill(g, boss, target); // phase 1 rests a turn between sets
         }
         warnSet(g, boss);
