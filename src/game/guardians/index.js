@@ -1,0 +1,114 @@
+// The new biomes' guardians (spec: 2026-12-27-stage4a-biome-guardians-design.md). One module each:
+// { id, biome, name, icon, color, hint, every: [phase 1, phase 2] turns between signature moves,
+//   arena?(g, cx, cy), start(g, boss, target) => boolean, step(g, boss, target) => boolean,
+//   onTurn?(g, boss), onHalf?(g, boss), onDeath?(g, boss) }
+// start opens the signature by setting boss.gs.move; step runs once a turn until it clears gs.move.
+// Live state is plain JSON on the enemy (gs), so it is saved with the run.
+import { computeHit } from '../progression.js';
+import { sfx } from '../audio.js';
+import { rime } from './rime.js';
+import { mycelia } from './mycelia.js';
+import { saint } from './saint.js';
+import { prism } from './prism.js';
+import { storm } from './storm.js';
+import { maw } from './maw.js';
+
+export const GUARDIANS = [rime, mycelia, saint, prism, storm, maw];
+export const FIRST_MOVE = 3;        // turns before the first signature
+export const HEAL_CAP = 0.3;        // share of max HP a guardian can heal over a whole fight
+export const EXPOSED_MULT = 1.25;
+
+export const guardianFor = biome => GUARDIANS.find(m => m.biome === biome) || null;
+export const guardianOf = enemy => (enemy && GUARDIANS.find(m => m.id === enemy.codexKey)) || null;
+export const newGuardianState = () => ({ cd: FIRST_MOVE, healed: 0, n: 0 });
+
+export const guardianMethods = {
+    guardianRegistry() { return GUARDIANS; },
+
+    // A module guardian's turn. True when it used the turn; false lets it walk, strike or slam.
+    guardianTurn(boss, target) {
+        const m = guardianOf(boss);
+        if (!m) return false;
+        const gs = boss.gs || (boss.gs = newGuardianState());
+        if (this._catchUp) return !!gs.move; // extra enemy turns never hurry a move past its warning
+        if (gs.move) {
+            const used = m.step(this, boss, target);
+            if (!gs.move) gs.cd = m.every[boss.phase >= 2 ? 1 : 0];
+            return used;
+        }
+        if (--gs.cd > 0) return false;
+        if (!m.start(this, boss, target)) { gs.cd = 1; return false; }
+        gs.n++;
+        if (!gs.hinted) { gs.hinted = true; this.logMessage(m.hint, 'log-system'); }
+        return true;
+    },
+
+    // Bookkeeping at the start of a guardian's turn, stunned or not.
+    guardianTick(boss, stunned) {
+        const m = guardianOf(boss);
+        if (!m) return;
+        if (boss.exposed > 0) boss.exposed--;
+        if (m.onTurn) m.onTurn(this, boss);
+        if (stunned && boss.gs && boss.gs.move) {
+            boss.gs.move = null;
+            boss.gs.cd = m.every[boss.phase >= 2 ? 1 : 0];
+            this.clearWarnings();
+            this.logMessage(`${boss.name}'s attack is broken!`, 'log-combat-player');
+        }
+    },
+
+    guardianFell(boss) {
+        const m = guardianOf(boss);
+        if (!m) return;
+        this.clearWarnings();
+        if (m.onDeath) m.onDeath(this, boss);
+    },
+
+    exposeGuardian(boss, turns, why) {
+        boss.exposed = Math.max(boss.exposed || 0, turns);
+        this.spawnDamageNumber(boss.x, boss.y, 'EXPOSED', '#facc15');
+        this.logMessage(`${why} ${boss.name} is exposed!`, 'log-combat-player');
+    },
+
+    guardianHeal(boss, amount) {
+        const room = Math.min(boss.maxHp - boss.hp, Math.floor(boss.maxHp * HEAL_CAP) - (boss.gs.healed || 0));
+        const got = Math.max(0, Math.min(Math.round(amount), room));
+        if (!got) return 0;
+        boss.hp += got;
+        boss.gs.healed = (boss.gs.healed || 0) + got;
+        this.spawnDamageNumber(boss.x, boss.y, `+${got}`, '#34d399');
+        return got;
+    },
+
+    // Mark one tile. `kind` picks the drawn mark: charge, light, shard, storm, pull, spore. dmg 0 only marks.
+    warn(x, y, { dmg = 0, turns = 1, source = '', kind = 'charge', burn = 0 } = {}) {
+        const same = this.telegraphs.find(t => t.kind === kind && t.x === x && t.y === y && t.turnsLeft === turns);
+        if (same) { same.dmg = Math.max(same.dmg, dmg); return; }
+        this.telegraphs.push({ x, y, dmg, turnsLeft: turns, source, kind, burn, thin: true, spawnTime: Date.now() });
+    },
+
+    clearWarnings() { this.telegraphs = this.telegraphs.filter(t => !t.kind && !t.clean); },
+
+    // A guardian's mark comes due. `struck` holds everyone already hit this turn: one signature, one hit.
+    strikeWarning(t, struck) {
+        if (!(t.dmg > 0)) return;
+        const p = this.player;
+        if (p.x === t.x && p.y === t.y && p.hp > 0 && !struck.has(p)) {
+            struck.add(p);
+            this.lastAttacker = t.source || 'a guardian';
+            const dmg = this.damagePlayer(computeHit(t.dmg, this.getPlayerDefense()));
+            this.triggerHitFlash(p); this.resetGhostDelay(p);
+            if (dmg > 0) this.logMessage(`${t.source} strikes you for ${dmg}!`, 'log-combat-enemy');
+            sfx.playHurt(); this.triggerCameraShake(8, 200);
+            this.spawnDamageNumber(p.x, p.y, `-${dmg}`, '#fb7185');
+            if (t.burn && dmg > 0) this.applyStatus(p, 'burn', t.burn, { source: t.source });
+        }
+        for (const c of this.companions ? this.companions() : []) {
+            if (c.down || c.x !== t.x || c.y !== t.y || struck.has(c)) continue;
+            struck.add(c);
+            const dmg = this.damageCompanion(c, t.dmg, t.source);
+            if (dmg > 0) this.logMessage(`${t.source} strikes ${c.name} for ${dmg}!`, 'log-combat-enemy');
+            if (t.burn && dmg > 0 && !c.down) this.applyStatus(c, 'burn', t.burn, { source: t.source });
+        }
+    },
+};

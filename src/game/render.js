@@ -249,6 +249,7 @@ export const renderMethods = {
 
         // Telegraphs - pulsing fill with a shrinking border to count down the strike
         this.telegraphs.forEach(t => {
+            if (t.kind) { if (this.fog[t.y][t.x] > 0) this.drawWarning(t, ox, oy); return; }
             if(this.fog[t.y][t.x]>0) {
                 if (t.spawnTime === undefined) t.spawnTime = Date.now();
                 const pulse = 0.25 + Math.sin(Date.now()*0.012)*0.15;
@@ -379,6 +380,11 @@ export const renderMethods = {
                 this.ctx.font = enemy.isBoss ? '20px "Outfit"' : enemy.hunter ? '18px "Outfit"' : '14px "Outfit"'; this.ctx.textAlign = 'center'; this.ctx.fillText(enemy.icon, 0, 5); // the Hunter at 1.25x
                 this.ctx.restore();
 
+                if (!enemy.dying && enemy.exposed > 0) {
+                    this.ctx.strokeStyle = '#facc15'; this.ctx.lineWidth = 2; this.ctx.setLineDash([4, 3]);
+                    this.ctx.beginPath(); this.ctx.arc(ex + 16, ey + 16, radius + 5, 0, Math.PI * 2); this.ctx.stroke();
+                    this.ctx.setLineDash([]); this.ctx.lineWidth = 1;
+                }
                 if (!enemy.dying) {
                     const nowA = this.fxNow();
                     if (enemy.aware !== false && enemy._wasAware === false && !(enemy.alertUntil > nowA)) enemy.alertUntil = nowA + 900;
@@ -911,6 +917,27 @@ export const renderMethods = {
         ctx.setLineDash(warn ? [5, 4] : []);
         ctx.strokeRect(px + 3, py + 3, T - 6, T - 6);
         ctx.setLineDash([]);
+    },
+
+    // A guardian's mark: red ground, a shape per move, and a count when it is more than a turn away.
+    drawWarning(t, ox, oy) {
+        const ctx = this.ctx, T = this.tileSize, px = t.x * T + ox, py = t.y * T + oy, m = T / 2;
+        const calm = this.settings && this.settings.reduceMotion;
+        ctx.save();
+        if (t.dmg > 0) { ctx.fillStyle = `rgba(239, 68, 68, ${(t.turnsLeft > 1 ? 0.18 : 0.32) + (calm ? 0 : Math.sin(Date.now() * 0.012) * 0.08)})`; ctx.fillRect(px + 1, py + 1, T - 2, T - 2); }
+        const color = { charge: '#e0f2fe', light: '#fde68a', shard: '#a5f3fc', storm: '#facc15', pull: '#fda4af', spore: '#bef264' }[t.kind] || '#fecaca';
+        ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 2;
+        if (t.dmg > 0) { ctx.setLineDash(t.turnsLeft > 1 ? [4, 4] : []); ctx.strokeRect(px + 2, py + 2, T - 4, T - 4); ctx.setLineDash([]); }
+        ctx.beginPath();
+        if (t.turnsLeft > 1) { ctx.font = 'bold 14px "Outfit"'; ctx.textAlign = 'center'; ctx.fillText(String(t.turnsLeft), px + m, py + m + 5); }
+        else if (t.kind === 'charge') { ctx.moveTo(px + m - 6, py + m - 6); ctx.lineTo(px + m, py + m); ctx.lineTo(px + m - 6, py + m + 6); ctx.moveTo(px + m + 1, py + m - 6); ctx.lineTo(px + m + 7, py + m); ctx.lineTo(px + m + 1, py + m + 6); }
+        else if (t.kind === 'light') { ctx.moveTo(px + m, py + 7); ctx.lineTo(px + m, py + T - 7); ctx.moveTo(px + 9, py + m); ctx.lineTo(px + T - 9, py + m); }
+        else if (t.kind === 'shard') { ctx.moveTo(px + m, py + 8); ctx.lineTo(px + T - 10, py + m); ctx.lineTo(px + m, py + T - 8); ctx.lineTo(px + 10, py + m); ctx.closePath(); }
+        else if (t.kind === 'storm') { ctx.moveTo(px + m + 3, py + 7); ctx.lineTo(px + m - 4, py + m + 1); ctx.lineTo(px + m + 4, py + m + 1); ctx.lineTo(px + m - 3, py + T - 7); }
+        else if (t.kind === 'spore') { ctx.arc(px + m, py + m, T * 0.28, 0, Math.PI * 2); ctx.moveTo(px + m + 3, py + m); ctx.arc(px + m, py + m, 3, 0, Math.PI * 2); }
+        else { ctx.arc(px + m, py + m, 4, 0, Math.PI * 2); }
+        ctx.stroke();
+        ctx.restore();
     },
 
     drawBolt(px, py, color) {

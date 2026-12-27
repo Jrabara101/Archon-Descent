@@ -3,6 +3,7 @@ import { BOUNCE_MULT, ENEMY_BOUNCE_RANGE } from './terrainNew.js';
 import { biomeChoices } from './biomes.js';
 import { sfx, music } from './audio.js';
 import { AStar } from './astar.js';
+import { guardianOf, EXPOSED_MULT } from './guardians/index.js';
 import { TILE, BLAST_BREAKS, PUSH_LANDING, STANDABLE } from './terrain.js';
 import { computeHit, hazardScale, scaleMinion } from './progression.js';
 import { ENCHANT_MAP, UNDEAD_KEYS, findReaction } from './anvilData.js';
@@ -91,6 +92,7 @@ export const combatMethods = {
         }
         if (this.player && this.player.forgeDamageBonus) mult *= 1 + this.player.forgeDamageBonus;
         if (this.hasStatus(enemy, 'cursed')) mult *= 1.25; // Curse of Weakness
+        if (enemy.exposed > 0) mult *= EXPOSED_MULT; // a guardian beaten at its own trick
         const mark = this.markPct(enemy); // Corvus's mark
         if (mark > 0) mult *= 1 + mark / 100;
         // Opportunist (Rogue passive): more damage to poisoned or stunned enemies
@@ -568,6 +570,7 @@ export const combatMethods = {
                     this.dropGoldAt(enemy.x, enemy.y, 100 + this.level * 10);
                     this.dropRelicAt(enemy.x, enemy.y);
                     this.recordBossKill(enemy.codexKey);
+                    this.guardianFell(enemy);
                     // Its bound helpers fade with it (no XP or loot: they were part of the guardian)
                     let freed = 0;
                     this.enemies.forEach(m => {
@@ -652,11 +655,13 @@ export const combatMethods = {
     },
 
     processEnemyAI(tickStatuses = true) {
+        this._catchUp = !tickStatuses;
         this.enemies.forEach(enemy => {
             if (enemy.dying) return;
             if (tickStatuses) {
                 const stunned = this.processStatuses(enemy);
                 if (enemy.hp <= 0) return;
+                this.guardianTick(enemy, stunned);
                 if (stunned) { this.logMessage(`${enemy.name} is stunned!`, 'log-system'); return; }
 
                 // Warded affix recharges its shield a few turns after it breaks
@@ -702,6 +707,7 @@ export const combatMethods = {
                 tickMoveBleed(ox2, oy2);
             }
         });
+        this._catchUp = false;
         this.checkEnemyDeaths();
     },
 
@@ -877,11 +883,20 @@ export const combatMethods = {
         const inView = !!(this.fog[enemy.y] && this.fog[enemy.y][enemy.x] === 2);
         const arenaActive = this.isBossArena || this.isEndlessArena;
         if (!arenaActive && !(enemy.aware ? (inView || dist <= 16) : (dist <= 8 && inView))) return; // Out of aggro range or hidden
+        const kit = enemy.isBoss ? guardianOf(enemy) : null; // a new biome's guardian, with its own moves
+        if (kit && enemy.gs && enemy.gs.move && this.guardianTurn(enemy, target)) return;
         if (enemy.diagDebt >= 10) {
             enemy.diagDebt -= 10;
             return; // diagonal steps cost ~1.4x turns; recover before acting again
         }
 
+        if (kit && enemy.phase === 1 && enemy.hp <= enemy.maxHp * 0.5) {
+            enemy.phase = 2;
+            this.logMessage(`${enemy.name} enters a devastating second phase!`, 'log-combat-enemy');
+            this.triggerCameraShake(14, 300);
+            if (kit.onHalf) kit.onHalf(this, enemy);
+            return;
+        }
         if (enemy.isBoss && enemy.phase === 1 && enemy.hp <= enemy.maxHp * 0.5) {
             enemy.phase = 2;
             this.logMessage(`${enemy.name} enters a devastating second phase!`, 'log-combat-enemy');
@@ -915,6 +930,8 @@ export const combatMethods = {
             this.triggerCameraShake(16, 320);
         }
 
+        if (kit && (!enemy.gs || !enemy.gs.move) && this.guardianTurn(enemy, target)) return;
+
         if (enemy.ai === 'telegraph' && (inView || enemy.isBoss)) {
             if (enemy.isBoss && enemy.phase === 3 && dist <= 7 && Math.random() < 0.4) {
                 for (let dy = -2; dy <= 2; dy++) {
@@ -929,7 +946,7 @@ export const combatMethods = {
                 this.logMessage(`${enemy.name} calls down a ring of devastation!`, 'log-combat-enemy');
                 return;
             }
-            if (enemy.isBoss && enemy.phase >= 2 && dist <= 6 && Math.random() < 0.35) {
+            if (enemy.isBoss && !kit && enemy.phase >= 2 && dist <= 6 && Math.random() < 0.35) {
                 // Charge: telegraph a line of tiles toward the target, then strike along it
                 const dx = Math.sign(target.x - enemy.x), dy = Math.sign(target.y - enemy.y);
                 for (let step = 1; step <= 3; step++) {
@@ -941,7 +958,7 @@ export const combatMethods = {
                 return;
             }
             if (dist <= 4 && Math.random() < (enemy.phase >= 2 ? 0.4 : 0.3)) { // Chance to cast AoE if near
-                this.telegraphs.push({x: target.x, y: target.y, turnsLeft: 1, dmg: enemy.atk * 2, spawnTime: Date.now(), source: enemy.name});
+                this.telegraphs.push({x: target.x, y: target.y, turnsLeft: 1, dmg: enemy.atk * 2, spawnTime: Date.now(), source: enemy.name, ...(kit ? { clean: true } : {})});
                 this.logMessage(`${enemy.name} begins a massive attack!`, 'log-combat-enemy');
                 return;
             }
@@ -1995,9 +2012,11 @@ export const combatMethods = {
         this.auraTick();
         this.passiveTurnSignals();
 
+        const struck = new Set(); // one guardian signature hits each of the party once a turn
         for (let i = this.telegraphs.length - 1; i >= 0; i--) {
             const t = this.telegraphs[i];
             t.turnsLeft--;
+            if (t.kind) { if (t.turnsLeft <= 0) { this.strikeWarning(t, struck); this.telegraphs.splice(i, 1); } continue; }
             if (t.turnsLeft <= 0) {
                 const inBlast = ent => t.thin ? (ent.x === t.x && ent.y === t.y) : (Math.abs(ent.x - t.x) <= 1 && Math.abs(ent.y - t.y) <= 1);
                 if (inBlast(this.player)) {
@@ -2015,7 +2034,7 @@ export const combatMethods = {
                     if (cdmg > 0) this.logMessage(`${c.name} is struck by a telegraphed attack for ${cdmg}!`, 'log-combat-enemy');
                 }
                 this.spawnBloodParticles(t.x, t.y, '#9333ea');
-                if (this.isBossArena && !t.thin) {
+                if (this.isBossArena && !t.thin && !t.clean) {
                     const biome = this.textures.currentBiome;
                     if (biome === 'forges') this.placeLavaPatch(t.x, t.y);
                     else if (biome === 'void') this.placeWebPatch(t.x, t.y);

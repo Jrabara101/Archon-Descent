@@ -1,0 +1,72 @@
+// Small helpers the guardian modules share. Plain functions over the engine `g`.
+import { TILE } from '../terrain.js';
+
+export const DIRS8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+export const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+export const key = (x, y) => `${x},${y}`;
+
+const NOT_FOR_STANDING = new Set([TILE.WALL, TILE.STAIRS, TILE.BREAKABLE, TILE.VAULT_DOOR, TILE.SECRET, TILE.CLASS_WALL]);
+
+// Walls, objects and the stairs: nothing slides, is pulled or walks through these in a guardian fight.
+export function solidAt(g, x, y) {
+    const t = g.map[y] && g.map[y][x];
+    return t === undefined || NOT_FOR_STANDING.has(t);
+}
+
+export function occupied(g, x, y, except = null) {
+    const at = a => a !== except && a.x === x && a.y === y;
+    return at(g.player) || g.enemies.some(e => !e.dying && at(e)) || (g.allies || []).some(at)
+        || g.chests.some(c => !c.opened && at(c)) || g.shrines.some(at);
+}
+
+// Tiles from (x, y) in one direction until something solid. `end` is what stopped it: 'object', 'wall' or null (ran out).
+export function lineOut(g, x, y, dx, dy, max) {
+    const tiles = [];
+    for (let i = 1; i <= max; i++) {
+        const nx = x + dx * i, ny = y + dy * i;
+        const pinched = dx && dy && solidAt(g, nx, ny - dy) && solidAt(g, nx - dx, ny);
+        if (solidAt(g, nx, ny) || pinched) return { tiles, end: !pinched && g.map[ny] && g.map[ny][nx] === TILE.BREAKABLE ? 'object' : 'wall', at: { x: nx, y: ny } };
+        tiles.push({ x: nx, y: ny });
+    }
+    return { tiles, end: null, at: null };
+}
+
+// The standing party members (the hero, and companions on their feet).
+export const partyOf = g => [g.player, ...(g.allies || []).filter(a => a.type === 'companion' && !a.down)].filter(a => a.hp > 0);
+
+// Can the actor reach a tile outside `danger` in one step (or by standing still)?
+export function safeStepExists(g, actor, danger) {
+    if (!danger.has(key(actor.x, actor.y))) return true;
+    return DIRS8.some(([dx, dy]) => {
+        const x = actor.x + dx, y = actor.y + dy;
+        if (solidAt(g, x, y) || occupied(g, x, y, actor) || danger.has(key(x, y))) return false;
+        return !(dx && dy && solidAt(g, x, actor.y) && solidAt(g, actor.x, y));
+    });
+}
+
+// Ground a guardian may change mid-fight: plain floor, nobody on it, not the stairs or beside them.
+export function canLay(g, x, y) {
+    return !!g.map[y] && g.map[y][x] === TILE.FLOOR && !occupied(g, x, y) && !(g.stairs && cheb({ x, y }, g.stairs) <= 1);
+}
+
+// Lay `tile` and remember it on the guardian. Over the cap, the oldest turn back to floor.
+export function layTiles(g, boss, tiles, tile, cap) {
+    const laid = boss.gs.laid = (boss.gs.laid || []).filter(k => { const [x, y] = k.split(',').map(Number); return g.map[y][x] === tile; });
+    let n = 0;
+    for (const { x, y } of tiles) if (canLay(g, x, y)) { g.map[y][x] = tile; laid.push(key(x, y)); n++; }
+    while (laid.length > cap) { const [x, y] = laid.shift().split(',').map(Number); g.map[y][x] = TILE.FLOOR; }
+    return n;
+}
+
+// Put an actor on a free tile it was moved to; the tile applies once and starts no slide.
+export function moveTo(g, actor, x, y) {
+    actor.path = [];
+    actor.x = x; actor.y = y;
+    g.enterTile(actor);
+}
+
+// The arena's pillars (crates and barrels), in order around the ring.
+export function pillars(g, cx, cy) {
+    return g.destructibles.filter(d => d.type === 'crate' || d.type === 'barrel')
+        .sort((a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx));
+}

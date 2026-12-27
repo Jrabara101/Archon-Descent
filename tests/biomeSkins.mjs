@@ -45,7 +45,7 @@ const rosters = await page.evaluate(ids => {
 }, NEW);
 check('200 spawns in each new biome use only its stand-in roster', rosters.every(r => r.ok), J(rosters));
 
-const KIN = { catacombs: 'bone_colossus', forges: 'molten_behemoth', drowned: 'tidemother' };
+const OWN = { frostbound: 'rime_warden', fungal: 'mother_mycelia', hallowed: 'fallen_saint', prism: 'prism_tyrant', storm: 'storm_herald', flesh: 'the_maw' };
 const bosses = await page.evaluate(ids => ids.map(id => {
     const logs = []; const g = window.game; const orig = g.logMessage; g.logMessage = function (m, c) { logs.push(m); return orig.call(this, m, c); };
     window.__in(id, 5); g.logMessage = orig;
@@ -53,8 +53,7 @@ const bosses = await page.evaluate(ids => ids.map(id => {
     const twin = window.__in(other, 5).enemies.find(e => e.isBoss);
     return { id, key: b.codexKey, name: b.name, hp: b.maxHp, atk: b.atk, twinHp: twin.maxHp, twinAtk: twin.atk, kin: window.__b.BIOMES[id].guardianKin, log: logs.find(l => /has not woken/.test(l)) };
 }), NEW);
-check('each new biome borrows its kin\'s guardian, never the Void Archon Prime', bosses.every(b => b.key === KIN[b.kin]), J(bosses));
-check('the log says whose gate it is', bosses.find(b => b.id === 'flesh').log === 'The Maw has not woken. Bone Colossus holds the gate.' && bosses.find(b => b.id === 'frostbound').log === 'The Rime Warden has not woken. Molten Behemoth holds the gate.', J(bosses.map(b => b.log)));
+check('each new biome has its own guardian', bosses.every(b => b.key === OWN[b.id]), J(bosses));
 check('both guardians of a tier are equally strong', bosses.every(b => b.hp === b.twinHp && b.atk === b.twinAtk), J(bosses));
 
 // The epilogue belongs to the last guardian

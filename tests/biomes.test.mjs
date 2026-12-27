@@ -36,7 +36,7 @@ test('ten biomes in tier order, each with full data', () => {
         for (const k of ['name', 'hazard', 'hazardText', 'look', 'guardian', 'roster', 'guardianKin']) assert.ok(b[k], `${id}.${k}`);
         assert.ok(TIERS[b.tier].includes(id), id);
         assert.ok(CLASSIC_ORDER.includes(b.roster), id);
-        assert.ok(CLASSIC_ORDER.includes(b.guardianKin), id);
+        assert.equal(b.guardianKin, id, 'every biome has its own guardian');
         assert.ok(b.favours.length && b.favours.every(f => floorIds.includes(f)), `${id} favours`);
         if (id !== 'void') assert.notEqual(b.guardianKin, 'void', `${id} must not borrow the story's last guardian`);
     }

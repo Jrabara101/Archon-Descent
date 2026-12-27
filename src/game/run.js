@@ -1,6 +1,7 @@
 // ============================================================================
 // --- RUN LIFECYCLE: MODES, BOSS RUSH, TRIALS, DEATH, AUTOSAVE ---
 // ============================================================================
+import { guardianOf } from './guardians/index.js';
 import { buildRouteOffer } from './floors/index.js';
 import { CLASSIC_ORDER, seededPath, tierOf } from './biomes.js';
 import { sfx, music } from './audio.js';
@@ -588,6 +589,7 @@ export const runMethods = {
             unstableFloor: this.unstableFloor, unstableTimer: this.unstableTimer, routeModifier: this.routeModifier,
             floorType: this.floorType || null, floorState: this.floorState || {}, recentFloors: this.recentFloors || [], pendingFloorType: this.pendingFloorType || null, floorLog: this.floorLog || [],
             biomePath: this.biomePath,
+            telegraphs: this.enemies.some(e => guardianOf(e)) ? this.telegraphs : undefined, // closing the game never cancels a guardian's warned attack
             dailyMode: this.dailyMode, dailyKey: this.dailyKey, dailySeed: this.dailySeed,
             activeMutators: this.activeMutators, activeBounty: this.activeBounty,
             phoenixUsed: this.phoenixUsed, luckyCounter: this.luckyCounter || 0, momentumReady: !!this.momentumReady, seenRelicSynergies: this.seenRelicSynergies,
@@ -675,7 +677,7 @@ export const runMethods = {
         this.enemies = data.enemies || []; this.chests = data.chests || []; this.itemsOnGround = data.itemsOnGround || [];
         this.torches = data.torches || []; this.shrines = data.shrines || []; this.destructibles = data.destructibles || [];
         this.captives = data.captives || []; this.trapStates = data.trapStates || {}; this.terrainClock = data.terrainClock || 0; this.terrainPlates = data.terrainPlates || {};
-        this.telegraphs = [];
+        this.telegraphs = (data.telegraphs || []).map(t => ({ ...t, spawnTime: Date.now() }));
         this.stairs = data.stairs; this.isBossArena = !!data.isBossArena; this.isEndlessArena = false;
         this.darknessFloor = !!data.darknessFloor; this.isGauntlet = !!data.isGauntlet;
         this.unstableFloor = !!data.unstableFloor; this.unstableTimer = data.unstableTimer || 0;
