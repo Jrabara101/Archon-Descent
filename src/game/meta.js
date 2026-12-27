@@ -3,7 +3,7 @@
 // ============================================================================
 import { sfx, music } from './audio.js';
 import {
-    BOUNTY_POOL, BESTIARY_DB, ACHIEVEMENTS_DB, LORE_DB, TRIALS_DB, STORY_BEATS, RELIC_POOL,
+    BOUNTY_POOL, BESTIARY_DB, bestiaryComplete, ACHIEVEMENTS_DB, LORE_DB, TRIALS_DB, STORY_BEATS, RELIC_POOL,
     HUB_UPGRADES, ALL_CLASSES, MASTERY_KILL_THRESHOLD, BOSS_ACT_LORE, todayKey, hashStr
 } from './data.js';
 import { starterKit, SKILL_DB, TIER_COSTS, MAX_TIER, ownedTier } from './skillData.js';
@@ -513,7 +513,7 @@ export const metaMethods = {
         if (['bone_colossus', 'molten_behemoth', 'void_archon_prime'].every(k => (s.bossesDefeated || []).includes(k))) this.unlockAchievement('triple_threat');
         if ((s.bossesDefeated || []).includes('tidemother')) this.unlockAchievement('tide_turner');
         if (['bone_colossus', 'molten_behemoth', 'tidemother', 'void_archon_prime'].every(k => (s.bossesDefeated || []).includes(k))) this.unlockAchievement('warden_breaker');
-        if (Object.keys(this.meta.bestiary || {}).length >= Object.keys(BESTIARY_DB).length) this.unlockAchievement('bestiary_complete');
+        if (bestiaryComplete(this.newBiomesOn(), this.meta.bestiary)) this.unlockAchievement('bestiary_complete');
         if ((this.meta.lore || []).length >= LORE_DB.length) this.unlockAchievement('lore_keeper');
         if (this.relics && this.relics.length >= 5) this.unlockAchievement('relic_hoarder');
         if (this.talents && this.talents.length >= 5) this.unlockAchievement('talented');

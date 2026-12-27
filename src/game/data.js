@@ -242,8 +242,23 @@ export const BESTIARY_DB = {
     abyssal_angler: { name: 'Abyssal Angler', icon: '🐡', lore: 'A lure of false torchlight on a stalk of bone. By the time you see the rest of it, the floor is already giving way under the strike.' },
     brine_spawn: { name: 'Brine Spawn', icon: '🦐', lore: 'Small, salted things that boil out of the Tidemother when she is hurt. Alone they are nothing.' },
     tidemother: { name: 'Tidemother', icon: '🐙', lore: 'The flood has a heart and the heart has arms. She guards the last dry stair above the Void, and she does not want you to reach it.' },
-    void_archon_prime: { name: 'Void Archon Prime', icon: '🐲', lore: "The deepest warden — a crowned fragment of the power that dug the Descent in the first place. It does not intend to let you leave with what you've learned." }
+    void_archon_prime: { name: 'Void Archon Prime', icon: '🐲', lore: "The deepest warden — a crowned fragment of the power that dug the Descent in the first place. It does not intend to let you leave with what you've learned." },
+    // Guardians of the new biomes: hidden with the biomes until they go live
+    rime_warden: { name: 'Rime Warden', icon: '🧊', newBiome: true, lore: 'It polishes its own floor so that nothing can stand against it, itself included. Put something solid behind you when it lowers its head.' },
+    mother_mycelia: { name: 'Mother Mycelia', icon: '🍄', newBiome: true, lore: 'Every cap in the Hollows is a mouth of hers. Tread on them before she calls them home, and she goes hungry.' },
+    fallen_saint: { name: 'The Fallen Saint', icon: '😇', newBiome: true, lore: 'It still gives the evening blessing, though the light it raises now burns the faithful. The arms of the light turn, and there is always room between them.' },
+    prism_tyrant: { name: 'Prism Tyrant', icon: '💎', newBiome: true, lore: 'It has never looked at anything directly. Break the crystals it sees through and it is nearly blind.' },
+    storm_herald: { name: 'Storm Herald', icon: '🌩️', newBiome: true, lore: 'It writes its message on the floor before it speaks. When it has finished shouting, it has no breath left to defend itself.' },
+    the_maw: { name: 'The Maw', icon: '👄', newBiome: true, lore: 'The Pits have one appetite, and this is where it opens. It feeds through the floor, and the floor burns.' }
 };
+
+// Bestiary keys to show: entries of the new biomes stay out while the biomes are hidden, unless already met.
+export const bestiaryKeys = (newBiomes, met) => Object.keys(BESTIARY_DB).filter(k => newBiomes || !BESTIARY_DB[k].newBiome || ((met || {})[k] || 0) > 0);
+
+export function bestiaryComplete(newBiomes, met) {
+    const counts = k => newBiomes || !(BESTIARY_DB[k] && BESTIARY_DB[k].newBiome);
+    return Object.keys(met || {}).filter(counts).length >= Object.keys(BESTIARY_DB).filter(counts).length;
+}
 
 export const BOSS_ACT_LORE = {
     bone_colossus: {
@@ -260,6 +275,30 @@ export const BOSS_ACT_LORE = {
     },
     void_archon_prime: {
         pre: "📖 ACT IV — This is not the Archon. It is what the Archon sends when it wants you to feel like you've already lost."
+    },
+    rime_warden: {
+        pre: "📖 The vaults were sealed to keep the cold in, not out. The Warden has walked the same frozen hall for so long that it has worn it smooth.",
+        post: "📖 The Warden cracks along old lines and does not get up. Behind it the ice is already thinning, as if it had only been holding its breath."
+    },
+    mother_mycelia: {
+        pre: "📖 The Hollows are quiet because they are listening. Everything that ever died here is still here, a little lower down, and she remembers all of it.",
+        post: "📖 The Mother folds in on herself and the glow goes out, one cap at a time. In the dark you can hear something underneath, digging upward."
+    },
+    fallen_saint: {
+        pre: "📖 They built a cathedral at the bottom of the world and prayed for an answer. This is what was left standing after they got one.",
+        post: "📖 The Saint lowers its hands at last. On the altar behind it the scripture has been scratched out, line by line, until only one word was left: Archon."
+    },
+    prism_tyrant: {
+        pre: "📖 The deep crystals show you things a moment before they happen. The Tyrant has been watching you arrive for years.",
+        post: "📖 The Tyrant breaks into a hundred pieces, and in each one you are walking down a different stair. All of them go to the same place."
+    },
+    storm_herald: {
+        pre: "📖 There is no sky down here, but there is a storm, and it has a messenger. It has been told to say one thing, and to keep saying it.",
+        post: "📖 The thunder stops in the middle of a word. You think you know how it ended, and you wish you did not."
+    },
+    the_maw: {
+        pre: "📖 The walls here are warm. You have been walking down a throat for some time now, and it has only just noticed.",
+        post: "📖 The Maw goes slack, and the floor shudders all the way down. Whatever it was feeding is going to be hungry."
     }
 };
 
@@ -302,7 +341,7 @@ export const ACHIEVEMENTS_DB = [
     { id: 'triple_threat', name: 'Triple Threat', icon: '👑', desc: 'Defeat all three floor guardians (across any runs).', check: (stats) => !!(stats.bossesDefeated && ['bone_colossus', 'molten_behemoth', 'void_archon_prime'].every(k => stats.bossesDefeated.includes(k))) },
     { id: 'tide_turner', name: 'Tide Turner', icon: '🌊', desc: 'Defeat the Tidemother.', check: (stats) => !!(stats.bossesDefeated && stats.bossesDefeated.includes('tidemother')) },
     { id: 'warden_breaker', name: 'Warden Breaker', icon: '🗝️', desc: 'Defeat all four floor guardians (across any runs).', check: (stats) => !!(stats.bossesDefeated && ['bone_colossus', 'molten_behemoth', 'tidemother', 'void_archon_prime'].every(k => stats.bossesDefeated.includes(k))) },
-    { id: 'bestiary_complete', name: 'Cartographer of Horrors', icon: '📖', desc: 'Record every creature in the Bestiary.', check: (stats, meta) => Object.keys(meta.bestiary || {}).length >= Object.keys(BESTIARY_DB).length },
+    { id: 'bestiary_complete', name: 'Cartographer of Horrors', icon: '📖', desc: 'Record every creature in the Bestiary.', check: (stats, meta) => bestiaryComplete(false, meta.bestiary) },
     { id: 'lore_keeper', name: 'Lore Keeper', icon: '📜', desc: 'Recover every lore scrap.', check: (stats, meta) => (meta.lore || meta.unlockedLore || []).length >= LORE_DB.length },
     { id: 'relic_hoarder', name: 'Relic Hoarder', icon: '🎒', desc: 'Hold 5 relics at once in a single run.', check: (stats) => (stats.maxRelicsHeld || 0) >= 5 },
     { id: 'talented', name: 'Talented', icon: '🧠', desc: 'Unlock 5 talents in a single run.', check: (stats) => (stats.maxTalentsUnlocked || 0) >= 5 },
