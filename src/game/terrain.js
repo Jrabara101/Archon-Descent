@@ -375,6 +375,7 @@ export const terrainMethods = {
 
     // Anything that ends a step next to a Puffcap bursts it.
     burstPuffcapsBeside(actor) {
+        if (actor.isBoss) return; // guardians ignore hazards
         (this.destructibles || [])
             .filter(d => d.type === 'puffcap' && Math.max(Math.abs(d.x - actor.x), Math.abs(d.y - actor.y)) === 1)
             .forEach(d => this.burstPuffcap(d));
