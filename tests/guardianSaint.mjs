@@ -13,6 +13,8 @@ const r = await page.evaluate(async () => {
     // The whole sweep, turn by turn, with the hero out of the way
     const sweep = phase => { ({ g, b, p } = window.__duel(ID, { ...at, phase, hp: phase === 2 ? 4000 : 10000 })); window.__put(p, 13, 11); const seen = []; for (let i = 0; i < 12 && !(i && !b.gs.move); i++) { window.__turn(1); seen.push(kindOf(window.__marks())); } return { seen, at: [b.x, b.y], lost: 100000 - p.hp, cd: b.gs.cd }; };
     out.one = sweep(1); out.two = sweep(2);
+    // Beside it, you still take ordinary blows while it sweeps
+    ({ g, b, p } = window.__duel(ID, { ...at, hero: [21, 21] })); let blows = 0; const dp = g.damagePlayer; g.damagePlayer = function (...a) { blows++; return dp.apply(this, a); }; window.__turn(2); delete g.damagePlayer; out.beside = { blows, at: [b.x, b.y] };
     // A crate shades what is behind it
     ({ g, b, p } = window.__duel(ID, { ...at, crates: [[22, 20]] })); window.__turn(1); m = window.__marks(); const sh = p.hp; window.__turn(1); out.shade = { n: m.length, behind: m.some(([x, y]) => y === 20 && x >= 22), lost: sh - p.hp };
     // A safe step from every tile within 8, for both sets
@@ -26,9 +28,10 @@ const r = await page.evaluate(async () => {
 });
 check('the first set is four straight arms to the walls at 1.2x attack', r.first.n === 40 && r.first.kind === 'straight' && r.first.dmg === 120, r.first);
 check('it burns whoever stays in it', r.burnt.lost > 0 && r.burnt.burning, r.burnt);
-check('phase 1: three sets, one every other turn, turning each time', J(r.one.seen) === J(['straight', '-', 'diagonal', '-', 'straight', '-']) && r.one.lost === 0 && r.one.cd === 7, r.one);
-check('phase 2: five sets, each warned as the last one burns', J(r.two.seen) === J(['straight', 'diagonal', 'straight', 'diagonal', 'straight', '-']) && r.two.cd === 5, r.two);
+check('phase 1: three sets, one every other turn, turning each time', J(r.one.seen) === J(['straight', '-', 'diagonal', '-', 'straight', '-']) && r.one.lost === 0 && r.one.cd === 8, r.one);
+check('phase 2: five sets, each warned as the last one burns', J(r.two.seen) === J(['straight', 'diagonal', 'straight', 'diagonal', 'straight', '-']) && r.two.cd === 6, r.two);
 check('it stands still for the whole sweep', J(r.one.at) === J([20, 20]) && J(r.two.at) === J([20, 20]), r);
+check('it still strikes whoever stands beside it, without moving', r.beside.blows === 2 && J(r.beside.at) === J([20, 20]), r.beside);
 check('a crate shades the tiles behind it', r.shade.n === 31 && !r.shade.behind && r.shade.lost === 0, r.shade);
 check('there is a safe step from every tile within 8', r.unsafe.length === 0, r.unsafe);
 check('saved mid-sweep: the warned set burns once and the sweep goes on', r.save.lost > 0 && r.save.next === 'diagonal', r.save);

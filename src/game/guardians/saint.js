@@ -1,5 +1,5 @@
 // The Fallen Saint: stands still and sweeps burning beams across the room, straight arms then diagonal.
-import { lineOut } from './shared.js';
+import { holdsStill, lineOut } from './shared.js';
 
 const STRAIGHT = [[1, 0], [-1, 0], [0, 1], [0, -1]], DIAGONAL = [[1, 1], [-1, 1], [1, -1], [-1, -1]];
 const SETS = [3, 5];          // per sweep, by phase
@@ -19,7 +19,7 @@ function warnSet(g, boss) {
 
 export const saint = {
     id: 'fallen_saint', biome: 'hallowed', name: 'The Fallen Saint', icon: '😇', color: '#fde68a',
-    every: [7, 5],
+    every: [8, 6],
     hint: 'The Fallen Saint\'s light turns. Step into the gaps!',
 
     start(g, boss) {
@@ -29,15 +29,15 @@ export const saint = {
         return true;
     },
 
-    step(g, boss) {
+    step(g, boss, target) {
         const move = boss.gs.move;
         if (move.lit) { // the warned set has just burned
             move.lit = false;
             g.triggerCameraShake(5, 120);
             if (move.set >= move.sets) { boss.gs.move = null; return true; }
-            if (move.sets === SETS[0]) return true; // phase 1 rests a turn between sets
+            if (move.sets === SETS[0]) return holdsStill(g, boss, target); // phase 1 rests a turn between sets
         }
         warnSet(g, boss);
-        return true;
+        return holdsStill(g, boss, target);
     },
 };

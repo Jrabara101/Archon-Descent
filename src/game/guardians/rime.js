@@ -1,9 +1,9 @@
 // Rime Warden: freezes the floor, then charges down the ice. A pillar in its way stops it cold.
 import { TILE } from '../terrain.js';
-import { DIRS8, key, lineOut, layTiles, moveTo, occupied, partyOf, safeStepExists, solidAt } from './shared.js';
+import { DIRS8, holdsStill, key, lineOut, layTiles, moveTo, occupied, partyOf, safeStepExists, solidAt } from './shared.js';
 
 const ICE_LENGTH = 12, ICE_CAP = 40;
-const CHARGE_REACH = 40;      // the whole room: only something solid stops it
+const CHARGE_REACH = ICE_LENGTH;
 const CHARGE_MULT = 1.5;
 const PILLAR_STUN = 2, PILLAR_EXPOSED = 3, WALL_STUN = 1;
 
@@ -52,7 +52,7 @@ function charge(g, boss) {
 
 export const rime = {
     id: 'rime_warden', biome: 'frostbound', name: 'Rime Warden', icon: '🧊', color: '#7dd3fc',
-    every: [6, 4],
+    every: [7, 5],
     hint: 'The Rime Warden lines up a charge. Get a pillar behind you!',
 
     start(g, boss, target) {
@@ -70,8 +70,8 @@ export const rime = {
         const move = boss.gs.move;
         if (move.step === 'freeze') {
             if (warnLine(g, boss)) move.step = 'charge';
-            else boss.gs.move = null;
-            return true;
+            else { boss.gs.move = null; return true; }
+            return holdsStill(g, boss, target);
         }
         const hit = charge(g, boss);
         if (hit === 'object') {

@@ -1,10 +1,10 @@
 // Storm Herald: charges the floor in a pattern. Once the storm has struck, it is spent.
-import { key, safeStepExists, solidAt } from './shared.js';
+import { holdsStill, key, safeStepExists, solidAt } from './shared.js';
 
 const HALF = 5;               // the pattern covers 11x11 around the target
 const WARN_TURNS = 2, SECOND_WARN = 1;
 const STORM_MULT = 1.5;
-const SPENT_STUN = 1, SPENT_EXPOSED = 3;
+const SPENT_EXPOSED = 3;
 
 const band = (v, at) => Math.floor((v - at) / 2) & 1; // 2 wide; 0 is the band the target stands in
 const PATTERNS = [
@@ -28,7 +28,7 @@ function strike(g, boss, opposite, turns) {
 
 export const storm = {
     id: 'storm_herald', biome: 'storm', name: 'Storm Herald', icon: '🌩️', color: '#facc15',
-    every: [7, 5],
+    every: [10, 8],
     hint: 'The Storm Herald charges the floor. Find a tile without a mark, then strike!',
 
     start(g, boss, target) {
@@ -38,17 +38,16 @@ export const storm = {
         return true;
     },
 
-    step(g, boss) {
+    step(g, boss, target) {
         const move = boss.gs.move;
-        if (g.telegraphs.some(t => t.kind === 'storm')) return true; // still gathering
+        if (g.telegraphs.some(t => t.kind === 'storm')) return holdsStill(g, boss, target); // still gathering
         g.triggerCameraShake(10, 200);
         if (boss.phase >= 2 && !move.second) {
             move.second = true;
             strike(g, boss, true, SECOND_WARN);
-            return true;
+            return holdsStill(g, boss, target);
         }
         boss.gs.move = null;
-        g.applyStatus(boss, 'stun', SPENT_STUN);
         g.exposeGuardian(boss, SPENT_EXPOSED, 'The storm is spent.');
         return true;
     },

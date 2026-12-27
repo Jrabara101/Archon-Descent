@@ -1,6 +1,6 @@
 // Mother Mycelia: grows puffcaps and eats them to heal. Burst them first and she is left exposed.
 import { TILE } from '../terrain.js';
-import { canLay, cheb, partyOf, solidAt, DIRS8, key } from './shared.js';
+import { canLay, cheb, holdsStill, partyOf, solidAt, DIRS8, key } from './shared.js';
 
 const REACH = 3;              // how far from her a cap can sprout or be eaten
 const NEAR_CAPS = 3, RING_CAPS = 3, RING_DISTANCE = 2, CAP_LIMIT = 6;
@@ -67,7 +67,7 @@ export const mycelia = {
     },
 
     // She stands still from the marks to the meal.
-    step(g, boss) {
+    step(g, boss, target) {
         const move = boss.gs.move;
         move.turn++;
         if (move.turn === 1) {
@@ -79,7 +79,7 @@ export const mycelia = {
             const brood = caps(g).filter(d => d.brood);
             brood.slice(0, Math.max(0, brood.length - CAP_LIMIT)).forEach(d => remove(g, d)); // the oldest wilt
         }
-        if (move.turn < FEED_TURN) { pulse(g, inReach(g, boss)); return true; }
+        if (move.turn < FEED_TURN) { pulse(g, inReach(g, boss)); return holdsStill(g, boss, target); }
         boss.gs.move = null;
         const meal = inReach(g, boss);
         meal.forEach(d => remove(g, d));

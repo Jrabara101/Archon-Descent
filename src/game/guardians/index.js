@@ -7,6 +7,7 @@
 // Live state is plain JSON on the enemy (gs), so it is saved with the run.
 import { computeHit } from '../progression.js';
 import { sfx } from '../audio.js';
+import { holdsStill } from './shared.js';
 import { rime } from './rime.js';
 import { mycelia } from './mycelia.js';
 import { saint } from './saint.js';
@@ -42,7 +43,7 @@ export const guardianMethods = {
         if (!m.start(this, boss, target)) { gs.cd = 1; return idle(); }
         gs.n++;
         if (!gs.hinted) { gs.hinted = true; this.logMessage(m.hint, 'log-system'); }
-        return true;
+        return holdsStill(this, boss, target);
     },
 
     // Bookkeeping at the start of a guardian's turn, stunned or not.

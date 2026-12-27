@@ -19,9 +19,8 @@ const r = await page.evaluate(async () => {
     }
     // Phase 1 timeline
     ({ g, b, p } = window.__duel(ID)); const line = []; for (let i = 0; i < 3; i++) { const hp = p.hp; window.__turn(1); line.push([hp - p.hp > 0, window.__marks().length > 0]); } out.line = line; out.spent = { stun: window.__stunLeft(b), exposed: b.exposed, move: b.gs.move, cd: b.gs.cd };
-    const was = [b.x, b.y]; window.__turn(1); out.spent.still = b.x === was[0] && b.y === was[1];
     // Phase 2: the opposite set strikes a turn later, then it is spent
-    ({ g, b, p } = window.__duel(ID, { hp: 4000, phase: 2 })); window.__turn(3); const mid = { stun: window.__stunLeft(b), marks: window.__marks().length }; window.__turn(1); out.two = { mid, stun: window.__stunLeft(b), exposed: b.exposed, marks: window.__marks().length };
+    ({ g, b, p } = window.__duel(ID, { hp: 4000, phase: 2 })); window.__turn(3); const mid = { exposed: b.exposed || 0, marks: window.__marks().length }; window.__turn(1); out.two = { mid, stun: window.__stunLeft(b), exposed: b.exposed, marks: window.__marks().length };
     // Walls, crates and the stairs are never marked; a hero with no way out is spared
     const rows = window.__open.slice(); rows[10] = '.....S...............'; ({ g, b, p } = window.__duel(ID, { rows, crates: [[17, 20]] })); window.__turn(1); out.skip = { stairs: keys().includes('15,20'), crate: keys().includes('17,20') };
     const lane = ['.....................']; const box = []; for (let n = 0; n < 3; n++) { ({ g, b, p } = window.__duel(ID, { rows: lane, hero: [10, 10], boss: [28, 10] })); b.gs.n = n; window.__turn(1); box.push(safeStepExists(g, p, new Set(keys()))); } out.box = box;
@@ -33,8 +32,8 @@ check('two turns of warning at 1.5x attack', r.turns === 2 && r.dmg === 150, r);
 check('there is a safe step from every tile, for every pattern and its opposite', r.unsafe.length === 0, r.unsafe);
 check('phase 2 warns exactly the opposite tiles', r.inverse.every(Boolean), r.inverse);
 check('it strikes on the third turn only', J(r.line) === J([[false, true], [false, true], [true, false]]), r.line);
-check('then it is spent: stunned 1, exposed 3', r.spent.stun === 1 && r.spent.exposed === 3 && !r.spent.move && r.spent.cd === 7 && r.spent.still, r.spent);
-check('phase 2 is spent only after the second strike', r.two.mid.stun === 0 && r.two.mid.marks > 0 && r.two.stun === 1 && r.two.exposed === 3 && r.two.marks === 0, r.two);
+check('then it is spent: exposed 3', r.spent.stun === 0 && r.spent.exposed === 3 && !r.spent.move && r.spent.cd === 10, r.spent);
+check('phase 2 is spent only after the second strike', !r.two.mid.exposed && r.two.mid.marks > 0 && r.two.exposed === 3 && r.two.marks === 0, r.two);
 check('the stairs and solid tiles are never marked', !r.skip.stairs && !r.skip.crate, r.skip);
 check('a cornered hero always has a safe tile', r.box.every(Boolean), r.box);
 check('saved between the warning turns: strikes once on time', r.save.lost > 0 && r.save.exposed === 3, r.save);

@@ -932,7 +932,7 @@ export const combatMethods = {
 
         if (kit && (!enemy.gs || !enemy.gs.move) && this.guardianTurn(enemy, target)) return;
 
-        if (enemy.ai === 'telegraph' && (inView || enemy.isBoss)) {
+        if (enemy.ai === 'telegraph' && (inView || enemy.isBoss) && !(kit && enemy.gs.move)) {
             if (enemy.isBoss && enemy.phase === 3 && dist <= 7 && Math.random() < 0.4) {
                 for (let dy = -2; dy <= 2; dy++) {
                     for (let dx = -2; dx <= 2; dx++) {

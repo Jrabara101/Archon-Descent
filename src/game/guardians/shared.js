@@ -34,6 +34,9 @@ export function lineOut(g, x, y, dx, dy, max) {
 // The standing party members (the hero, and companions on their feet).
 export const partyOf = g => [g.player, ...(g.allies || []).filter(a => a.type === 'companion' && !a.down)].filter(a => a.hp > 0);
 
+// A step's answer while a guardian prepares: it stays put, but still strikes a target right beside it.
+export const holdsStill = (g, boss, target) => !(cheb(boss, target) <= 1 && g.hasClearLine(boss.x, boss.y, target.x, target.y));
+
 // Can the actor reach a tile outside `danger` in one step (or by standing still)?
 export function safeStepExists(g, actor, danger) {
     if (!danger.has(key(actor.x, actor.y))) return true;
