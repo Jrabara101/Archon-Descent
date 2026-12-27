@@ -49,12 +49,17 @@ export const guardianMethods = {
         if (!m) return;
         if (boss.exposed > 0) boss.exposed--;
         if (m.onTurn) m.onTurn(this, boss);
-        if (stunned && boss.gs && boss.gs.move) {
-            boss.gs.move = null;
-            boss.gs.cd = m.every[boss.phase >= 2 ? 1 : 0];
-            this.clearWarnings();
-            this.logMessage(`${boss.name}'s attack is broken!`, 'log-combat-player');
-        }
+        if (stunned) this.breakGuardianMove(boss);
+    },
+
+    // A stun ends the move and takes its warnings with it.
+    breakGuardianMove(boss) {
+        const m = guardianOf(boss);
+        if (!m || !boss.gs || !boss.gs.move) return;
+        boss.gs.move = null;
+        boss.gs.cd = m.every[boss.phase >= 2 ? 1 : 0];
+        this.clearWarnings();
+        this.logMessage(`${boss.name}'s attack is broken!`, 'log-combat-player');
     },
 
     guardianFell(boss) {
