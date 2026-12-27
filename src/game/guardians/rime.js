@@ -1,6 +1,6 @@
 // Rime Warden: freezes the floor, then charges down the ice. A pillar in its way stops it cold.
 import { TILE } from '../terrain.js';
-import { DIRS8, holdsStill, key, lineOut, layTiles, moveTo, occupied, partyOf, safeStepExists, solidAt } from './shared.js';
+import { DIRS8, holdsStill, key, lineOut, layTiles, moveTo, occupied, partyOf, allCanStep, solidAt } from './shared.js';
 
 const ICE_LENGTH = 12, ICE_CAP = 40;
 const CHARGE_REACH = ICE_LENGTH;
@@ -14,12 +14,12 @@ function aim(boss, target) {
     return DIRS8.reduce((best, d) => (score(d) > score(best) ? d : best));
 }
 
-// Mark the centre line. False when there is no room to charge, or the hero could not step out of it.
+// Mark the centre line. False when there is no room to charge, or the hero (or leader) could not step out of it.
 function warnLine(g, boss) {
     const { dx, dy } = boss.gs.move;
     const { tiles } = lineOut(g, boss.x, boss.y, dx, dy, CHARGE_REACH);
-    if (!tiles.length || !safeStepExists(g, g.player, new Set(tiles.map(t => key(t.x, t.y))))) return false;
-    for (const t of tiles) g.warn(t.x, t.y, { dmg: boss.atk * CHARGE_MULT, source: boss.name, kind: 'charge' });
+    if (!tiles.length || !allCanStep(g, new Set(tiles.map(t => key(t.x, t.y))))) return false;
+    for (const t of tiles) g.warn(t.x, t.y, { dmg: boss.atk * CHARGE_MULT, source: boss.name, kind: 'charge', dx, dy });
     return true;
 }
 

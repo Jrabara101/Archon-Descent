@@ -99,13 +99,28 @@ export const guardianMethods = {
     },
 
     // Mark one tile. `kind` picks the drawn mark: charge, light, shard, storm, pull, spore. dmg 0 only marks.
-    warn(x, y, { dmg = 0, turns = 1, source = '', kind = 'charge', burn = 0 } = {}) {
+    warn(x, y, { dmg = 0, turns = 1, source = '', kind = 'charge', burn = 0, dx = 1, dy = 0 } = {}) {
         const same = this.telegraphs.find(t => t.kind === kind && t.x === x && t.y === y && t.turnsLeft === turns);
         if (same) { same.dmg = Math.max(same.dmg, dmg); return; }
-        this.telegraphs.push({ x, y, dmg, turnsLeft: turns, source, kind, burn, thin: true, spawnTime: Date.now() });
+        this.telegraphs.push({ x, y, dmg, turnsLeft: turns, source, kind, burn, dx, dy, thin: true, spawnTime: Date.now() });
     },
 
     clearWarnings() { this.telegraphs = this.telegraphs.filter(t => !t.kind && !t.clean); },
+
+    // Count the marks down and strike those due. They leave the list first: a blow can kill the guardian
+    // (a shattering shield), which clears its warnings, and then the rest of its marks never land.
+    tickWarnings() {
+        const marks = this.telegraphs.filter(t => t.kind);
+        if (!marks.length) return;
+        marks.forEach(t => { t.turnsLeft--; });
+        this.telegraphs = this.telegraphs.filter(t => !t.kind || t.turnsLeft > 0);
+        const struck = new Set(); // one signature hits each of the party once a turn
+        for (const t of marks) {
+            if (t.turnsLeft > 0) continue;
+            if (!this.enemies.some(e => !e.dying && e.hp > 0 && guardianOf(e))) return;
+            this.strikeWarning(t, struck);
+        }
+    },
 
     // A guardian's mark comes due. `struck` holds everyone already hit this turn: one signature, one hit.
     strikeWarning(t, struck) {

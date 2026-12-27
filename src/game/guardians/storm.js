@@ -1,5 +1,5 @@
 // Storm Herald: charges the floor in a pattern. Once the storm has struck, it is spent.
-import { holdsStill, key, safeStepExists, solidAt } from './shared.js';
+import { holdsStill, key, safeStepExists, solidAt, steered } from './shared.js';
 
 const HALF = 5;               // the pattern covers 11x11 around the target
 const WARN_TURNS = 2, SECOND_WARN = 1;
@@ -18,10 +18,11 @@ function strike(g, boss, opposite, turns) {
     for (let y = cy - HALF; y <= cy + HALF; y++) for (let x = cx - HALF; x <= cx + HALF; x++) {
         if (!solidAt(g, x, y) && PATTERNS[pattern](x, y, { x: cx, y: cy }) !== opposite) tiles.push({ x, y });
     }
-    // Against a wall the nearest gap can be two steps off: then the hero's own tile stays clear
-    const p = g.player, trapped = !safeStepExists(g, p, new Set(tiles.map(t => key(t.x, t.y))));
+    // Against a wall the nearest gap can be two steps off: then the tile under the hero (or leader) stays clear
+    const danger = new Set(tiles.map(t => key(t.x, t.y)));
+    const spared = new Set(steered(g).filter(a => !safeStepExists(g, a, danger)).map(a => key(a.x, a.y)));
     for (const t of tiles) {
-        if (trapped && t.x === p.x && t.y === p.y) continue;
+        if (spared.has(key(t.x, t.y))) continue;
         g.warn(t.x, t.y, { dmg: boss.atk * STORM_MULT, turns, source: boss.name, kind: 'storm' });
     }
 }

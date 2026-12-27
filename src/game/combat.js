@@ -940,7 +940,7 @@ export const combatMethods = {
                         const tx = target.x + dx, ty = target.y + dy;
                         if (tx < 0 || tx >= this.mapWidth || ty < 0 || ty >= this.mapHeight) continue;
                         if (this.map[ty][tx] === 0 || this.map[ty][tx] === 4) continue;
-                        this.telegraphs.push({ x: tx, y: ty, turnsLeft: 1, dmg: enemy.atk * 1.3, spawnTime: Date.now(), thin: true, source: enemy.name });
+                        this.telegraphs.push({ x: tx, y: ty, turnsLeft: 1, dmg: enemy.atk * 1.3, spawnTime: Date.now(), thin: true, source: enemy.name, ...(kit ? { clean: true } : {}) });
                     }
                 }
                 this.logMessage(`${enemy.name} calls down a ring of devastation!`, 'log-combat-enemy');
@@ -2013,11 +2013,11 @@ export const combatMethods = {
         this.passiveTurnSignals();
 
         this.settleGuardianMoves();
-        const struck = new Set(); // one guardian signature hits each of the party once a turn
+        this.tickWarnings();
         for (let i = this.telegraphs.length - 1; i >= 0; i--) {
             const t = this.telegraphs[i];
+            if (!t || t.kind) continue; // cleared by its guardian's death, or handled above
             t.turnsLeft--;
-            if (t.kind) { if (t.turnsLeft <= 0) { this.strikeWarning(t, struck); this.telegraphs.splice(i, 1); } continue; }
             if (t.turnsLeft <= 0) {
                 const inBlast = ent => t.thin ? (ent.x === t.x && ent.y === t.y) : (Math.abs(ent.x - t.x) <= 1 && Math.abs(ent.y - t.y) <= 1);
                 if (inBlast(this.player)) {
@@ -2041,7 +2041,8 @@ export const combatMethods = {
                     else if (biome === 'void') this.placeWebPatch(t.x, t.y);
                     else if (this.map[t.y] && this.map[t.y][t.x] === 1) this.placeSpike(t.x, t.y);
                 }
-                this.telegraphs.splice(i, 1);
+                const at = this.telegraphs.indexOf(t);
+                if (at >= 0) this.telegraphs.splice(at, 1);
             }
         }
 

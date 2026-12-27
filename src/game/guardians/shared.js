@@ -47,6 +47,13 @@ export function safeStepExists(g, actor, danger) {
     });
 }
 
+// Whoever the player steers: the hero, and a companion in the lead.
+export function steered(g) {
+    const lead = g.getActiveLeader && g.getActiveLeader();
+    return lead && lead !== g.player ? [g.player, lead] : [g.player];
+}
+export const allCanStep = (g, danger) => steered(g).every(a => safeStepExists(g, a, danger));
+
 // Ground a guardian may change mid-fight: plain floor, nobody on it, not the stairs or beside them.
 export function canLay(g, x, y, except = null) {
     return !!g.map[y] && g.map[y][x] === TILE.FLOOR && !occupied(g, x, y, except) && !(g.stairs && cheb({ x, y }, g.stairs) <= 1);

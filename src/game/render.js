@@ -930,7 +930,7 @@ export const renderMethods = {
         if (t.dmg > 0 || t.kind === 'pull') { ctx.setLineDash(t.turnsLeft > 1 ? [4, 4] : []); ctx.strokeRect(px + 2, py + 2, T - 4, T - 4); ctx.setLineDash([]); }
         ctx.beginPath();
         if (t.turnsLeft > 1) { ctx.font = 'bold 14px "Outfit"'; ctx.textAlign = 'center'; ctx.fillText(String(t.turnsLeft), px + m, py + m + 5); }
-        else if (t.kind === 'charge') { ctx.moveTo(px + m - 6, py + m - 6); ctx.lineTo(px + m, py + m); ctx.lineTo(px + m - 6, py + m + 6); ctx.moveTo(px + m + 1, py + m - 6); ctx.lineTo(px + m + 7, py + m); ctx.lineTo(px + m + 1, py + m + 6); }
+        else if (t.kind === 'charge') { ctx.translate(px + m, py + m); ctx.rotate(Math.atan2(t.dy || 0, t.dx === undefined ? 1 : t.dx)); ctx.translate(-px - m, -py - m); ctx.moveTo(px + m - 6, py + m - 6); ctx.lineTo(px + m, py + m); ctx.lineTo(px + m - 6, py + m + 6); ctx.moveTo(px + m + 1, py + m - 6); ctx.lineTo(px + m + 7, py + m); ctx.lineTo(px + m + 1, py + m + 6); }
         else if (t.kind === 'light') { ctx.moveTo(px + m, py + 7); ctx.lineTo(px + m, py + T - 7); ctx.moveTo(px + 9, py + m); ctx.lineTo(px + T - 9, py + m); }
         else if (t.kind === 'shard') { ctx.moveTo(px + m, py + 8); ctx.lineTo(px + T - 10, py + m); ctx.lineTo(px + m, py + T - 8); ctx.lineTo(px + 10, py + m); ctx.closePath(); }
         else if (t.kind === 'storm') { ctx.moveTo(px + m + 3, py + 7); ctx.lineTo(px + m - 4, py + m + 1); ctx.lineTo(px + m + 4, py + m + 1); ctx.lineTo(px + m - 3, py + T - 7); }

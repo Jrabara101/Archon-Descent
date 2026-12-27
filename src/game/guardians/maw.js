@@ -1,6 +1,6 @@
 // The Maw: drags you in and feeds on living flesh. Fire takes its floor away.
 import { TILE } from '../terrain.js';
-import { DIRS8, cheb, key, layTiles, moveTo, occupied, partyOf, pillars, safeStepExists, solidAt } from './shared.js';
+import { DIRS8, allCanStep, cheb, holdsStill, key, layTiles, moveTo, occupied, partyOf, pillars, solidAt } from './shared.js';
 
 const REACH = 8;
 const DRAG = [3, 5];          // tiles, by phase
@@ -65,14 +65,23 @@ export const maw = {
         if (!prey.length) return false;
         const lines = prey.map(a => g.traceLine(boss.x, boss.y, a.x, a.y));
         const marked = () => new Set(lines.flat().map(t => key(t.x, t.y)));
-        while (lines.length > 1 && !safeStepExists(g, g.player, marked())) lines.pop();
+        while (lines.length > 1 && !allCanStep(g, marked())) lines.pop();
         for (const t of lines.flat()) g.warn(t.x, t.y, { kind: 'pull' });
         g.logMessage(`${boss.name} draws a long breath.`, 'log-combat-enemy');
         boss.gs.move = { line: [...marked()] };
         return true;
     },
 
-    step(g, boss) {
+    // The pull belongs to its marks: note the turn they come due.
+    beforeStrike(g, boss) {
+        if (g.telegraphs.some(t => t.kind === 'pull' && t.turnsLeft <= 1)) boss.gs.move.due = g.player.turnNo;
+    },
+
+    step(g, boss, target) {
+        if (boss.gs.move.due !== g.player.turnNo) { // haste skipped its turn and the marks ran out: mark again
+            for (const k of boss.gs.move.line) { const [x, y] = k.split(',').map(Number); g.warn(x, y, { kind: 'pull' }); }
+            return holdsStill(g, boss, target);
+        }
         const line = new Set(boss.gs.move.line), bitten = new Set();
         boss.gs.move = null;
         const prey = partyOf(g).filter(a => line.has(key(a.x, a.y)) && inSight(g, boss, a)).sort((a, b) => cheb(a, boss) - cheb(b, boss));

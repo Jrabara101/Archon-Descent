@@ -1,6 +1,6 @@
 // Prism Tyrant: fires through its crystals. Every crystal broken is a shot it cannot take.
 import { TILE } from '../terrain.js';
-import { canLay, cheb, key, pillars, safeStepExists } from './shared.js';
+import { canLay, cheb, key, pillars, allCanStep } from './shared.js';
 
 const CRYSTALS = 6;
 const SHOTS = [3, 5];         // per volley, by phase
@@ -58,7 +58,7 @@ export const prism = {
     start(g, boss, target) {
         let shots = usable(g, boss, target).slice(0, SHOTS[boss.phase >= 2 ? 1 : 0]).map(c => ({ via: { x: c.x, y: c.y }, tiles: viaTiles(g, boss, c, target) }));
         const danger = () => new Set(shots.flatMap(s => s.tiles.map(t => key(t.x, t.y))));
-        while (shots.length > 1 && !safeStepExists(g, g.player, danger())) shots.pop();
+        while (shots.length > 1 && !allCanStep(g, danger())) shots.pop();
         if (!shots.length) {
             const tiles = straightTiles(g, boss, target);
             if (!tiles.length) return false;
