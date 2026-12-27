@@ -18,7 +18,7 @@ const floor = await page.evaluate(() => {
     const out = [];
     for (let i = 0; i < 6; i++) {
         g.level = 17; g.generateLevel(); g.ui.closeAllModals(); g.transition = null;
-        g.enemies.filter(e => !e.isBoss && !e.elite && !e.boundToBoss).forEach(e => out.push({ key: e.codexKey, hp: e.maxHp, atk: e.atk, def: e.def, xp: e.xpReward }));
+        g.enemies.filter(e => !e.isBoss && !e.elite && !e.boundToBoss && !e.watcher).forEach(e => out.push({ key: e.codexKey, hp: e.maxHp, atk: e.atk, def: e.def, xp: e.xpReward }));
     }
     return { out, bases: g.ENEMY_TYPE_BASES || null };
 });
