@@ -4,7 +4,7 @@ import { holdsStill, key, safeStepExists, solidAt, steered } from './shared.js';
 const HALF = 5;               // the pattern covers 11x11 around the target
 const WARN_TURNS = 2, SECOND_WARN = 1;
 const STORM_MULT = 1.5;
-const SPENT_EXPOSED = 3;
+const SPENT_EXPOSED = 2;
 
 const band = (v, at) => Math.floor((v - at) / 2) & 1; // 2 wide; 0 is the band the target stands in
 const PATTERNS = [
