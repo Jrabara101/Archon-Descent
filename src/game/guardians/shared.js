@@ -45,15 +45,15 @@ export function safeStepExists(g, actor, danger) {
 }
 
 // Ground a guardian may change mid-fight: plain floor, nobody on it, not the stairs or beside them.
-export function canLay(g, x, y) {
-    return !!g.map[y] && g.map[y][x] === TILE.FLOOR && !occupied(g, x, y) && !(g.stairs && cheb({ x, y }, g.stairs) <= 1);
+export function canLay(g, x, y, except = null) {
+    return !!g.map[y] && g.map[y][x] === TILE.FLOOR && !occupied(g, x, y, except) && !(g.stairs && cheb({ x, y }, g.stairs) <= 1);
 }
 
 // Lay `tile` and remember it on the guardian. Over the cap, the oldest turn back to floor.
-export function layTiles(g, boss, tiles, tile, cap) {
+export function layTiles(g, boss, tiles, tile, cap, except = null) {
     const laid = boss.gs.laid = (boss.gs.laid || []).filter(k => { const [x, y] = k.split(',').map(Number); return g.map[y][x] === tile; });
     let n = 0;
-    for (const { x, y } of tiles) if (canLay(g, x, y)) { g.map[y][x] = tile; laid.push(key(x, y)); n++; }
+    for (const { x, y } of tiles) if (canLay(g, x, y, except)) { g.map[y][x] = tile; laid.push(key(x, y)); n++; }
     while (laid.length > cap) { const [x, y] = laid.shift().split(',').map(Number); g.map[y][x] = TILE.FLOOR; }
     return n;
 }

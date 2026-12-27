@@ -1,7 +1,8 @@
 // The new biomes' guardians (spec: 2026-12-27-stage4a-biome-guardians-design.md). One module each:
 // { id, biome, name, icon, color, hint, every: [phase 1, phase 2] turns between signature moves,
 //   arena?(g, cx, cy), start(g, boss, target) => boolean, step(g, boss, target) => boolean,
-//   onTurn?(g, boss), onHalf?(g, boss), onDeath?(g, boss) }
+//   beforeStrike?(g, boss) just before a move's warnings land, idle?(g, boss, target) => boolean between moves,
+//   onTurn?(g, boss) every turn, stunned or not, onHalf?(g, boss), onDeath?(g, boss) }
 // start opens the signature by setting boss.gs.move; step runs once a turn until it clears gs.move.
 // Live state is plain JSON on the enemy (gs), so it is saved with the run.
 import { computeHit } from '../progression.js';
@@ -36,8 +37,9 @@ export const guardianMethods = {
             if (!gs.move) gs.cd = m.every[boss.phase >= 2 ? 1 : 0];
             return used;
         }
-        if (--gs.cd > 0) return false;
-        if (!m.start(this, boss, target)) { gs.cd = 1; return false; }
+        const idle = () => !!m.idle && m.idle(this, boss, target);
+        if (--gs.cd > 0) return idle();
+        if (!m.start(this, boss, target)) { gs.cd = 1; return idle(); }
         gs.n++;
         if (!gs.hinted) { gs.hinted = true; this.logMessage(m.hint, 'log-system'); }
         return true;
@@ -50,6 +52,16 @@ export const guardianMethods = {
         if (boss.exposed > 0) boss.exposed--;
         if (m.onTurn) m.onTurn(this, boss);
         if (stunned) this.breakGuardianMove(boss);
+    },
+
+    // Before the warnings land: a stun lands before the blow it interrupts, and a move can lose its marks.
+    settleGuardianMoves() {
+        for (const e of this.enemies) {
+            const m = e.dying ? null : guardianOf(e);
+            if (!m || !e.gs || !e.gs.move) continue;
+            if (this.hasStatus(e, 'stun')) this.breakGuardianMove(e);
+            else if (m.beforeStrike) m.beforeStrike(this, e);
+        }
     },
 
     // A stun ends the move and takes its warnings with it.

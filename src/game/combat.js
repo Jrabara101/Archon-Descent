@@ -2012,8 +2012,7 @@ export const combatMethods = {
         this.auraTick();
         this.passiveTurnSignals();
 
-        // A stun lands before the blow it interrupts
-        this.enemies.forEach(e => { if (!e.dying && guardianOf(e) && this.hasStatus(e, 'stun')) this.breakGuardianMove(e); });
+        this.settleGuardianMoves();
         const struck = new Set(); // one guardian signature hits each of the party once a turn
         for (let i = this.telegraphs.length - 1; i >= 0; i--) {
             const t = this.telegraphs[i];
