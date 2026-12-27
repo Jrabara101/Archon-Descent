@@ -19,7 +19,7 @@ function warnSet(g, boss) {
 
 export const saint = {
     id: 'fallen_saint', biome: 'hallowed', name: 'The Fallen Saint', icon: '😇', color: '#fde68a',
-    every: [8, 6],
+    every: [10, 8],
     hint: 'The Fallen Saint\'s light turns. Step into the gaps!',
 
     start(g, boss) {

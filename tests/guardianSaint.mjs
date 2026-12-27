@@ -28,8 +28,8 @@ const r = await page.evaluate(async () => {
 });
 check('the first set is four straight arms to the walls at 1.2x attack', r.first.n === 40 && r.first.kind === 'straight' && r.first.dmg === 120, r.first);
 check('it burns whoever stays in it', r.burnt.lost > 0 && r.burnt.burning, r.burnt);
-check('phase 1: three sets, one every other turn, turning each time', J(r.one.seen) === J(['straight', '-', 'diagonal', '-', 'straight', '-']) && r.one.lost === 0 && r.one.cd === 8, r.one);
-check('phase 2: five sets, each warned as the last one burns', J(r.two.seen) === J(['straight', 'diagonal', 'straight', 'diagonal', 'straight', '-']) && r.two.cd === 6, r.two);
+check('phase 1: three sets, one every other turn, turning each time', J(r.one.seen) === J(['straight', '-', 'diagonal', '-', 'straight', '-']) && r.one.lost === 0 && r.one.cd === 10, r.one);
+check('phase 2: five sets, each warned as the last one burns', J(r.two.seen) === J(['straight', 'diagonal', 'straight', 'diagonal', 'straight', '-']) && r.two.cd === 8, r.two);
 check('it stands still for the whole sweep', J(r.one.at) === J([20, 20]) && J(r.two.at) === J([20, 20]), r);
 check('it still strikes whoever stands beside it, without moving', r.beside.blows === 2 && J(r.beside.at) === J([20, 20]), r.beside);
 check('a crate shades the tiles behind it', r.shade.n === 31 && !r.shade.behind && r.shade.lost === 0, r.shade);

@@ -927,7 +927,7 @@ export const renderMethods = {
         if (t.dmg > 0) { ctx.fillStyle = `rgba(239, 68, 68, ${(t.turnsLeft > 1 ? 0.18 : 0.32) + (calm ? 0 : Math.sin(Date.now() * 0.012) * 0.08)})`; ctx.fillRect(px + 1, py + 1, T - 2, T - 2); }
         const color = { charge: '#e0f2fe', light: '#fde68a', shard: '#a5f3fc', storm: '#facc15', pull: '#fda4af', spore: '#bef264' }[t.kind] || '#fecaca';
         ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 2;
-        if (t.dmg > 0) { ctx.setLineDash(t.turnsLeft > 1 ? [4, 4] : []); ctx.strokeRect(px + 2, py + 2, T - 4, T - 4); ctx.setLineDash([]); }
+        if (t.dmg > 0 || t.kind === 'pull') { ctx.setLineDash(t.turnsLeft > 1 ? [4, 4] : []); ctx.strokeRect(px + 2, py + 2, T - 4, T - 4); ctx.setLineDash([]); }
         ctx.beginPath();
         if (t.turnsLeft > 1) { ctx.font = 'bold 14px "Outfit"'; ctx.textAlign = 'center'; ctx.fillText(String(t.turnsLeft), px + m, py + m + 5); }
         else if (t.kind === 'charge') { ctx.moveTo(px + m - 6, py + m - 6); ctx.lineTo(px + m, py + m); ctx.lineTo(px + m - 6, py + m + 6); ctx.moveTo(px + m + 1, py + m - 6); ctx.lineTo(px + m + 7, py + m); ctx.lineTo(px + m + 1, py + m + 6); }
