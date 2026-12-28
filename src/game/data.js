@@ -269,7 +269,17 @@ export const BESTIARY_DB = {
     tendril: { name: 'Tendril', icon: '🦑', newBiome: true, lore: 'It cannot come to you. It has made its peace with that, and it has a very long reach.' },
     bile_spitter: { name: 'Bile Spitter', icon: '🤮', newBiome: true, lore: 'The Pits taught it to soften its food first. Do not stand in what it leaves.' },
     cinder_imp: { name: 'Cinder Imp', icon: '😈', newBiome: true, lore: 'It has burned everything it was given and is delighted to find you standing in oil.' },
-    bellows_smith: { name: 'Bellows Smith', icon: '⚒️', newBiome: true, lore: 'It works the air as others work iron, and everything near it burns hotter. Quiet the bellows first.' }
+    bellows_smith: { name: 'Bellows Smith', icon: '⚒️', newBiome: true, lore: 'It works the air as others work iron, and everything near it burns hotter. Quiet the bellows first.' },
+    captain_osric: { name: 'Captain Osric', icon: '🪖', newBiome: true, champion: true, lore: 'He led the First Expedition down and never gave the order to turn back. The floor still obeys him.' },
+    gorrund: { name: 'Gorrund the Slagmaster', icon: '🧌', newBiome: true, champion: true, lore: 'He runs the last crucible that has never gone cold. What he cannot cast, he throws.' },
+    hrima: { name: 'Hrima Twice-Running', icon: '🦌', newBiome: true, champion: true, lore: 'She misses once on purpose, to see which way you jump.' },
+    old_undertow: { name: 'Old Undertow', icon: '🦑', newBiome: true, champion: true, lore: 'Older than the water it lies in. It does not chase. It waits for the room to come to it.' },
+    bramblewife: { name: 'Bramblewife', icon: '🥀', newBiome: true, champion: true, lore: 'She is patient with those who keep still. Nothing in the Hollows grows toward a stone.' },
+    sister_vesper: { name: 'Sister Vesper', icon: '🕯️', newBiome: true, champion: true, lore: 'She lit the candles every night until the roof came down, and every night since.' },
+    shattered_twin: { name: 'The Shattered Twin', icon: '🪩', newBiome: true, champion: true, lore: 'There were two of them once. Whichever one broke, the other has been standing behind people ever since.' },
+    thunderjaw: { name: 'Thunderjaw', icon: '🐊', newBiome: true, champion: true, lore: 'The Spire fed it lightning to keep it quiet. It took three helpings and learned to ask.' },
+    glutton_prince: { name: 'The Glutton Prince', icon: '🐽', newBiome: true, champion: true, lore: 'Heir to a table that eats its guests. Its manners are terrible from the front.' },
+    herald_nothing: { name: 'Herald of Nothing', icon: '🕳️', newBiome: true, champion: true, lore: 'It announces what is left when everything else has finished. The announcement is a circle.' }
 };
 
 // Bestiary keys to show: entries of the new biomes stay out while the biomes are hidden, unless already met.

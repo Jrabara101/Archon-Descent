@@ -44,7 +44,7 @@ test('each new guardian has a Bestiary entry and story lines', () => {
 test('new Bestiary entries stay hidden while the biomes are, unless already met', () => {
     const old = Object.keys(BESTIARY_DB).filter(k => !BESTIARY_DB[k].newBiome);
     assert.deepEqual(bestiaryKeys(false, {}), old);
-    assert.equal(bestiaryKeys(true, {}).length, old.length + 6 + 20); // six guardians, twenty enemies
+    assert.equal(bestiaryKeys(true, {}).length, old.length + 6 + 20 + 10); // six guardians, twenty enemies, ten champions
     assert.deepEqual(bestiaryKeys(false, { the_maw: 1 }), [...old, 'the_maw'].sort((a, b) => Object.keys(BESTIARY_DB).indexOf(a) - Object.keys(BESTIARY_DB).indexOf(b)));
     const met = keys => Object.fromEntries(keys.map(k => [k, 1]));
     assert.equal(bestiaryComplete(false, met(old)), true);

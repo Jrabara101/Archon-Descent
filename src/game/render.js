@@ -926,7 +926,7 @@ export const renderMethods = {
         const calm = this.settings && this.settings.reduceMotion;
         ctx.save();
         if (t.dmg > 0 || t.kind === 'pull') { ctx.fillStyle = `rgba(239, 68, 68, ${(t.turnsLeft > 1 ? 0.18 : 0.32) + (calm ? 0 : Math.sin(Date.now() * 0.012) * 0.08)})`; ctx.fillRect(px + 1, py + 1, T - 2, T - 2); }
-        const color = { charge: '#e0f2fe', light: '#fde68a', shard: '#a5f3fc', storm: '#facc15', pull: '#fda4af', spore: '#bef264', root: '#a3e635' }[t.kind] || '#fecaca';
+        const color = { charge: '#e0f2fe', light: '#fde68a', shard: '#a5f3fc', storm: '#facc15', pull: '#fda4af', spore: '#bef264', root: '#a3e635', spike: '#e2e8f0', slag: '#fdba74', bite: '#fda4af', void: '#c4b5fd' }[t.kind] || '#fecaca';
         ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 2;
         if (t.dmg > 0 || t.kind === 'pull') { ctx.setLineDash(t.turnsLeft > 1 ? [4, 4] : []); ctx.strokeRect(px + 2, py + 2, T - 4, T - 4); ctx.setLineDash([]); }
         ctx.beginPath();
@@ -937,6 +937,10 @@ export const renderMethods = {
         else if (t.kind === 'storm') { ctx.moveTo(px + m + 3, py + 7); ctx.lineTo(px + m - 4, py + m + 1); ctx.lineTo(px + m + 4, py + m + 1); ctx.lineTo(px + m - 3, py + T - 7); }
         else if (t.kind === 'spore') { ctx.arc(px + m, py + m, T * 0.28, 0, Math.PI * 2); ctx.moveTo(px + m + 3, py + m); ctx.arc(px + m, py + m, 3, 0, Math.PI * 2); }
         else if (t.kind === 'root') { for (const s of [-1, 0, 1]) { ctx.moveTo(px + m, py + T - 8); ctx.quadraticCurveTo(px + m + s * 9, py + m + 2, px + m + s * 6, py + 9); } }
+        else if (t.kind === 'spike') { for (const s of [-7, 0, 7]) { ctx.moveTo(px + m + s - 3, py + T - 9); ctx.lineTo(px + m + s, py + 9); ctx.lineTo(px + m + s + 3, py + T - 9); } }
+        else if (t.kind === 'slag') { ctx.moveTo(px + m, py + 7); ctx.quadraticCurveTo(px + m + 9, py + m + 2, px + m, py + T - 8); ctx.quadraticCurveTo(px + m - 9, py + m + 2, px + m, py + 7); }
+        else if (t.kind === 'bite') { for (const [a, b] of [[8, 14], [T - 8, T - 14]]) { ctx.moveTo(px + 7, py + a); ctx.lineTo(px + 11, py + b); ctx.lineTo(px + m, py + a); ctx.lineTo(px + T - 11, py + b); ctx.lineTo(px + T - 7, py + a); } }
+        else if (t.kind === 'void') { ctx.arc(px + m, py + m, 8, 0.6, Math.PI * 1.7); }
         else { ctx.arc(px + m, py + m, 4, 0, Math.PI * 2); }
         ctx.stroke();
         ctx.restore();

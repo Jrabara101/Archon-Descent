@@ -14,15 +14,19 @@ import { hallowed } from './hallowed.js';
 import { prism } from './prism.js';
 import { storm } from './storm.js';
 import { flesh } from './flesh.js';
+import { CHAMPIONS } from './champions.js';
 
 export const FOES = [...frost, ...fungal, ...hallowed, ...prism, ...storm, ...flesh, ...forge];
-const BY_ID = new Map(FOES.map(m => [m.id, m]));
+const BY_ID = new Map([...FOES, ...CHAMPIONS].map(m => [m.id, m]));
 const DRIVE = 1.2; // a Bellows Smith's push
 const REFLECT = 0.3, REFLECT_CAP = 0.15; // share of the blow, and of the hero's max HP
 
 // The Watcher keeps the key of the foe it was made from, but none of its tricks.
 export const foeOf = enemy => (enemy && !enemy.watcher && BY_ID.get(enemy.codexKey)) || null;
 export const foesFor = biome => FOES.filter(m => m.biome === biome);
+
+export const championFor = biome => CHAMPIONS.find(m => m.biome === biome) || null;
+export const championOf = enemy => (enemy && enemy.isChampion && CHAMPIONS.find(m => m.id === enemy.codexKey)) || null;
 
 // The enemy for a roll of 0..1, or null when the roll is left to the biome's older roster.
 export function pickFoe(biome, roll) {
@@ -32,6 +36,7 @@ export function pickFoe(biome, roll) {
 
 export const foeMethods = {
     foeRegistry() { return FOES; },
+    championRegistry() { return CHAMPIONS; },
 
     foeState(e) {
         if (!e.fs) e.fs = {};
@@ -86,6 +91,7 @@ export const foeMethods = {
     endFoeMove(e) {
         const m = foeOf(e);
         e.fs.move = null;
+        if (championOf(e)) e.fs.glint = false; // the Twin shines only while it gathers
         e.fs.cd = (m && m.every) || 0;
     },
 

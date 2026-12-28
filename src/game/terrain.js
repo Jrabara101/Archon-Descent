@@ -75,11 +75,11 @@ export const STANDABLE = new Set([TILE.FLOOR, TILE.GRASS, TILE.SHALLOW, TILE.OIL
 
 // Biome natives shrug off their own hazard.
 export const HAZARD_RESIST = {
-    7: ['fire_elemental', 'lava_orc', 'cinder_imp', 'bellows_smith'],
-    8: ['void_summoner', 'void_archon', 'void_spawn', 'hex_weaver'],
-    15: ['drowned_husk', 'siren', 'tide_leech', 'abyssal_angler', 'brine_spawn'],
-    19: ['ice_runner', 'hail_slinger', 'shiver_wisp'],
-    26: ['spark_hound', 'stormcaller', 'rod_golem'],
+    7: ['fire_elemental', 'lava_orc', 'cinder_imp', 'bellows_smith', 'gorrund'],
+    8: ['void_summoner', 'void_archon', 'void_spawn', 'hex_weaver', 'herald_nothing'],
+    15: ['drowned_husk', 'siren', 'tide_leech', 'abyssal_angler', 'brine_spawn', 'old_undertow'],
+    19: ['ice_runner', 'hail_slinger', 'shiver_wisp', 'hrima'],
+    26: ['spark_hound', 'stormcaller', 'rod_golem', 'thunderjaw'],
 };
 
 const HAZARD_TILES = new Set([TILE.SPIKES, TILE.LAVA, TILE.WEB, TILE.CURRENT, TILE.ICE, TILE.BEAM, TILE.CHARGED, TILE.OIL]);

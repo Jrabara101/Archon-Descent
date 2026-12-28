@@ -6,7 +6,7 @@ import { AStar } from './astar.js';
 import { guardianOf, EXPOSED_MULT } from './guardians/index.js';
 import { TILE, BLAST_BREAKS, PUSH_LANDING, STANDABLE } from './terrain.js';
 import { computeHit, hazardScale, scaleMinion } from './progression.js';
-import { foeOf } from './foes/index.js';
+import { championOf, foeOf } from './foes/index.js';
 import { holdsStill, partyOf } from './guardians/shared.js';
 import { ENCHANT_MAP, UNDEAD_KEYS, findReaction } from './anvilData.js';
 
@@ -584,7 +584,8 @@ export const combatMethods = {
                     this.dropLootAt(enemy.x, enemy.y);
                     this.dropGoldAt(enemy.x, enemy.y, 40 + this.level * 6);
                 } else {
-                    if (Math.random() < 0.4 || enemy.elite) this.dropLootAt(enemy.x, enemy.y);
+                    if (championOf(enemy)) this.dropLootAt(enemy.x, enemy.y, Math.random() < 0.15 ? 'legendary' : 'epic');
+                    else if (Math.random() < 0.4 || enemy.elite) this.dropLootAt(enemy.x, enemy.y);
                     if (Math.random() < 0.6) this.dropGoldAt(enemy.x, enemy.y, Math.floor(Math.random() * 10 + this.level * 3));
                     if (enemy.elite && (enemy.isChampion || Math.random() < 0.15)) {
                         this.dropRelicAt(enemy.x, enemy.y);
@@ -1277,7 +1278,8 @@ export const combatMethods = {
         if (champ) {
             champ.telegraphed = true;
             const names = (champ.affixes || []).map(a => AFFIX_NAMES[a] || a).join(' + ');
-            this.showLoreToast(`⚠️ Champion ahead: ${names}`);
+            const named = championOf(champ);
+            this.showLoreToast(named ? `⚠️ ${champ.name} (${names}). ${named.tip}` : `⚠️ Champion ahead: ${names}`);
             return;
         }
         const elite = this.enemies.find(e => e.elite && !e.dying && this.foeVisible(e));

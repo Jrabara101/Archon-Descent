@@ -3,7 +3,7 @@ import { TRIALS_DB, BOUNTY_POOL, AFFIX_POOL, AFFIX_NAMES, BOSS_ACT_LORE, LORE_DB
 import { TILE } from './terrain.js';
 import { BIOMES, ALL_BIOMES, BIOME_ORDER, biomeOnPath, tierOf } from './biomes.js';
 import { guardianFor, newGuardianState } from './guardians/index.js';
-import { pickFoe, FOES } from './foes/index.js';
+import { championFor, championOf, pickFoe, FOES } from './foes/index.js';
 import { sfx, music } from './audio.js';
 import { AStar } from './astar.js';
 import { shopRng } from './merchantData.js';
@@ -1117,10 +1117,15 @@ export const generationMethods = {
 
     // [new] 
     spawnChampion(x, y) {
+        // The first on a floor is the biome's own; it is built from the biome's average enemy
+        const named = this.newBiomesOn() && !this.enemies.some(championOf) ? championFor(this.textures.currentBiome) : null;
         this.spawnEnemy(x, y);
         const champ = this.enemies[this.enemies.length - 1];
         if (!champ) return;
-        champ.name = `Champion ${champ.name}`;
+        if (named) {
+            const s = scaleEnemy(BOSS_BIOME_BASES[named.biome], this.level);
+            Object.assign(champ, named.base, { codexKey: named.id, nativeKey: named.id, hp: s.hp, atk: s.atk, def: s.def, xpReward: s.xp, affixes: [shuffled(AFFIX_POOL.filter(a => a !== 'swift'))[0]] });
+        } else champ.name = `Champion ${champ.name}`;
         champ.hp = Math.floor(champ.hp * 2.5); champ.maxHp = champ.hp; champ.ghostHp = champ.hp;
         champ.atk = Math.floor(champ.atk * 1.5);
         champ.def += 4;

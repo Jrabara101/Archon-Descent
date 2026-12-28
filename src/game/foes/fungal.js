@@ -4,6 +4,17 @@ import { canLay, friendsOf, roomy } from './shared.js';
 
 const MEND = 0.25;
 
+// Roots hold the hero for a turn; companions only stumble.
+export function rootAll(g, hit) {
+    for (const a of hit) {
+        if (a.hp <= 0 || a.down) continue;
+        if (a !== g.player) { g.applyStatus(a, 'chill', 2); continue; }
+        if (a.immuneTurns > 0 || g.isPlayerImmune()) continue;
+        g.applyStatus(a, 'root', 1);
+        g.logMessage('Roots hold you fast! You can still fight.', 'log-combat-enemy');
+    }
+}
+
 export const fungal = [
     {
         id: 'spore_shambler', biome: 'fungal', weight: 40,
@@ -38,13 +49,6 @@ export const fungal = [
             if (e.fs.cd > 0 || dist > 5 || !g.hasClearLine(e.x, e.y, target.x, target.y)) return false;
             return g.foeMark(e, [{ x: target.x, y: target.y }], { dmg: g.enemyAttackPower(e) * 1.4, kind: 'root' });
         },
-        land(g, e, hit) {
-            for (const a of hit) {
-                if (a.hp <= 0 || a.down) continue;
-                if (a === g.player && (a.immuneTurns > 0 || g.isPlayerImmune())) continue;
-                if (a === g.player) { g.applyStatus(a, 'root', 1); g.logMessage('Roots hold you fast! You can still fight.', 'log-combat-enemy'); }
-                else g.applyStatus(a, 'chill', 2); // companions only stumble
-            }
-        },
+        land(g, e, hit) { rootAll(g, hit); },
     },
 ];

@@ -6,6 +6,18 @@ import { dragTo, holdsStill, partyOf } from '../guardians/shared.js';
 const ACID_TURNS = 3;
 const FEED = 0.03, FEED_CAP = 0.2; // on top of what the flesh gives everyone; the cap is over its whole life
 
+// Drag everyone on the marked tiles in to `e`, and strike them.
+export function dragIn(g, e, tiles, max, power) {
+    const line = new Set(tiles.map(t => key(t.x, t.y))), struck = new Set();
+    const prey = partyOf(g).filter(a => line.has(key(a.x, a.y))).sort((a, b) => cheb(a, e) - cheb(b, e));
+    for (const a of prey) {
+        dragTo(g, e, a, max);
+        if (a.hp > 0) g.strikeWarning({ x: a.x, y: a.y, dmg: g.enemyAttackPower(e) * power, source: e.name }, struck);
+        if (e.dying) return;
+    }
+    if (prey.length) g.logMessage(`${e.name} drags ${prey.includes(g.player) ? 'you' : prey[0].name} in!`, 'log-combat-enemy');
+}
+
 export const flesh = [
     {
         id: 'gorger', biome: 'flesh', weight: 55,
@@ -29,16 +41,7 @@ export const flesh = [
             }
             return holdsStill(g, e, target);
         },
-        land(g, e, hit, tiles) {
-            const line = new Set(tiles.map(t => key(t.x, t.y))), struck = new Set();
-            const prey = partyOf(g).filter(a => line.has(key(a.x, a.y))).sort((a, b) => cheb(a, e) - cheb(b, e));
-            for (const a of prey) {
-                dragTo(g, e, a, 4);
-                if (a.hp > 0) g.strikeWarning({ x: a.x, y: a.y, dmg: g.enemyAttackPower(e) * 0.9, source: e.name }, struck);
-                if (e.dying) return;
-            }
-            if (prey.length) g.logMessage(`${e.name} drags ${prey.includes(g.player) ? 'you' : prey[0].name} in!`, 'log-combat-enemy');
-        },
+        land(g, e, hit, tiles) { dragIn(g, e, tiles, 4, 0.9); },
     },
     {
         id: 'bile_spitter', biome: 'flesh', weight: 20,
