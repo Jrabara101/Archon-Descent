@@ -419,6 +419,14 @@ export const HUB_UPGRADES = [
 ];
 
 // Seeded RNG helpers (daily challenge)
+// A fair shuffle, as a new array. Never sort by a random comparator: the same draws can then give another order,
+// and a Daily floor would not repeat.
+export function shuffled(list) {
+    const a = list.slice();
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+}
+
 export function mulberry32(seed) {
     let a = seed >>> 0;
     return function() {

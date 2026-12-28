@@ -1,5 +1,6 @@
 import { FLOORS, floorById, rollRandomFloor, RECENT_LIMIT } from './floors/index.js';
-import { TRIALS_DB, BOUNTY_POOL, AFFIX_POOL, AFFIX_NAMES, BOSS_ACT_LORE, LORE_DB, mulberry32, GUARDIAN_INTERVAL } from './data.js';
+import { TRIALS_DB, BOUNTY_POOL, AFFIX_POOL, AFFIX_NAMES, BOSS_ACT_LORE, LORE_DB, mulberry32, shuffled, GUARDIAN_INTERVAL } from './data.js';
+import { TILE } from './terrain.js';
 import { BIOMES, ALL_BIOMES, BIOME_ORDER, biomeOnPath, tierOf } from './biomes.js';
 import { guardianFor, newGuardianState } from './guardians/index.js';
 import { pickFoe, FOES } from './foes/index.js';
@@ -114,6 +115,7 @@ export const generationMethods = {
         this.hordeTriggers = []; this.hordeState = null; this.hordeBreatherTimer = 0;
         this.activeBounty = null;
         this.allies = (this.allies || []).filter(a => a.type === 'pet' || a.type === 'companion');
+        for (const a of [this.player, ...this.allies]) a.x = a.y = -1; // off the map until placed: the last floor must not shape this one
         this.player.path = [];
         this.camX = null; this.camY = null;
         if (this.focusCamera) this.focusCamera({ immediate: true, silent: true });
@@ -207,6 +209,7 @@ export const generationMethods = {
                 this.activeBounty = { id: b.id, turns: 0, kills: 0, failed: false };
             }
         }
+        this.settleSpawns();
         this.settleTerrain(); // once everything that can stop a slide is in place
         this.updateBountyBadge();
 
@@ -292,6 +295,50 @@ export const generationMethods = {
         // Spawn merchant (Altar/Shrine representation)
         this.shrines.push({x: cx, y: cy, type: 'merchant', icon: '⛺'});
         this.spawnTorchAt(cx-2, cy-2); this.spawnTorchAt(cx+2, cy-2);
+    },
+
+    // The last word on a new floor: no two enemies on a tile, none inside an object, and no shrine in the only
+    // way to the stairs. Whatever is misplaced goes to the nearest free floor. It draws no random numbers.
+    settleSpawns() {
+        const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]], key = (x, y) => `${x},${y}`;
+        const at = (x, y) => this.map[y] && this.map[y][x];
+        const shut = (x, y) => [undefined, TILE.WALL, TILE.VAULT_DOOR, TILE.SECRET, TILE.CLASS_WALL].includes(at(x, y));
+        // Walk outwards from a tile, nearest first; stops at the first tile `ok` accepts
+        const walk = (from, ok, blocked = new Set()) => {
+            const seen = new Set([key(from.x, from.y)]), queue = [{ x: from.x, y: from.y }];
+            for (let i = 0; i < queue.length; i++) {
+                if (ok(queue[i].x, queue[i].y)) return queue[i];
+                for (const [dx, dy] of DIRS) {
+                    const x = queue[i].x + dx, y = queue[i].y + dy, k = key(x, y);
+                    if (!seen.has(k) && !shut(x, y) && !blocked.has(k)) { seen.add(k); queue.push({ x, y }); }
+                }
+            }
+            return null;
+        };
+        const keys = list => new Set(list.map(o => key(o.x, o.y)));
+        const open = shrines => !!walk(this.player, (x, y) => x === this.stairs.x && y === this.stairs.y, keys(shrines));
+        const things = () => keys([this.player, this.stairs, ...this.chests, ...this.shrines, ...(this.captives || []), ...this.itemsOnGround]);
+        if (this.shrines.length && !open(this.shrines) && open([])) {
+            for (const shrine of this.shrines) {
+                if (open(this.shrines)) break;
+                const taken = things(), clear = (x, y) => [-1, 0, 1].every(dy => [-1, 0, 1].every(dx => at(x + dx, y + dy) === TILE.FLOOR));
+                const spot = walk(shrine, (x, y) => clear(x, y) && !taken.has(key(x, y)));
+                if (spot) Object.assign(shrine, spot);
+            }
+        }
+        const taken = things(), stood = keys([this.player]);
+        const misplaced = this.enemies.filter(e => {
+            const k = key(e.x, e.y), t = at(e.x, e.y);
+            if (stood.has(k) || shut(e.x, e.y) || t === TILE.BREAKABLE || t === TILE.STAIRS) return true;
+            stood.add(k);
+            return false;
+        });
+        for (const e of misplaced) {
+            const spot = walk(e, (x, y) => at(x, y) === TILE.FLOOR && !taken.has(key(x, y)) && !stood.has(key(x, y)));
+            if (!spot) continue;
+            Object.assign(e, { x: spot.x, y: spot.y, visualX: spot.x, visualY: spot.y });
+            stood.add(key(e.x, e.y));
+        }
     },
 
     // Tiles the player can walk to from where they stand (4-way flood fill). Walls, breakables, locked
@@ -740,23 +787,23 @@ export const generationMethods = {
 
         // Populate the cavern, keeping a clear ring around the player's spawn
         const spawnable = bestRegion.filter(c => Math.hypot(c.x - spawn.x, c.y - spawn.y) > 6 && !(c.x === this.stairs.x && c.y === this.stairs.y));
-        const shuffled = spawnable.slice().sort(() => Math.random() - 0.5);
+        const spots = shuffled(spawnable);
 
-        const enemyCount = Math.min(20, Math.floor(shuffled.length / 30)) + (this.level > 5 ? 3 : 0);
-        const crateCount = Math.min(14, Math.floor(shuffled.length / 60));
-        const trapCount = Math.min(10, Math.floor(shuffled.length / 80));
-        const chestCount = Math.min(6, Math.floor(shuffled.length / 150));
-        const torchCount = Math.min(12, Math.floor(shuffled.length / 90));
+        const enemyCount = Math.min(20, Math.floor(spots.length / 30)) + (this.level > 5 ? 3 : 0);
+        const crateCount = Math.min(14, Math.floor(spots.length / 60));
+        const trapCount = Math.min(10, Math.floor(spots.length / 80));
+        const chestCount = Math.min(6, Math.floor(spots.length / 150));
+        const torchCount = Math.min(12, Math.floor(spots.length / 90));
 
         let idx = 0;
-        for (let i = 0; i < enemyCount && idx < shuffled.length; i++, idx++) {
-            const c = shuffled[idx];
+        for (let i = 0; i < enemyCount && idx < spots.length; i++, idx++) {
+            const c = spots[idx];
             if (this.map[c.y][c.x] === 1) this.spawnEnemy(c.x, c.y);
         }
         const dirs4 = [{x:1,y:0},{x:-1,y:0},{x:0,y:1},{x:0,y:-1}];
         const openFloorNeighbors = (x, y) => dirs4.filter(d => this.map[y+d.y] && this.map[y+d.y][x+d.x] === 1).length;
-        for (let i = 0; i < crateCount && idx < shuffled.length; i++, idx++) {
-            const c = shuffled[idx];
+        for (let i = 0; i < crateCount && idx < spots.length; i++, idx++) {
+            const c = spots[idx];
             // Only block open cavern cells, never a single-tile corridor pinch, so A* can always route to the stairs
             if (this.map[c.y][c.x] === 1 && openFloorNeighbors(c.x, c.y) >= 3) { this.placeDestructible(c.x, c.y, Math.random() < 0.3 ? 'barrel' : 'crate'); }
         }
@@ -766,30 +813,30 @@ export const generationMethods = {
             this.destructibles.forEach(d => { this.map[d.y][d.x] = 1; });
             this.destructibles = [];
         }
-        for (let i = 0; i < trapCount && idx < shuffled.length; i++, idx++) {
-            const c = shuffled[idx];
+        for (let i = 0; i < trapCount && idx < spots.length; i++, idx++) {
+            const c = spots[idx];
             if (this.map[c.y][c.x] === 1) {
                 this.placeBiomeHazard(c.x, c.y, 'cavern');
             }
         }
-        for (let i = 0; i < chestCount && idx < shuffled.length; i++, idx++) {
-            const c = shuffled[idx];
+        for (let i = 0; i < chestCount && idx < spots.length; i++, idx++) {
+            const c = spots[idx];
             if (this.map[c.y][c.x] === 1) this.spawnChest(c.x, c.y);
         }
-        for (let i = 0; i < torchCount && idx < shuffled.length; i++, idx++) {
-            const c = shuffled[idx];
+        for (let i = 0; i < torchCount && idx < spots.length; i++, idx++) {
+            const c = spots[idx];
             this.spawnTorchAt(c.x - 1, c.y - 1);
         }
 
         // A single shrine, tucked away from the entrance
-        if (shuffled.length > 20) {
-            const sc = shuffled[shuffled.length - 1];
+        if (spots.length > 20) {
+            const sc = spots[spots.length - 1];
             if (this.map[sc.y][sc.x] === 1) this.spawnShrine(sc.x, sc.y);
         }
 
         // A captive, further tucked away
-        if (shuffled.length > 30) {
-            const cc = shuffled[shuffled.length - 2];
+        if (spots.length > 30) {
+            const cc = spots[spots.length - 2];
             if (this.map[cc.y][cc.x] === 1) this.captives.push({x: cc.x, y: cc.y, icon: '🧑‍🦯', rescued: false});
         }
         this.placeBiomeFeatures();
@@ -1052,7 +1099,7 @@ export const generationMethods = {
         if (Math.random() < eliteChance) {
             elite = true;
             const affixCount = Math.random() < 0.25 ? 2 : 1;
-            affixes = AFFIX_POOL.slice().sort(() => Math.random() - 0.5).slice(0, affixCount);
+            affixes = shuffled(AFFIX_POOL).slice(0, affixCount);
             hp = Math.floor(hp * ELITE_MULT.hp); atk = Math.floor(atk * ELITE_MULT.atk); def += 2; xp = Math.floor(xp * ELITE_MULT.xp);
             name = `${AFFIX_NAMES[affixes[0]]} ${name}`;
         }
@@ -1081,7 +1128,7 @@ export const generationMethods = {
         champ.elite = true;
         champ.isChampion = true;
         if (!champ.affixes || champ.affixes.length === 0) {
-            champ.affixes = AFFIX_POOL.slice().sort(() => Math.random() - 0.5).slice(0, 2);
+            champ.affixes = shuffled(AFFIX_POOL).slice(0, 2);
         }
         champ.wardCharge = champ.affixes.includes('warded') ? 1 : 0;
         champ.wardCooldown = 0;

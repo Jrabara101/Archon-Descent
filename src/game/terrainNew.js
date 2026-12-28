@@ -3,6 +3,7 @@
 // (tall grass, shallow water, oil, rubble, arrow plates).
 // Tiles and shared rules live in terrain.js; this mixin holds what the new tiles do.
 import { sfx } from './audio.js';
+import { shuffled } from './data.js';
 import { TILE, FLAMMABLE_TILES, resistsTile, terrainPhase } from './terrain.js';
 
 const DIRS8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
@@ -112,7 +113,7 @@ export const terrainNewMethods = {
     placePlate(x, y) {
         const open = DIRS8.filter(([dx, dy]) => this.map[y + dy] && this.map[y + dy][x + dx] === TILE.FLOOR).length;
         if (open < 6) return false; // rooms only
-        for (const i of [0, 1, 2, 3].sort(() => Math.random() - 0.5)) {
+        for (const i of shuffled([0, 1, 2, 3])) {
             const [dx, dy] = DIRS4[i];
             let k = 1;
             while (k <= PLATE_REACH[1] && this.map[y - dy * k] && !this.blocksLine(x - dx * k, y - dy * k)) k++;

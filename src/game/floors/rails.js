@@ -3,6 +3,7 @@
 // junctions where lines cross. Foes shove carts too, after a 2-turn wind-up you can see coming.
 import { TILE, PUSH_LANDING } from '../terrain.js';
 import { sfx } from '../audio.js';
+import { shuffled } from '../data.js';
 
 export const CART_STEPS = 60;
 export const WINDUP = 2;
@@ -208,7 +209,7 @@ function tryGenerate(g) {
         const key = `${x},${y}`;
         g.floorState.junctions[key] = { exits, exit: rnd(0, exits.length - 1) };
         let placed = false;
-        for (const [dx, dy] of [...NEAR8].sort(() => Math.random() - 0.5)) {
+        for (const [dx, dy] of shuffled(NEAR8)) {
             const lx = x + dx, ly = y + dy, t = g.map[ly] && g.map[ly][lx];
             if (lx < 1 || ly < 1 || lx > 58 || ly > 58 || (t !== TILE.FLOOR && t !== TILE.WALL) || objAt(g, lx, ly) || actorAt(g, lx, ly)) continue;
             if (g.chests.some(o => o.x === lx && o.y === ly) || (g.stairs.x === lx && g.stairs.y === ly)) continue;
