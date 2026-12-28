@@ -5,7 +5,8 @@
 import { sfx } from './audio.js';
 import { AStar } from './astar.js';
 import { TILE } from './terrain.js';
-import { COMPANION_DB, GAUGE_MAX, SKILL_UNLOCK_LEVEL, ULT_UNLOCK_LEVEL, isEvolved, loyaltyState } from './companionData.js';
+import { COMPANION_DB, ENERGY_MAX, GAUGE_MAX, SKILL_UNLOCK_LEVEL, SKILL2_UNLOCK_LEVEL, ULT_UNLOCK_LEVEL, isEvolved, loyaltyState } from './companionData.js';
+import { SLOT_COOLDOWN, SLOT_LEVEL } from './companionSkills.js';
 import { computeCameraTarget, clampFreeCamera, computeViewTiles, ZOOM_DEFAULT } from './cameraZoom.js';
 import {
     PARTY_MODES,
@@ -58,6 +59,10 @@ export const partyControlMethods = {
         if (!def) return null;
         const evo = c.wyrmTurns > 0 || (this.companionState && isEvolved(this.companionState(c.cid).tier || 1));
         const icon = evo && def.evolvedIcon ? def.evolvedIcon : c.icon;
+        const view = (slot) => {
+            const s = this.companionSlotSkill(c, slot);
+            return s && { id: s.id, name: s.name, desc: s.desc, cooldown: s.cooldown, energy: s.energy };
+        };
         return {
             cid: c.cid,
             name: c.name,
@@ -67,8 +72,14 @@ export const partyControlMethods = {
             hp: Math.max(0, Math.round(c.hp)),
             maxHp: c.maxHp,
             passive: { id: def.passive.id, name: def.passive.name, desc: def.passive.desc },
-            skill: { id: def.skill.id, name: def.skill.name, desc: def.skill.desc, cooldown: def.skill.cooldown },
+            skill: view(0) || { id: def.skill.id, name: def.skill.name, desc: def.skill.desc, cooldown: def.skill.cooldown, energy: def.skill.energy },
             skillCd: c.skillCd || 0,
+            skill2: view(1),
+            skill2Cd: c.skill2Cd || 0,
+            skill2Locked: c.level < SKILL2_UNLOCK_LEVEL,
+            skill2UnlockLevel: SKILL2_UNLOCK_LEVEL,
+            energy: this.companionEnergy(c),
+            maxEnergy: ENERGY_MAX,
             skillLocked: c.level < SKILL_UNLOCK_LEVEL,
             skillUnlockLevel: SKILL_UNLOCK_LEVEL,
             ultimate: { id: def.ultimate.id, name: def.ultimate.name, desc: def.ultimate.desc },
@@ -204,7 +215,7 @@ export const partyControlMethods = {
             return false;
         }
         if (enemy) {
-            this.companionAttack(c, enemy);
+            this.companionBasicAttack(c, enemy);
             this.lastPlayerTarget = enemy;
             this.postTurnSystems();
             return true;
@@ -321,7 +332,7 @@ export const partyControlMethods = {
 
     tickActiveCompanionLeader(c) {
         if (!c || c.down) return;
-        if (c.skillCd > 0) c.skillCd--;
+        this.tickCompanionSkills(c);
         if (this.tickCompanionKit) this.tickCompanionKit(c);
         if (c.wyrmTurns > 0 && --c.wyrmTurns === 0) c.icon = COMPANION_DB[c.cid].icon;
         this.processStatuses(c);
@@ -336,30 +347,40 @@ export const partyControlMethods = {
         }
     },
 
-    useActiveLeaderSkill() {
+    // Slot 0 (key 1) or 1 (key 4). The hero's slots map to the hero's own first two skills.
+    useActiveLeaderSkill(slot = 0) {
         if (!this.player || this.player.hp <= 0 || this.paused || this.transition || this.gameOverHandled || this.partyAlert) return false;
         if (this.ui && this.ui.isBlocking && this.ui.isBlocking()) return false;
         if (!this.isCompanionLeading()) {
-            this.useSkill();
+            if (slot === 1) this.useSkill2(); else this.useSkill();
             return true;
         }
         const c = this.getActiveLeader();
         const def = COMPANION_DB[c.cid];
         if (!def || !def.skill) return false;
-        if (c.level < SKILL_UNLOCK_LEVEL) {
-            this.logMessage(`${c.name}'s ${def.skill.name} unlocks at Level ${SKILL_UNLOCK_LEVEL}.`, 'log-system');
+        const sk = this.companionSlotSkill(c, slot), cd = c[SLOT_COOLDOWN[slot]] || 0;
+        if (c.level < SLOT_LEVEL[slot]) {
+            this.logMessage(slot === 0 ? `${c.name}'s ${(sk || def.skill).name} unlocks at Level ${SLOT_LEVEL[slot]}.` : `${c.name}'s second skill slot opens at Level ${SLOT_LEVEL[slot]}.`, 'log-system');
             return false;
         }
-        if ((c.skillCd || 0) > 0) {
-            this.logMessage(`${def.skill.name} is ready in ${c.skillCd} turn${c.skillCd === 1 ? '' : 's'}.`, 'log-system');
+        if (!sk) {
+            this.logMessage(`${c.name} brought no second skill. Choose one in the Menagerie before a run.`, 'log-system');
             return false;
         }
-        const used = this.useCompanionSkill(c, { manual: true });
+        if (cd > 0) {
+            this.logMessage(`${sk.name} is ready in ${cd} turn${cd === 1 ? '' : 's'}.`, 'log-system');
+            return false;
+        }
+        if (this.companionEnergy(c) < sk.energy) {
+            this.logMessage(`${sk.name} needs ${sk.energy} Energy. ${c.name} has ${this.companionEnergy(c)}.`, 'log-system');
+            return false;
+        }
+        const used = this.useCompanionSkill(c, { slot, manual: true });
         if (!used) {
-            this.logMessage(`No valid target for ${def.skill.name}.`, 'log-system');
+            this.logMessage(`No valid target for ${sk.name}.`, 'log-system');
             return false;
         }
-        if (this.ui && this.ui.pulse) this.ui.pulse('ability-1');
+        if (this.ui && this.ui.pulse) this.ui.pulse(slot === 1 ? 'ability-2' : 'ability-1');
         this.postTurnSystems();
         return true;
     },
@@ -555,11 +576,11 @@ export const partyControlMethods = {
                 this.applyRoamerStep(actor, false);
                 return true;
             }
-            if (actor.level >= SKILL_UNLOCK_LEVEL && (actor.skillCd || 0) === 0 && loyalty !== 'sulking' && this.useCompanionSkill(actor)) {
+            if (loyalty !== 'sulking' && this.companionAutoSkill(actor)) {
                 return true;
             }
             if (adj.length > 0) {
-                this.companionAttack(actor, adj.includes(this.lastPlayerTarget) ? this.lastPlayerTarget : adj[0]);
+                this.companionBasicAttack(actor, adj.includes(this.lastPlayerTarget) ? this.lastPlayerTarget : adj[0]);
                 return true;
             }
         } else {

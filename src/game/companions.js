@@ -1,6 +1,7 @@
 // Companions (Phase 1): party members that join a run, follow across floors and survive saves.
-import { COMPANION_DB, GAUGE_MAX, ULT_UNLOCK_LEVEL, companionStats, loyaltyState, companionActions, companionXpToNext, AFFECTION_START, AFFECTION_DECAY, COMPANION_LEVEL_CAP, SKILL_UNLOCK_LEVEL, FOOD_DB, FOOD_AFFECTION, FAVOURITE_AFFECTION, reviveCost, COMPANION_DAMAGE_TAKEN, companionStartLevel, bondHearts, bondPerkFor, COMPANION_MEMORY_BARKS } from './companionData.js';
+import { COMPANION_DB, ENERGY_MAX, companionLoadout, GAUGE_MAX, ULT_UNLOCK_LEVEL, companionStats, loyaltyState, companionActions, companionXpToNext, AFFECTION_START, AFFECTION_DECAY, COMPANION_LEVEL_CAP, FOOD_DB, FOOD_AFFECTION, FAVOURITE_AFFECTION, reviveCost, COMPANION_DAMAGE_TAKEN, companionStartLevel, bondHearts, bondPerkFor, COMPANION_MEMORY_BARKS } from './companionData.js';
 import { COMPANION_GEAR, gearTier } from './companionGearData.js';
+import { EXTRA_SKILL_HANDLERS, SLOT_COOLDOWN } from './companionSkills.js';
 import { AStar } from './astar.js';
 import { computeHit } from './progression.js';
 
@@ -9,7 +10,7 @@ const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
 const sum = (list, key) => list.reduce((s, e) => s + (e[key] || 0), 0);
 
 // Skill / ultimate id -> engine method. An id with no entry fires nothing (data-only companions are safe).
-const SKILL_HANDLERS = { pounce: 'companionPounce', cinder_breath: 'companionCinderBreath', intercept: 'companionIntercept', flare: 'companionFlare', mending_dust: 'companionMendingDust', shadow_swap: 'companionShadowSwap', peck: 'companionPeck', devour: 'companionDevour', bloom: 'companionBloom' };
+const SKILL_HANDLERS = { ...EXTRA_SKILL_HANDLERS, pounce: 'companionPounce', cinder_breath: 'companionCinderBreath', intercept: 'companionIntercept', flare: 'companionFlare', mending_dust: 'companionMendingDust', shadow_swap: 'companionShadowSwap', peck: 'companionPeck', devour: 'companionDevour', bloom: 'companionBloom' };
 const ULT_HANDLERS = { alpha_howl: 'ultAlphaHowl', wyrmfire: 'ultWyrmfire', titan_wall: 'ultTitanWall', soulbloom: 'ultSoulbloom', sanctuary: 'ultSanctuary', nine_shadows: 'ultNineShadows', murder_of_crows: 'ultMurderOfCrows', jackpot: 'ultJackpot', fungal_bloom: 'ultFungalBloom' };
 
 export const companionMethods = {
@@ -27,7 +28,8 @@ export const companionMethods = {
             type: 'companion', cid: id, name: displayName, icon: def.icon, color: def.color,
             x: 0, y: 0, visualX: 0, visualY: 0,
             level, xp: 0, hp: 1, maxHp: 1, atk: 0, def: 0, spd: 100, crit: 0,
-            affection: perk.startAffection || AFFECTION_START, gauge: 0, down: false, skillCd: 0, statuses: [],
+            affection: perk.startAffection || AFFECTION_START, gauge: 0, down: false, skillCd: 0, skill2Cd: 0,
+            energy: ENERGY_MAX, skills: companionLoadout(id, st).slots, statuses: [],
             gear: { weapon: null, armor: null, collar: null }, barked: {}, hitFlash: 0, knockX: 0, knockY: 0
         };
         this.refreshCompanionStats(c);
@@ -161,7 +163,7 @@ export const companionMethods = {
 
     companionTurn(c) {
         if (c.down) { this.companionFollow(c); return; }
-        if (c.skillCd > 0) c.skillCd--;
+        this.tickCompanionSkills(c);
         this.tickCompanionKit(c);
         if (c.wyrmTurns > 0 && --c.wyrmTurns === 0) c.icon = COMPANION_DB[c.cid].icon;
         const stunned = this.processStatuses(c);
@@ -192,9 +194,9 @@ export const companionMethods = {
         const adj = this.foesAdjacentTo(c).filter(e => e.aware);
         // Badly hurt: back off toward the active Leader (fights on if there is nowhere to go)
         if (c.hp < c.maxHp * this.retreatAt(c) && adj.length > 0 && this.companionRetreat(c, adj.length)) return;
-        if (c.level >= SKILL_UNLOCK_LEVEL && c.skillCd === 0 && loyalty !== 'sulking' && this.useCompanionSkill(c)) return;
+        if (loyalty !== 'sulking' && this.companionAutoSkill(c)) return;
         if (adj.length > 0) {
-            this.companionAttack(c, adj.includes(this.lastPlayerTarget) ? this.lastPlayerTarget : adj[0]);
+            this.companionBasicAttack(c, adj.includes(this.lastPlayerTarget) ? this.lastPlayerTarget : adj[0]);
             return;
         }
         const hunt = this.enemies
@@ -302,7 +304,7 @@ export const companionMethods = {
             }
         }
         // Omen (Corvus): every hit marks the foe (statuses tick before it acts: 3 turns = pass 4)
-        if (dmg > 0 && enemy.hp > 0 && COMPANION_DB[c.cid].passive.id === 'omen') this.applyStatus(enemy, 'marked', 4, { pct: this.passiveAmount(c) });
+        if (dmg > 0 && enemy.hp > 0 && COMPANION_DB[c.cid].passive.id === 'omen' && this.markPct(enemy) <= this.passiveAmount(c)) this.applyStatus(enemy, 'marked', 4, { pct: this.passiveAmount(c) });
         if (this.addGauge) this.addGauge(c, 10);
         if (this.checkEnemyDeaths) this.checkEnemyDeaths();
         return dmg;
@@ -320,7 +322,9 @@ export const companionMethods = {
             this.spawnDamageNumber(c.x, c.y, 'DODGE', c.color);
             return 0;
         }
-        const dmg = computeHit(raw * COMPANION_DAMAGE_TAKEN, c.def);
+        // Molten Scales and Lid Lock
+        if (c.ward && c.ward.burn && attacker && !attacker.dying && attacker.hp > 0) this.applyStatus(attacker, 'burn', 3, { source: c.name });
+        const dmg = computeHit(raw * COMPANION_DAMAGE_TAKEN * (c.ward ? 1 - c.ward.pct / 100 : 1), c.def);
         c.hp -= dmg;
         this.triggerHitFlash(c); this.resetGhostDelay(c);
         if (attacker) this.triggerKnockback(c, attacker.x, attacker.y, 3);
@@ -357,7 +361,7 @@ export const companionMethods = {
     },
 
     knockDownCompanion(c, sourceName) {
-        Object.assign(c, { down: true, hp: 0, gauge: 0, statuses: [], titanWall: 0, path: [] });
+        Object.assign(c, { down: true, hp: 0, gauge: 0, statuses: [], titanWall: 0, ward: undefined, silkTurns: 0, path: [] });
         this.logMessage(`${c.name} is knocked down${sourceName ? ` by ${sourceName}` : ''}!`, 'log-combat-enemy');
         this.companionKnockedDownKit(c); // Rot Cloud
         this.companionBark(c, 'down');
@@ -392,6 +396,7 @@ export const companionMethods = {
     companionGuardMult() {
         let m = 1;
         for (const c of this.companions()) {
+            if (!c.down && c.silkTurns > 0) m *= 0.75; // Silk Ward
             if (c.down || cheb(c, this.player) !== 1) continue;
             const pct = sum(this.companionEffects(c, null, 'guardPlayer'), 'pct');
             if (pct > 0) m *= Math.max(0, 1 - pct / 100);
@@ -423,11 +428,13 @@ export const companionMethods = {
 
     // ---------------------------------------------------------------- skills
 
+    // Uses the skill in slot 0 or 1. Energy and the cooldown are only spent when it did something.
     useCompanionSkill(c, opts = {}) {
-        const sk = COMPANION_DB[c.cid].skill;
-        const handler = SKILL_HANDLERS[sk.id];
-        const used = handler && this[handler] ? this[handler](c, opts) : false;
-        if (used) c.skillCd = sk.cooldown;
+        const slot = opts.slot || 0, sk = this.companionSlotSkill(c, slot);
+        const handler = sk && SKILL_HANDLERS[sk.id];
+        if (!handler || !this[handler] || this.companionEnergy(c) < sk.energy) return false;
+        const used = this[handler](c, opts);
+        if (used) { c[SLOT_COOLDOWN[slot]] = sk.cooldown; c.energy = this.companionEnergy(c) - sk.energy; }
         return used;
     },
 
@@ -439,21 +446,25 @@ export const companionMethods = {
     // Enemies within range (Chebyshev) with a clear line from the companion, nearest first.
     companionSkillTargets(c, range) {
         return this.enemies
-            .filter(e => !e.dying && e.hp > 0 && e.aware && cheb(c, e) <= range && this.hasClearLine(c.x, c.y, e.x, e.y))
+            .filter(e => !e.dying && !e.under && e.hp > 0 && e.aware && cheb(c, e) <= range && this.hasClearLine(c.x, c.y, e.x, e.y))
             .sort((a, b) => cheb(c, a) - cheb(c, b) || Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y));
+    },
+
+    // Lands on the nearest free tile beside a foe (stays put when already there). False: no room.
+    companionLeapTo(c, e) {
+        if (cheb(c, e) <= 1) return true;
+        const spot = ADJ.map(([dx, dy]) => ({ x: e.x + dx, y: e.y + dy }))
+            .filter(p => this.isFreeSpawnTile(p.x, p.y) && this.hasClearLine(p.x, p.y, e.x, e.y))
+            .sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
+        if (!spot) return false;
+        this.spawnFootstepDust(c.x, c.y);
+        c.x = spot.x; c.y = spot.y;
+        return true;
     },
 
     companionPounce(c) {
         const e = this.companionSkillTargets(c, 3)[0];
-        if (!e) return false;
-        if (cheb(c, e) > 1) {
-            const spot = ADJ.map(([dx, dy]) => ({ x: e.x + dx, y: e.y + dy }))
-                .filter(p => this.isFreeSpawnTile(p.x, p.y) && this.hasClearLine(p.x, p.y, e.x, e.y))
-                .sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
-            if (!spot) return false;
-            this.spawnFootstepDust(c.x, c.y);
-            c.x = spot.x; c.y = spot.y;
-        }
+        if (!e || !this.companionLeapTo(c, e)) return false;
         const mods = this.companionSkillMods(c);
         this.logMessage(`${c.name} pounces on ${e.name}!`, 'log-combat-player');
         this.companionAttack(c, e, 1.5 * mods.mult);

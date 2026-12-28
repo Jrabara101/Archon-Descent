@@ -2,6 +2,7 @@
 // Personalities, the blind / marked / taunted statuses, Titan Wall immunity, the Sanctuary zone
 // and risen allies. Combat keeps only one-line hooks into these methods.
 import { COMPANION_DB, COMPANION_HUNT_RANGE, GAUGE_MAX } from './companionData.js';
+import { SLOT_COOLDOWN } from './companionSkills.js';
 
 const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
 // Debuffs a Sanctuary cleanses, one per turn, in this order.
@@ -147,7 +148,8 @@ export const companionKitMethods = {
     companionKitFloorStart(c) {
         const def = COMPANION_DB[c.cid];
         if (def.passive.id === 'stoneskin') c.stoneskin = this.passiveAmount(c);
-        if (def.skill.id === 'flare') c.skillCd = 0;
+        SLOT_COOLDOWN.forEach((k, slot) => { const sk = this.companionSlotSkill(c, slot); if (sk && sk.id === 'flare') c[k] = 0; });
+        delete c.ward; c.silkTurns = 0;
         c.fungalTurns = 0; // the Fungal Bloom rise window never carries to a new floor
         // Omen: a warning when the floor holds an elite
         if (def.passive.id === 'omen' && !c.down && this.enemies.some(e => e.elite && !e.dying && e.hp > 0)) {
@@ -168,6 +170,7 @@ export const companionKitMethods = {
     tickCompanionKit(c) {
         const pid = COMPANION_DB[c.cid].passive.id;
         const p = this.player;
+        this.tickCompanionWards(c);
         if (c.fungalTurns > 0) c.fungalTurns--;
         if (pid === 'glimmer') {
             const every = this.passiveAmount(c);

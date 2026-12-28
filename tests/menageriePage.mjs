@@ -30,7 +30,7 @@ let r = await run(() => {
     const ids = cards.map(el => el.getAttribute('data-companion'));
     const complete = cards.every(el => {
         const stats = el.querySelectorAll('.companion-stats dt').length === 5;
-        const ab = el.querySelectorAll('.companion-abilities li').length === 3;
+        const ab = el.querySelectorAll('.companion-abilities li').length === 2 && el.querySelectorAll('[data-comp-skill] svg').length === 3;
         return stats && ab;
     });
     const gridCols = getComputedStyle(document.querySelector('.menagerie-grid')).gridTemplateColumns.split(' ').length;

@@ -142,7 +142,7 @@ export const inputMethods = {
             else if (e.key === '1') { e.preventDefault(); this.useActiveLeaderSkill(); }
             else if (e.key === '2' || e.key === 'q' || e.key === 'Q') { e.preventDefault(); this.usePotion('hp'); }
             else if (e.key === '3' || e.key === 'e' || e.key === 'E') { e.preventDefault(); this.usePotion('mp'); }
-            else if (e.key === '4') { if (!compLeading) { e.preventDefault(); this.useSkill2(); } }
+            else if (e.key === '4') { e.preventDefault(); this.useActiveLeaderSkill(1); }
             else if (e.key === '5') { e.preventDefault(); this.useActiveLeaderUltimate(); }
             else if (e.key === '6') { if (!compLeading) { e.preventDefault(); this.useSkill3(); } }
             else if (e.key === ' ' || e.key === '.') { e.preventDefault(); this.waitTurn(); }
@@ -532,7 +532,7 @@ export const inputMethods = {
             if (justPressed(0)) this.useActiveLeaderSkill();       // A / Cross
             if (justPressed(1)) this.usePotion('hp');              // B / Circle
             if (justPressed(2)) this.usePotion('mp');              // X / Square
-            if (justPressed(3) && !compLeading) this.useSkill2();  // Y / Triangle
+            if (justPressed(3)) this.useActiveLeaderSkill(1);      // Y / Triangle
             if (justPressed(5)) this.useActiveLeaderUltimate();    // RB / R1
             if (justPressed(6) && !compLeading) this.useSkill3();  // LT / L2
             if (justPressed(4) && !compLeading && this.player.classType === 'ranger') this.shootNearest(); // LB / L1

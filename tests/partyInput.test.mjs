@@ -171,11 +171,11 @@ test('partyAlert guards movement, routes Enter/Esc/G/Z cleanly, and keeps zoom w
     }
 }));
 
-test('V/G hotkeys, Leader skill routing (1/5), and Hero-only 4/6/F guards', () => withDomStubs(({ doc }) => {
+test('V/G hotkeys, Leader skill routing (1/4/5), and Hero-only 6/F guards', () => withDomStubs(({ doc }) => {
     const { e } = makeInputHarness();
     e.cycleLeader = () => e.calls.push('cycle');
     e.togglePartyMode = () => e.calls.push('toggleMode');
-    e.useActiveLeaderSkill = () => e.calls.push('leaderSkill');
+    e.useActiveLeaderSkill = (slot = 0) => e.calls.push(e.activeLeaderId === 'hero' && slot === 1 ? 'skill2' : `leaderSkill${slot}`);
     e.useActiveLeaderUltimate = () => e.calls.push('leaderUlt');
     e.useSkill2 = () => e.calls.push('skill2');
     e.useSkill3 = () => e.calls.push('skill3');
@@ -190,7 +190,7 @@ test('V/G hotkeys, Leader skill routing (1/5), and Hero-only 4/6/F guards', () =
         doc.dispatch('keydown', keyEvent({ key: 'g', code: 'KeyG' }));
         assert.deepEqual(e.calls, ['cycle', 'toggleMode']);
 
-        // While Companion leads: 1/5 route to active Leader; 4/6/F no-op
+        // While Companion leads: 1/4/5 route to active Leader; 6/F no-op
         e.activeLeaderId = 'wolf';
         e.calls = [];
         doc.dispatch('keydown', keyEvent({ key: '1', code: 'Digit1' }));
@@ -198,7 +198,7 @@ test('V/G hotkeys, Leader skill routing (1/5), and Hero-only 4/6/F guards', () =
         doc.dispatch('keydown', keyEvent({ key: '4', code: 'Digit4' }));
         doc.dispatch('keydown', keyEvent({ key: '6', code: 'Digit6' }));
         doc.dispatch('keydown', keyEvent({ key: 'f', code: 'KeyF' }));
-        assert.deepEqual(e.calls, ['leaderSkill', 'leaderUlt']);
+        assert.deepEqual(e.calls, ['leaderSkill0', 'leaderUlt', 'leaderSkill1']);
 
         // While Hero leads: 4/6/F work normally
         e.activeLeaderId = 'hero';

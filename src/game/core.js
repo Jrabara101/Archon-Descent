@@ -18,6 +18,7 @@ import { generationMethods } from './generation.js';
 import { combatMethods } from './combat.js';
 import { companionMethods } from './companions.js';
 import { companionKitMethods } from './companionKits.js';
+import { companionSkillMethods } from './companionSkills.js';
 import { partyControlMethods } from './partyControl.js';
 import { COMPANION_DB, isEvolved, loyaltyState, GAUGE_MAX, ULT_UNLOCK_LEVEL } from './companionData.js';
 import { skillMethods } from './skills.js';
@@ -675,6 +676,6 @@ export class DungeonEngine {
 
 Object.assign(
     DungeonEngine.prototype,
-    metaMethods, runMethods, generationMethods, combatMethods, companionMethods, companionKitMethods, partyControlMethods,
+    metaMethods, runMethods, generationMethods, combatMethods, companionMethods, companionKitMethods, companionSkillMethods, partyControlMethods,
     skillMethods, passiveMethods, motionMethods, itemMethods, renderMethods, inputMethods, terrainMethods, terrainNewMethods, guardianMethods, foeMethods
 );
