@@ -332,7 +332,7 @@ export const renderMethods = {
             if (enemy.x >= startX && enemy.x < endX && enemy.y >= startY && enemy.y < endY && this.foeVisible(enemy)) {
                 const ex = enemy.visualX * this.tileSize + ox + (enemy.knockX||0);
                 const ey = enemy.visualY * this.tileSize + oy + (enemy.knockY||0);
-                const radius = enemy.isBoss ? 15 : 10;
+                const radius = enemy.isBoss ? 15 : enemy.small ? 7 : 10;
                 const distMoving = Math.hypot(enemy.x-enemy.visualX, enemy.y-enemy.visualY);
                 const bob = distMoving > 0.02 ? -Math.sin(Math.PI*(1-Math.min(1,distMoving)))*4 : 0;
                 const breathe = distMoving <= 0.02 ? 1 + Math.sin(Date.now()*0.0018 + enemy.x*3+enemy.y*5)*0.05 : 1;
@@ -380,6 +380,7 @@ export const renderMethods = {
                 this.ctx.font = enemy.isBoss ? '20px "Outfit"' : enemy.hunter ? '18px "Outfit"' : '14px "Outfit"'; this.ctx.textAlign = 'center'; this.ctx.fillText(enemy.icon, 0, 5); // the Hunter at 1.25x
                 this.ctx.restore();
 
+                if (!enemy.dying) this.drawFoeCues(enemy, ex, ey, radius);
                 if (!enemy.dying && enemy.exposed > 0) {
                     this.ctx.strokeStyle = '#facc15'; this.ctx.lineWidth = 2; this.ctx.setLineDash([4, 3]);
                     this.ctx.beginPath(); this.ctx.arc(ex + 16, ey + 16, radius + 5, 0, Math.PI * 2); this.ctx.stroke();
@@ -542,7 +543,7 @@ export const renderMethods = {
         if (this.player.statuses && this.player.statuses.length > 0) {
             let iconOffset = 0;
             this.player.statuses.forEach(st => {
-                const icon = st.type === 'burn' ? '🔥' : st.type === 'poison' ? '☠️' : st.type === 'bleed' ? '🩸' : st.type === 'chill' ? '❄️' : st.type === 'cursed' ? '🕸️' : '';
+                const icon = st.type === 'burn' ? '🔥' : st.type === 'poison' ? '☠️' : st.type === 'bleed' ? '🩸' : st.type === 'chill' ? '❄️' : st.type === 'cursed' ? '🕸️' : st.type === 'root' ? '🌱' : '';
                 if (icon) { this.ctx.font = '10px serif'; this.ctx.fillText(icon, px+10+iconOffset, py-8); iconOffset += 10; }
             });
         }
@@ -925,7 +926,7 @@ export const renderMethods = {
         const calm = this.settings && this.settings.reduceMotion;
         ctx.save();
         if (t.dmg > 0) { ctx.fillStyle = `rgba(239, 68, 68, ${(t.turnsLeft > 1 ? 0.18 : 0.32) + (calm ? 0 : Math.sin(Date.now() * 0.012) * 0.08)})`; ctx.fillRect(px + 1, py + 1, T - 2, T - 2); }
-        const color = { charge: '#e0f2fe', light: '#fde68a', shard: '#a5f3fc', storm: '#facc15', pull: '#fda4af', spore: '#bef264' }[t.kind] || '#fecaca';
+        const color = { charge: '#e0f2fe', light: '#fde68a', shard: '#a5f3fc', storm: '#facc15', pull: '#fda4af', spore: '#bef264', root: '#a3e635' }[t.kind] || '#fecaca';
         ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 2;
         if (t.dmg > 0 || t.kind === 'pull') { ctx.setLineDash(t.turnsLeft > 1 ? [4, 4] : []); ctx.strokeRect(px + 2, py + 2, T - 4, T - 4); ctx.setLineDash([]); }
         ctx.beginPath();
@@ -935,9 +936,41 @@ export const renderMethods = {
         else if (t.kind === 'shard') { ctx.moveTo(px + m, py + 8); ctx.lineTo(px + T - 10, py + m); ctx.lineTo(px + m, py + T - 8); ctx.lineTo(px + 10, py + m); ctx.closePath(); }
         else if (t.kind === 'storm') { ctx.moveTo(px + m + 3, py + 7); ctx.lineTo(px + m - 4, py + m + 1); ctx.lineTo(px + m + 4, py + m + 1); ctx.lineTo(px + m - 3, py + T - 7); }
         else if (t.kind === 'spore') { ctx.arc(px + m, py + m, T * 0.28, 0, Math.PI * 2); ctx.moveTo(px + m + 3, py + m); ctx.arc(px + m, py + m, 3, 0, Math.PI * 2); }
+        else if (t.kind === 'root') { for (const s of [-1, 0, 1]) { ctx.moveTo(px + m, py + T - 8); ctx.quadraticCurveTo(px + m + s * 9, py + m + 2, px + m + s * 6, py + 9); } }
         else { ctx.arc(px + m, py + m, 4, 0, Math.PI * 2); }
         ctx.stroke();
         ctx.restore();
+    },
+
+    // What an enemy of the new biomes is up to: a mirror's shine, a lent ward, a Smith's drive.
+    drawFoeCues(e, ex, ey, radius) {
+        const ctx = this.ctx, cx = ex + 16, cy = ey + 16;
+        if (e.fs && e.fs.glint) {
+            const r = radius + 6;
+            ctx.strokeStyle = '#ecfeff'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(cx, cy - r); ctx.lineTo(cx + r, cy); ctx.lineTo(cx, cy + r); ctx.lineTo(cx - r, cy); ctx.closePath();
+            ctx.moveTo(cx - 5, cy + 3); ctx.lineTo(cx + 3, cy - 5); ctx.stroke(); ctx.lineWidth = 1;
+        }
+        if (e.warded && e.wardCharge > 0) {
+            ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(cx, cy, radius + 4, 0, Math.PI * 2); ctx.stroke(); ctx.lineWidth = 1;
+        }
+        if (!e.isBoss && this.foeDriven(e)) {
+            ctx.strokeStyle = '#fb923c'; ctx.lineWidth = 2;
+            ctx.beginPath(); for (const d of [0, 5]) { ctx.moveTo(ex + 1, ey + 30 - d); ctx.lineTo(ex + 5, ey + 26 - d); ctx.lineTo(ex + 9, ey + 30 - d); }
+            ctx.stroke(); ctx.lineWidth = 1;
+        }
+    },
+
+    drawAcid(z, ox, oy) {
+        const ctx = this.ctx, T = this.tileSize, px = z.x * T + ox, py = z.y * T + oy;
+        ctx.save();
+        ctx.globalAlpha = z.turns > 1 ? 0.6 : 0.35;
+        ctx.fillStyle = '#65a30d'; ctx.beginPath(); ctx.ellipse(px + T / 2, py + T * 0.55, T * 0.42, T * 0.34, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 1; ctx.strokeStyle = '#d9f99d'; ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (const [x, y, r] of [[0.35, 0.5, 3], [0.6, 0.42, 2], [0.62, 0.66, 3]]) { ctx.moveTo(px + T * x + r, py + T * y); ctx.arc(px + T * x, py + T * y, r, 0, Math.PI * 2); }
+        ctx.stroke(); ctx.restore();
     },
 
     drawBolt(px, py, color) {
@@ -1253,6 +1286,7 @@ export const renderMethods = {
                 if (lit > 0 && this.fog[z.y] && this.fog[z.y][z.x] === 2) ctx.strokeRect((z.x - z.r) * T + ox + 0.5, (z.y - z.r) * T + oy + 0.5, (z.r * 2 + 1) * T - 1, (z.r * 2 + 1) * T - 1);
                 return;
             }
+            if (z.acid) { if (this.fog[z.y] && this.fog[z.y][z.x] > 0) this.drawAcid(z, ox, oy); return; }
             if (z.poisonCloud) {
                 // Poison cloud: sickly green with drifting bubbles, so it reads without colour too
                 for (let y = z.y - z.r; y <= z.y + z.r; y++) for (let x = z.x - z.r; x <= z.x + z.r; x++) {

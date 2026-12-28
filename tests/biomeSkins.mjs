@@ -39,11 +39,12 @@ const BPM = { frostbound: 60, fungal: 70, hallowed: 66, prism: 76, storm: 100, f
 check('each new biome has its own music', NEW.every(id => cfg[id] && cfg[id].bpm === BPM[id] && cfg[id].pad.length === 3 && cfg[id].notes.length === 4 && cfg[id].filter && cfg[id].padLevel && cfg[id].padType && cfg[id].pulseType)
     && new Set(Object.values(cfg).map(c => J(c.notes))).size === 10, J(Object.keys(cfg)));
 
-const rosters = await page.evaluate(ids => {
-    const R = { catacombs: ['goblin_scout', 'skeleton_archer', 'savage_orc'], forges: ['fire_elemental', 'lava_orc'], drowned: ['abyssal_angler', 'siren', 'tide_leech', 'drowned_husk'], void: ['void_summoner', 'void_archon'] };
-    return ids.map(id => { const g = window.__in(id, 1); g.enemies = []; for (let i = 0; i < 200; i++) g.spawnEnemy(1, 1); const seen = [...new Set(g.enemies.map(e => e.nativeKey))]; const want = R[window.__b.BIOMES[id].roster]; return { id, ok: seen.every(k => want.includes(k)) && seen.length === want.length, seen }; });
-}, NEW);
-check('200 spawns in each new biome use only its stand-in roster', rosters.every(r => r.ok), J(rosters));
+const rosters = await page.evaluate(ids => ids.map(id => {
+    const g = window.__in(id, 1); g.enemies = []; for (let i = 0; i < 200; i++) g.spawnEnemy(1, 1);
+    const seen = [...new Set(g.enemies.map(e => e.nativeKey))], want = g.foeRegistry().filter(m => m.biome === id).map(m => m.id);
+    return { id, ok: seen.length === 3 && seen.every(k => want.includes(k)), seen };
+}), NEW);
+check('200 spawns in each new biome use only its own three enemies', rosters.every(r => r.ok), J(rosters));
 
 const OWN = { frostbound: 'rime_warden', fungal: 'mother_mycelia', hallowed: 'fallen_saint', prism: 'prism_tyrant', storm: 'storm_herald', flesh: 'the_maw' };
 const bosses = await page.evaluate(ids => ids.map(id => {

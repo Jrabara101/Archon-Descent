@@ -17,9 +17,11 @@ import { flesh } from './flesh.js';
 
 export const FOES = [...frost, ...fungal, ...hallowed, ...prism, ...storm, ...flesh, ...forge];
 const BY_ID = new Map(FOES.map(m => [m.id, m]));
+const DRIVE = 1.2; // a Bellows Smith's push
 const REFLECT = 0.3, REFLECT_CAP = 0.15; // share of the blow, and of the hero's max HP
 
-export const foeOf = enemy => (enemy && BY_ID.get(enemy.codexKey)) || null;
+// The Watcher keeps the key of the foe it was made from, but none of its tricks.
+export const foeOf = enemy => (enemy && !enemy.watcher && BY_ID.get(enemy.codexKey)) || null;
 export const foesFor = biome => FOES.filter(m => m.biome === biome);
 
 // The enemy for a roll of 0..1, or null when the roll is left to the biome's older roster.
@@ -114,10 +116,13 @@ export const foeMethods = {
 
     // Attack multiplier: its own trick, and any Bellows Smith beside it (never more than one).
     foePower(e) {
-        const m = foeOf(e), own = m && m.power ? m.power(this, e) : 1;
-        const driven = !e.isBoss && !e.boundToBoss && this.enemies.some(o => o !== e && !o.dying && o.hp > 0 && foeOf(o) && foeOf(o).aura
+        const m = foeOf(e);
+        return (m && m.power ? m.power(this, e) : 1) * (this.foeDriven(e) ? DRIVE : 1);
+    },
+
+    foeDriven(e) {
+        return !e.isBoss && !e.boundToBoss && this.enemies.some(o => o !== e && !o.dying && o.hp > 0 && foeOf(o) && foeOf(o).aura
             && cheb(o, e) <= foeOf(o).aura.reach);
-        return own * (driven ? 1.25 : 1);
     },
 
     // A glinting Mirror Wraith: a blow from 2+ tiles away does nothing, and the hero's own comes back at them.

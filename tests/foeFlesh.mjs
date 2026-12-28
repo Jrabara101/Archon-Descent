@@ -16,9 +16,13 @@ const r = await page.evaluate(() => {
     set('bile_spitter', [24, 20]); window.__turn(1, 0.6); const acid = g.zones.filter(z => z.acid).map(z => [z.x, z.y]); window.__kill(e); hp = p.hp; window.__turn(1); const stay = hp - p.hp; window.__put(p, 20, 21); hp = p.hp; window.__turn(1); out.acid = { acid, stay, moved: hp - p.hp }; window.__turn(3); out.acid.left = g.zones.length;
     set('bile_spitter', [24, 20]); window.__turn(1, 0.6); const mate = window.__foe(20, 21); g.zones.forEach(z => { z.y = 21; }); window.__turn(1, 0.6); out.mate = 500 - mate.hp;
     out.info = (() => { set('bile_spitter', [24, 20]); window.__turn(1, 0.6); return g.tileInfoAt(20, 20); })();
+    const chase = (id, ai) => { set('gorger', [21, 20]); g.enemies = []; e = id ? window.__new(id, 21, 20) : window.__foe(21, 20, { ai: 'ranged' }); const moves = []; for (let i = 0; i < 4; i++) { const was = [e.x, e.y]; window.__put(p, e.x - 1, e.y); window.__turn(1, 0.6); moves.push(e.x !== was[0] || e.y !== was[1] ? 1 : 0); } return moves.join(''); };
+    set('bile_spitter', [21, 20], {}, { affixes: ['swift'] }); let ran = 0; for (let i = 0; i < 6; i++) { const was = [e.x, e.y]; window.__put(p, e.x - 1, e.y); window.__turn(1, 0.6); ran += e.x !== was[0] || e.y !== was[1] ? 1 : 0; } out.swift = ran;
+    set('gorger', [21, 20], {}, { hp: 100 }); g.map[20][21] = 27; window.__turn(30); out.fed = e.fs.fed;
+    out.kite = ['bile_spitter', 'facet_archer', 'hail_slinger', 'cinder_imp'].map(id => chase(id)); out.oldKite = chase(null);
     return out;
 });
-check('a Gorger regains 10% a turn on flesh, nothing off it', r.on === 100 && r.off === 0, r);
+check('a Gorger regains 7% a turn on flesh, nothing off it', r.on === 70 && r.off === 0, r);
 check('a Tendril marks a line, then pulls you beside it', r.pull.m === 4 && r.pull.lost > 0 && J(r.pull.at) === J([23, 20]) && J(r.pull.self) === J([24, 20]), r.pull);
 check('stepping off the line avoids the pull', J(r.side) === J([0, 20, 21]), r.side);
 check('it never moves, and reaches only 4 tiles', J(r.stay) === J([28, 20, 0]) && J(r.search) === J([28, 20]), r);
@@ -27,4 +31,16 @@ check('it never drags anyone over a chasm', J(r.chasm) === J([20, 20]), r.chasm)
 check('a Bile Spitter leaves acid that hurts only who stays', J(r.acid.acid) === J([[20, 20]]) && r.acid.stay > 0 && r.acid.moved === 0 && r.acid.left === 0, r.acid);
 check('acid spares its own side', r.mate === 0, r.mate);
 check('acid can be inspected', r.info && /acid/i.test(r.info.name), r.info);
+check('the new archers never back away twice running; the old ones are unchanged', r.kite.every(k => k === '1010') && r.oldKite.startsWith('11'), r);
+check('nor do swift ones', r.swift <= 3, r.swift);
+check('a Gorger\'s own feeding ends at 20% of its health', r.fed === 200, r.fed);
+const f = await page.evaluate(async () => {
+    const out = {}, g = window.__room(), e = window.__new('tendril', 24, 20); out.step = [g.floorEnemyStep(e, { x: 23, y: 20 }), e.x];
+    window.__room({ biome: 'prism' }); const w = window.__new('shardling', 24, 20, { watcher: true, ai: 'watcher' }); window.__kill(w); out.watcher = g.enemies.filter(k => !k.dying).length;
+    const { hunt } = await import('/src/game/floors/hunt.js').then(m => ({ hunt: Object.values(m).find(v => v && v.id === 'hunt') }));
+    const sp = g.spawnEnemy; const got = []; for (const id of ['tendril', 'stormcaller', 'ice_runner']) { delete g.updateFOV; window.__floorIn('flesh', 13, 'hunt'); g.spawnEnemy = function (x, y) { window.__new(id, x, y); }; g.enemies = []; g.floorState.spawned = false; g.floorState.turns = 999; for (let i = 0; i < 40 && !g.enemies.some(k => k.hunter); i++) { hunt.onTurn(g); } const h = g.enemies.find(k => k.hunter); got.push(h ? h.ai : null); } g.spawnEnemy = sp; out.hunter = got;
+    return out;
+});
+check('floor rules cannot move a Tendril either', f.step[0] === false && f.step[1] === 24, f);
+check('the Watcher and the Hunter never inherit a trick or its roots', f.watcher === 0 && f.hunter.every(a => a === 'melee'), f);
 await done();

@@ -2,12 +2,12 @@
 import { TILE } from '../terrain.js';
 import { canLay, friendsOf } from './shared.js';
 
-const MEND = 0.2;
+const MEND = 0.25;
 
 export const fungal = [
     {
         id: 'spore_shambler', biome: 'fungal', weight: 40,
-        base: { name: 'Spore Shambler', icon: '🍄', color: '#a3e635', ai: 'melee', hp: 66, atk: 15, def: 4, xp: 86 },
+        base: { name: 'Spore Shambler', icon: '🍄', color: '#a3e635', ai: 'melee', hp: 72, atk: 17, def: 5, xp: 86 },
         onDeath(g, e) {
             if (!canLay(g, e.x, e.y)) return;
             g.map[e.y][e.x] = TILE.BREAKABLE;
@@ -17,7 +17,7 @@ export const fungal = [
     },
     {
         id: 'myconid_mender', biome: 'fungal', weight: 25, every: 3,
-        base: { name: 'Myconid Mender', icon: '🌿', color: '#4ade80', ai: 'support', hp: 44, atk: 11, def: 2, xp: 90 },
+        base: { name: 'Myconid Mender', icon: '🌿', color: '#4ade80', ai: 'support', hp: 46, atk: 13, def: 2, xp: 90 },
         turn(g, e) {
             if (e.fs.cd > 0) return false;
             const hurt = friendsOf(g, e, 4).filter(o => o.hp < o.maxHp * 0.9).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
@@ -33,10 +33,10 @@ export const fungal = [
     },
     {
         id: 'rootsnare', biome: 'fungal', weight: 35, every: 4,
-        base: { name: 'Rootsnare', icon: '🌱', color: '#65a30d', ai: 'melee', hp: 54, atk: 14, def: 3, xp: 84 },
+        base: { name: 'Rootsnare', icon: '🌱', color: '#65a30d', ai: 'melee', hp: 62, atk: 17, def: 4, xp: 84 },
         turn(g, e, target, dist) {
             if (e.fs.cd > 0 || dist > 5 || !g.hasClearLine(e.x, e.y, target.x, target.y)) return false;
-            return g.foeMark(e, [{ x: target.x, y: target.y }], { dmg: g.enemyAttackPower(e) * 0.8, kind: 'root' });
+            return g.foeMark(e, [{ x: target.x, y: target.y }], { dmg: g.enemyAttackPower(e) * 1.4, kind: 'root' });
         },
         land(g, e, hit) {
             for (const a of hit) {

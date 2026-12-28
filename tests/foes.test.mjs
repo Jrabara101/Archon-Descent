@@ -39,8 +39,8 @@ test('a new roster is as strong as its tier', () => {
 
 test('pickFoe follows the weights and leaves the Forges their own', () => {
     assert.equal(pickFoe('frostbound', 0).id, 'ice_runner');
-    assert.equal(pickFoe('frostbound', 0.399).id, 'ice_runner');
-    assert.equal(pickFoe('frostbound', 0.41).id, 'hail_slinger');
+    assert.equal(pickFoe('frostbound', 0.449).id, 'ice_runner');
+    assert.equal(pickFoe('frostbound', 0.46).id, 'hail_slinger');
     assert.equal(pickFoe('frostbound', 0.999).id, 'shiver_wisp');
     assert.equal(pickFoe('forges', 0.1).id, 'cinder_imp');
     assert.equal(pickFoe('forges', 0.3).id, 'bellows_smith');

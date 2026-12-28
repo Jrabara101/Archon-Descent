@@ -2,9 +2,9 @@
 export const forge = [
     {
         id: 'cinder_imp', biome: 'forges', weight: 20,
-        base: { name: 'Cinder Imp', icon: '😈', color: '#fb923c', ai: 'ranged', hp: 40, atk: 12, def: 1, xp: 42 },
+        base: { name: 'Cinder Imp', icon: '😈', color: '#fb923c', ai: 'ranged', hp: 36, atk: 11, def: 1, xp: 42 },
         onShot(g, e, victim) {
-            g.applyStatus(victim, 'burn', 2, { source: e.name });
+            if (Math.random() < 0.25) g.applyStatus(victim, 'burn', 2, { source: e.name });
             g.igniteTile(victim.x, victim.y, e.name);
         },
     },

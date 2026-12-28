@@ -22,7 +22,7 @@ const r = await page.evaluate(() => {
 });
 check('a Spore Shambler leaves a puffcap that bursts as you step beside it', J(r.cap) === J([['puffcap', 22, 20, true]]) && r.burst, r);
 check('but never beside the stairs', r.capStairs === 0, r.capStairs);
-check('a Mender heals the most hurt ally by 20%, every third turn', J(r.mend) === J([600, 700, 600, 800]), r.mend);
+check('a Mender heals the most hurt ally by 25%, every third turn', J(r.mend) === J([650, 700, 650, 900]), r.mend);
 check('it never heals a guardian or another Mender', J(r.no) === J([400, 300]), r.no);
 check('with nobody to heal it fights', r.alone > 0, r.alone);
 check('a Rootsnare marks your tile, then holds you for one step', J(r.root.m) === J([[20, 20]]) && r.root.lost > 0 && r.root.on && J(r.root.held) === J([20, 20]) && J(r.root.free) === J([19, 20]), r.root);
@@ -30,7 +30,7 @@ check('a rooted hero can still attack', r.rootHit, r);
 check('companions are slowed instead', r.rootComp.includes('chill') && !r.rootComp.includes('root'), r.rootComp);
 check('a Lantern Acolyte\'s ward swallows one hit', r.ward[0] === 1 && r.ward[1] === 0 && r.ward[2], r.ward);
 check('no ward for guardians, acolytes or itself', J(r.noWard) === J([0, 0, 0]), r.noWard);
-check('a Penitent hits up to 60% harder as it is hurt', J(r.pen) === J([100, 130, 160]), r.pen);
+check('a Penitent hits far harder as it is hurt', J(r.pen) === J([100, 163, 225]), r.pen);
 check('a Censer Knight sweeps five tiles and burns', r.arc.arc.length === 5 && r.arc.lost > 0 && r.arc.burn, r.arc);
 check('standing behind it is safe', r.behind === 0, r.behind);
 await done();

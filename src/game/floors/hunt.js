@@ -111,7 +111,7 @@ function spawnHunter(g) {
     const weak = Math.pow(SEAL_MULT, s.seals);
     const hp = Math.round(e.hp * HP_MULT * weak);
     Object.assign(e, {
-        ...skin, x: spot.x, y: spot.y, visualX: spot.x, visualY: spot.y,
+        ...skin, ai: ['rooted', 'support'].includes(e.ai) ? 'melee' : e.ai, x: spot.x, y: spot.y, visualX: spot.x, visualY: spot.y,
         hp, maxHp: hp, ghostHp: hp, atk: Math.round(e.atk * ATK_MULT * weak), def: e.def + 3, xpReward: e.xpReward * 4,
         elite: false, affixes: [], wardCharge: 0, aware: true, hunter: true, noDrop: true, codexKey: null, // no Bestiary entry until Stage 4: an unknown key would count toward Cartographer of Horrors
     });

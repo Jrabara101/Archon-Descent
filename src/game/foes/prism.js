@@ -28,6 +28,6 @@ export const prism = [
     },
     {
         id: 'facet_archer', biome: 'prism', weight: 30, trueBounce: true,
-        base: { name: 'Facet Archer', icon: '🏹', color: '#67e8f9', ai: 'ranged', hp: 66, atk: 16, def: 3, xp: 130 },
+        base: { name: 'Facet Archer', icon: '🏹', color: '#67e8f9', ai: 'ranged', hp: 50, atk: 14, def: 1, xp: 130 },
     },
 ];

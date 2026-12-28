@@ -980,7 +980,8 @@ export const combatMethods = {
         const bounce = refract ? refract.via : null;
         if (enemy.ai === 'ranged' && (inView || bounce)) {
             const power = bounce && !(foeOf(enemy) && foeOf(enemy).trueBounce) ? BOUNCE_MULT : 1;
-            if (dist < 2.5 && !bounce) {
+            const foe = foeOf(enemy) ? this.foeState(enemy) : null, winded = !!foe && this.player.turnNo - (foe.backed || -9) <= 1; // the new archers can be cornered
+            if (dist < 2.5 && !bounce && !winded) {
                 // Kite: the target closed the distance, so back off instead of standing and shooting point-blank
                 let best = null, bestDist = dist, hemmed = false;
                 for (let dy = -1; dy <= 1; dy++) {
@@ -998,6 +999,7 @@ export const combatMethods = {
                     }
                 }
                 if (best) {
+                    if (foe) foe.backed = this.player.turnNo;
                     const isDiag = best.x !== enemy.x && best.y !== enemy.y;
                     this.spawnFootstepDust(enemy.x, enemy.y);
                     const from = { x: enemy.x, y: enemy.y };
@@ -1161,7 +1163,7 @@ export const combatMethods = {
     // One step for an enemy moved by a floor rule, with the normal step rules: diagonal debt,
     // the chill stumble, no stepping onto the hero or anyone else, traps and terrain.
     floorEnemyStep(enemy, next) {
-        if (!next) return false;
+        if (!next || enemy.ai === 'rooted') return false;
         if (enemy.diagDebt >= 10) { enemy.diagDebt -= 10; return false; }
         if (this.hasStatus(enemy, 'chill') && Math.random() < 0.4) return false;
         if (this.player.x === next.x && this.player.y === next.y) return false;

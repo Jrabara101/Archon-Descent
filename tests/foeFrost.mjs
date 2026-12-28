@@ -13,7 +13,7 @@ const r = await page.evaluate(() => {
     set('ice_runner', [24, 20]); g.placeDestructible(22, 20, 'crate'); window.__turn(1); out.wall = window.__marks().length;
     set('ice_runner', [24, 20]); g.map[20][22] = 11; window.__turn(1); out.chasm = window.__marks().length;
     set('ice_runner', [23, 20]); g.map[20][24] = 19; g.enterTile(Object.assign(e, { x: 24 }), { from: { x: 23, y: 20 } }); out.native = e.x;
-    set('hail_slinger', [24, 20]); hp = p.hp; window.__turn(1, 0.2); out.hail = { lost: hp - p.hp, chill: window.__has(p, 'chill') };
+    set('hail_slinger', [24, 20]); hp = p.hp; window.__turn(1, 0.14); out.hail = { lost: hp - p.hp, chill: window.__has(p, 'chill') };
     set('shiver_wisp', [21, 20]); window.__kill(e); out.wisp = { chill: window.__has(p, 'chill'), ice: window.__tiles(19).length, hero: g.map[20][20] };
     set('shiver_wisp', [23, 20]); window.__kill(e); out.wispFar = window.__has(p, 'chill');
     set('shiver_wisp', [14, 10], { rows: ['..........'], hero: [18, 10] }); window.__kill(e); out.hall = window.__tiles(19).length;
@@ -32,5 +32,5 @@ check('a Hail Slinger\'s hit chills', r.hail.lost > 0 && r.hail.chill, r.hail);
 check('a Shiver Wisp bursts into ice and chills who is near', r.wisp.chill && r.wisp.ice === 8 && r.wisp.hero === 1 && !r.wispFar, r.wisp);
 check('its ice never fills a corridor or the ground by the stairs', r.hall === 0 && r.stairs === 0, r);
 check('a Cinder Imp burns you and lights the oil', r.imp.burn && r.imp.oil === 0 && r.imp.fire >= 2, r.imp);
-check('a Bellows Smith drives the others 25% harder, without stacking', J(r.smith) === J([125, 100, 125, 100, 100]), r.smith);
+check('a Bellows Smith drives the others 20% harder, without stacking', J(r.smith) === J([120, 100, 120, 100, 100]), r.smith);
 await done();

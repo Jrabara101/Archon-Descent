@@ -3,22 +3,24 @@ import { TILE } from '../terrain.js';
 import { cheb, key } from './shared.js';
 import { dragTo, holdsStill, partyOf } from '../guardians/shared.js';
 
-const FEED = 0.06; // on top of what the flesh gives everyone
+const FEED = 0.03, FEED_CAP = 0.2; // on top of what the flesh gives everyone; the cap is over its whole life
 
 export const flesh = [
     {
-        id: 'gorger', biome: 'flesh', weight: 40,
-        base: { name: 'Gorger', icon: '🐗', color: '#f43f5e', ai: 'melee', hp: 86, atk: 16, def: 4, xp: 135 },
+        id: 'gorger', biome: 'flesh', weight: 55,
+        base: { name: 'Gorger', icon: '🐗', color: '#f43f5e', ai: 'melee', hp: 70, atk: 16, def: 0, xp: 135 },
         onTick(g, e) {
             if (e.hp >= e.maxHp || g.map[e.y][e.x] !== TILE.FLESH) return;
-            const heal = Math.min(e.maxHp - e.hp, Math.max(1, Math.round(e.maxHp * FEED)));
+            const heal = Math.min(e.maxHp - e.hp, Math.max(1, Math.round(e.maxHp * FEED)), Math.round(e.maxHp * FEED_CAP) - (e.fs.fed || 0));
+            if (heal <= 0) return;
             e.hp += heal;
+            e.fs.fed = (e.fs.fed || 0) + heal;
             g.spawnDamageNumber(e.x, e.y, `+${heal}`, '#34d399');
         },
     },
     {
-        id: 'tendril', biome: 'flesh', weight: 30, every: 3,
-        base: { name: 'Tendril', icon: '🦑', color: '#e879f9', ai: 'rooted', hp: 72, atk: 17, def: 4, xp: 130 },
+        id: 'tendril', biome: 'flesh', weight: 25, every: 3,
+        base: { name: 'Tendril', icon: '🦑', color: '#e879f9', ai: 'rooted', hp: 56, atk: 17, def: 0, xp: 130 },
         turn(g, e, target, dist) {
             if (dist >= 2 && dist <= 4 && !(e.fs.cd > 0) && g.hasClearLine(e.x, e.y, target.x, target.y)) {
                 const line = g.traceLine(e.x, e.y, target.x, target.y);
@@ -31,15 +33,15 @@ export const flesh = [
             const prey = partyOf(g).filter(a => line.has(key(a.x, a.y))).sort((a, b) => cheb(a, e) - cheb(b, e));
             for (const a of prey) {
                 dragTo(g, e, a, 4);
-                if (a.hp > 0) g.strikeWarning({ x: a.x, y: a.y, dmg: g.enemyAttackPower(e) * 0.6, source: e.name }, struck);
+                if (a.hp > 0) g.strikeWarning({ x: a.x, y: a.y, dmg: g.enemyAttackPower(e) * 0.9, source: e.name }, struck);
                 if (e.dying) return;
             }
             if (prey.length) g.logMessage(`${e.name} drags ${prey.includes(g.player) ? 'you' : prey[0].name} in!`, 'log-combat-enemy');
         },
     },
     {
-        id: 'bile_spitter', biome: 'flesh', weight: 30,
-        base: { name: 'Bile Spitter', icon: '🤮', color: '#bef264', ai: 'ranged', hp: 58, atk: 15, def: 3, xp: 130 },
+        id: 'bile_spitter', biome: 'flesh', weight: 20,
+        base: { name: 'Bile Spitter', icon: '🤮', color: '#bef264', ai: 'ranged', hp: 46, atk: 13, def: 0, xp: 130 },
         onShot(g, e, victim) {
             if (!g.zones) g.zones = [];
             g.zones = g.zones.filter(z => !(z.acid && z.x === victim.x && z.y === victim.y));

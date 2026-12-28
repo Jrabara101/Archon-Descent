@@ -21,26 +21,26 @@ HP/ATK/DEF are base values before depth growth. Weight is the spawn share.
 
 | Enemy (id) | ai | HP/ATK/DEF | Wt | Trick |
 |---|---|---|---|---|
-| Ice Runner `ice_runner` | melee | 54/14/3 | 40 | Marks a straight line up to 4 tiles (7 if it crosses ice), rams next turn for 1.3x. Every 4 turns |
-| Hail Slinger `hail_slinger` | ranged | 42/12/2 | 35 | Hits chill 2 turns (35%) |
-| Shiver Wisp `shiver_wisp` | melee | 46/13/2 | 25 | Death: chills all within 1 for 2 turns, ices the open floor round it |
-| Spore Shambler `spore_shambler` | melee | 66/15/4 | 40 | Death leaves a puffcap |
-| Myconid Mender `myconid_mender` | support | 44/11/2 | 25 | Heals the most hurt foe within 4 for 20% max HP, every 3 turns. Never a guardian or another mender |
-| Rootsnare `rootsnare` | melee | 54/14/3 | 35 | Marks its target's tile within 5: 0.8x and rooted 1 turn. Every 4 turns |
-| Lantern Acolyte `lantern_acolyte` | support | 56/12/3 | 25 | Gives a foe within 5 a one-hit ward, every 3 turns. Never a guardian or another acolyte |
-| Penitent `penitent` | melee | 72/15/3 | 40 | Attack grows with wounds, up to +60% |
-| Censer Knight `censer_knight` | melee | 82/17/6 | 35 | Marks the five tiles in front and to the sides: 1.3x and burning 2 turns. Every 3 turns |
+| Ice Runner `ice_runner` | melee | 50/12/0 | 45 | Marks a straight line up to 4 tiles (7 if it crosses ice), rams next turn for 1.1x. Every 8 turns |
+| Hail Slinger `hail_slinger` | ranged | 30/9/0 | 20 | Hits chill 2 turns (15%) |
+| Shiver Wisp `shiver_wisp` | melee | 46/11/0 | 35 | Death: chills all within 1 for 1 turn, ices the open floor round it |
+| Spore Shambler `spore_shambler` | melee | 72/17/5 | 40 | Death leaves a puffcap |
+| Myconid Mender `myconid_mender` | support | 46/13/2 | 25 | Heals the most hurt foe within 4 for 25% max HP, every 3 turns. Never a guardian or another mender |
+| Rootsnare `rootsnare` | melee | 62/17/4 | 35 | Marks its target's tile within 5: 1.4x and rooted 1 turn. Every 4 turns |
+| Lantern Acolyte `lantern_acolyte` | support | 60/15/3 | 25 | Gives a foe within 5 a one-hit ward, every 3 turns. Never a guardian or another acolyte |
+| Penitent `penitent` | melee | 74/18/3 | 40 | Attack grows with wounds, up to +125% |
+| Censer Knight `censer_knight` | melee | 82/18/6 | 35 | Marks the five tiles in front and to the sides: 2.3x and burning 2 turns. Every 3 turns |
 | Shardling `shardling` | melee | 62/15/3 | 40 | Death: two splinters with 35% of its HP and 60% attack; they don't split or drop loot |
 | Mirror Wraith `mirror_wraith` | melee | 74/16/4 | 30 | Glints 2 turns in 5: attacks from 2+ tiles do nothing and return 30% to the hero, once a turn |
-| Facet Archer `facet_archer` | ranged | 66/16/3 | 30 | Shots off crystals lose no power |
-| Spark Hound `spark_hound` | melee | 64/16/3 | 40 | Marks a line of 5 through its target, dashes along it for 1.2x. Every 3 turns |
-| Stormcaller `stormcaller` | support | 62/15/2 | 30 | Keeps its distance; marks its target's tile within 6: 1.3x. Every 2 turns |
-| Rod Golem `rod_golem` | melee | 92/17/6 | 30 | Two turns' warning, then shocks everything within 2 tiles for 1.5x. Every 5 turns |
-| Gorger `gorger` | melee | 86/16/4 | 40 | Regains a further 6% max HP a turn on flesh |
-| Tendril `tendril` | rooted | 72/17/4 | 30 | Never moves. Marks a line up to 4; next turn pulls in whoever stands on it, 0.6x. Every 3 turns |
-| Bile Spitter `bile_spitter` | ranged | 58/15/3 | 30 | Hits leave acid on the tile for 3 turns: hazard damage to the party standing in it |
-| Cinder Imp `cinder_imp` | ranged | 40/12/1 | 20* | Hits burn 2 turns and light oil, grass or webs under the target |
-| Bellows Smith `bellows_smith` | support | 56/13/4 | 15* | Other foes within 3 hit 25% harder. Not stacking, not guardians |
+| Facet Archer `facet_archer` | ranged | 50/14/1 | 30 | Shots off crystals lose no power |
+| Spark Hound `spark_hound` | melee | 56/17/2 | 40 | Marks a line of 5 through its target, dashes along it for 1.7x. Every 3 turns |
+| Stormcaller `stormcaller` | support | 50/16/1 | 25 | Keeps its distance; marks its target's tile within 6: 2x. Every 3 turns |
+| Rod Golem `rod_golem` | melee | 84/17/5 | 35 | Two turns' warning, then shocks everything within 2 tiles for 2.4x. Every 6 turns |
+| Gorger `gorger` | melee | 70/16/0 | 55 | Regains a further 3% max HP a turn on flesh, 20% at most over its life |
+| Tendril `tendril` | rooted | 56/17/0 | 25 | Never moves. Marks a line up to 4; next turn pulls in whoever stands on it, 0.9x. Every 3 turns |
+| Bile Spitter `bile_spitter` | ranged | 46/13/0 | 20 | Hits leave acid on the tile for 3 turns: hazard damage to the party standing in it |
+| Cinder Imp `cinder_imp` | ranged | 36/11/1 | 20* | Hits light oil, grass or webs under the target; 25% also burn 2 turns |
+| Bellows Smith `bellows_smith` | support | 56/13/4 | 15* | Other foes within 3 hit 20% harder. Not stacking, not guardians |
 
 *Forges share, taken from the two old enemies evenly.
 
@@ -54,6 +54,9 @@ HP/ATK/DEF are base values before depth growth. Weight is the spawn share.
 - Natives resist their own ground: frost enemies ice, storm enemies charged tiles, the Forges pair lava.
 - Iron Guardian and Hex Weaver variants lose the trick with the name, as today.
 - Bestiary: 20 entries with lore, hidden while the switch is off unless met. Emoji art until 4C.
+
+- The new archers never back away two turns running, so they can be cornered.
+- A reflected blow is capped at 15% of the hero's max HP.
 
 ## Testing
 Each trick and its counter; stun, death, haste and save mid-warning; companion as target; roster shares and
