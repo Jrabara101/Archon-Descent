@@ -191,7 +191,8 @@ export const GUIDE_INVENTORY = [
         icon: '🐺',
         points: [
             'The Spirit Wolf is free and joins your first run. Unlock up to nine companions and five party slots in the Hub Menagerie.',
-            'Companions level alongside you up to Level 50: fast through Level 10 (Skill at Lv 3, Ultimate at Lv 6), then gaining boosted HP, ATK, DEF, CRIT, SPD, armor pierce, blind resist, and scaling gear bonuses through Level 50.',
+            'Companions level alongside you up to Level 50: fast through Level 10 (first skill at Lv 3, Ultimate at Lv 6, second skill slot at Lv 10), then gaining boosted HP, ATK, DEF, CRIT, SPD, armor pierce, blind resist, and scaling gear bonuses through Level 50.',
+            'Each companion has three skills and brings two. Buy the extra ones with Souls in the Menagerie and choose the pair there before a run. Skills spend Energy, which comes back a little every turn and faster when its basic attacks land. When you lead with a companion, key 1 and key 4 use its skills.',
             'Each companion has a personality: guardians stay at your side, skittish ones back off early, and greedy ones fetch nearby gold out of combat.',
             'Food feeds your whole party (favourites count double). Loyalty shows as Devoted, Content or Sulking; a sulking companion fights half-heartedly but never leaves you.',
             'A companion at 0 HP is knocked down, not lost. Revive it for gold at a Merchant Camp or the Anvil (capped at 400g). In Endless Mode, standing companions heal 25% between waves and downed companions auto-revive every 3rd wave cleared.',

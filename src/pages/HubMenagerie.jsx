@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pips, GameIcon, ROMAN } from '../components/ui.jsx';
-import { COMPANION_DB, FOOD_DB, companionStats, bondHearts, bondPerkFor, BOND_THRESHOLDS, isEvolved, PARTY_SLOT_COSTS, MAX_PARTY_SLOTS, COMPANION_LEVEL_CAP } from '../game/companionData.js';
+import { Pips, GameIcon, SkillIcon, ROMAN } from '../components/ui.jsx';
+import { COMPANION_DB, SKILL2_UNLOCK_LEVEL, companionLoadout, FOOD_DB, companionStats, bondHearts, bondPerkFor, BOND_THRESHOLDS, isEvolved, PARTY_SLOT_COSTS, MAX_PARTY_SLOTS, COMPANION_LEVEL_CAP } from '../game/companionData.js';
+import { companionSkillArtFor } from '../game/companionSkillArt.js';
 import { gearFor, gearTier } from '../game/companionGearData.js';
 import { TIER_COSTS, MAX_TIER } from '../game/skillData.js';
 import { TierActions } from '../components/UpgradeAll.jsx';
@@ -61,6 +62,33 @@ function GearRow({ item, meta, engine }) {
                 attrs={{ unlock: { 'data-unlock-gear': true }, upgrade: { 'data-upgrade-gear': true } }}
                 onUnlock={() => engine.unlockGear(item.id)} onUpgrade={() => engine.upgradeGear(item.id)}
                 upgradeAll={{ engine, kind: 'gear', id: item.id }} />
+        </li>
+    );
+}
+
+const Art = ({ id, color }) => <span className="companion-skill__icon"><SkillIcon art={companionSkillArtFor(id)} accent={color} /></span>;
+
+function SkillRow({ c, s, st, meta, engine }) {
+    const { owned, slots } = companionLoadout(c.id, st);
+    const has = st.unlocked && owned.includes(s.id), affordable = meta.souls >= s.souls;
+    const descId = `menag-skill-${s.id}`;
+    return (
+        <li className="companion-skill" data-comp-skill={s.id}>
+            <Art id={s.id} color={c.color} />
+            <div className="companion-skill__text">
+                <h5 className="companion-skill__name">{s.name}</h5>
+                <p className="muted companion-skill__cost">{s.energy} Energy · {s.cooldown} turns{!s.souls ? ' · Signature' : has ? '' : ` · ${s.souls} Souls`}</p>
+                <p id={descId}>{s.desc}</p>
+            </div>
+            {st.unlocked && !has && <button className="btn btn--gold" data-buy-comp-skill aria-disabled={!affordable} aria-describedby={descId} aria-label={affordable ? `Unlock ${s.name} for ${s.souls} Souls` : `${s.name}: need ${s.souls} Souls`}
+                onClick={() => { if (affordable) engine.buyCompanionSkill(c.id, s.id); }}>{affordable ? `Unlock · ${s.souls}` : `Need ${s.souls}`}</button>}
+            {has && owned.length > 1 && <div className="companion-skill__slots" role="group" aria-label={`Slot for ${s.name}`}>
+                {[0, 1].map(i => {
+                    const on = slots[i] === s.id;
+                    return <button key={i} className={`btn ${on ? 'btn--gold' : 'btn--ghost'}`} data-comp-slot={i + 1} aria-pressed={on} aria-label={`${s.name} in slot ${i + 1}`}
+                        onClick={() => { if (!on) engine.setCompanionSkill(c.id, i, s.id); else if (i === 1) engine.setCompanionSkill(c.id, 1, null); }}>Slot {i + 1}</button>;
+                })}
+            </div>}
         </li>
     );
 }
@@ -158,10 +186,14 @@ function CompanionCard({ c, meta, engine }) {
                 ))}
             </dl>
             <ul className="companion-abilities">
-                <li><strong>{c.passive.name}</strong> <span className="muted">Passive.</span> {c.passive.desc}</li>
-                <li><strong>{c.skill.name}</strong> <span className="muted">Skill.</span> {c.skill.desc}</li>
-                <li><strong>{c.ultimate.name}</strong> <span className="muted">Ultimate.</span> {c.ultimate.desc}</li>
+                {[['Passive', c.passive], ['Ultimate', c.ultimate]].map(([kind, a]) => (
+                    <li key={a.id}><Art id={a.id} color={c.color} /><span><strong>{a.name}</strong> <span className="muted">{kind}.</span> {a.desc}</span></li>
+                ))}
             </ul>
+            <div className="companion-skills">
+                <h4 className="companion-skills__title">Skills <span className="muted">· brings two, slot 2 opens at Lv {SKILL2_UNLOCK_LEVEL}</span></h4>
+                <ul className="gear-list">{c.skills.map(s => <SkillRow key={s.id} c={c} s={s} st={st} meta={meta} engine={engine} />)}</ul>
+            </div>
             <p className="muted companion-card__food">Favourite food: {food ? `${food.icon} ${food.name}` : c.favouriteFood}</p>
             <span id={descId} className="sr-only">{st.unlocked ? (st.tier >= MAX_TIER ? 'Fully upgraded' : `Upgrade to Tier ${ROMAN[st.tier + 1]}, ${cost} souls`) : `Unlock ${c.name}, ${cost} souls`}</span>
             <div className="companion-card__actions">

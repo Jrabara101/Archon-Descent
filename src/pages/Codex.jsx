@@ -1,9 +1,10 @@
 import { useRef } from 'react';
 import { ui } from '../bridge/store.js';
 import { useMeta } from '../bridge/engine.js';
-import { PageShell, GameIcon, Pips, ROMAN, artUrl, FOE_ART, formatTime, depthCode } from '../components/ui.jsx';
+import { PageShell, GameIcon, SkillIcon, Pips, ROMAN, artUrl, FOE_ART, formatTime, depthCode } from '../components/ui.jsx';
 import { BESTIARY_DB, LORE_DB, LORE_CHAPTER_NAMES, LORE_CHAPTER_OF, CLASS_INFO, ALL_CLASSES } from '../game/data.js';
 import { COMPANION_DB, FOOD_DB, bondHearts, bondPerkFor, isEvolved, COMPANION_LEVEL_CAP } from '../game/companionData.js';
+import { companionSkillArtFor } from '../game/companionSkillArt.js';
 import { gearFor } from '../game/companionGearData.js';
 import { arsenalFor, ARSENAL_DB } from '../game/arsenalData.js';
 import { ENCHANTS, REACTIONS } from '../game/anvilData.js';
@@ -160,9 +161,9 @@ function CompanionsCodex({ meta, engine }) {
                                 ))}
                             </dl>
                             <ul className="codex-card__list">
-                                <li><strong>{c.passive.name}</strong> (Passive): {c.passive.desc}</li>
-                                <li><strong>{c.skill.name}</strong> (Lv 3): {c.skill.desc}</li>
-                                <li><strong>{c.ultimate.name}</strong> (Lv 6): {c.ultimate.desc}</li>
+                                {[[c.passive, 'Passive'], ...c.skills.map(s => [s, `${s.souls ? 'Skill' : 'Signature skill'}, ${s.energy} Energy`]), [c.ultimate, 'Ultimate, Lv 6']].map(([a, kind]) => (
+                                    <li key={a.id} className="codex-skill"><span className="companion-skill__icon"><SkillIcon art={companionSkillArtFor(a.id)} accent={c.color} /></span><span><strong>{a.name}</strong> ({kind}): {a.desc}</span></li>
+                                ))}
                                 <li><strong>Tier III Evolution:</strong> {c.evolvedName} · <strong>Tier V:</strong> {c.ultimate.t5Desc}</li>
                             </ul>
                             <p className="codex-card__foot muted">

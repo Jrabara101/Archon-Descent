@@ -488,3 +488,15 @@
 .upgrade-all__path { display: flex; align-items: baseline; gap: var(--space-3); font-size: var(--fs-lg, 1.25rem); color: var(--muted); }
 .upgrade-all__to { color: var(--gold); font-weight: 700; }
 .upgrade-all__arrow { color: var(--gold-soft, var(--gold)); }
+
+/* --- Companion skills (Stage 5A) --- */
+.companion-abilities li, .codex-skill { display: grid; grid-template-columns: 2rem minmax(0, 1fr); gap: var(--space-2); align-items: start; }
+.companion-skill__icon { display: block; width: 2rem; height: 2rem; }
+.companion-skills { display: grid; gap: var(--space-2); }
+.companion-skills__title { font-size: var(--fs-sm); color: var(--text-strong); }
+.companion-skill { display: grid; grid-template-columns: 2rem minmax(0, 1fr); gap: var(--space-2) var(--space-3); padding: var(--space-3); background: var(--surface-2); border-radius: var(--r-control); }
+.companion-skill__text { display: grid; gap: 0.2rem; min-width: 0; font-size: var(--fs-sm); color: var(--muted); }
+.companion-skill__name { margin: 0; font-size: var(--fs-sm); color: var(--text-strong); }
+.companion-skill > .btn, .companion-skill__slots { grid-column: 1 / -1; }
+.companion-skill .btn { min-width: 0; min-height: 44px; white-space: normal; }
+.companion-skill__slots { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }

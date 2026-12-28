@@ -1178,3 +1178,14 @@ html[data-route="play"]:has(.party-alert) .toasts {
     padding: 3px; gap: 4px;
 }
 .hud--touch .pack-slot { width: 44px; height: 44px; }
+
+/* ================= Companion Energy (Stage 5A) ================= */
+.belt__energy {
+    position: absolute; left: 0; right: 0; bottom: calc(100% + 4px); height: 1.25rem; padding: 0 0.45rem;
+    display: flex; align-items: center; gap: 0.35rem; color: #fde047; font-size: 0.75rem; font-weight: 700;
+    background: rgba(9, 13, 22, 0.85); border: 1px solid var(--line-strong); border-radius: var(--r-control);
+}
+.belt__energy-track { flex: 1; height: 6px; border-radius: 3px; overflow: hidden; background: var(--surface-2); }
+.belt__energy-track > span { display: block; height: 100%; background: #facc15; transition: width var(--dur); }
+.hud--touch .belt__energy { left: auto; width: 8.5rem; } /* clear of the direction pad on narrow phones */
+.comp-slot__tag { display: inline-flex; align-items: center; gap: 1px; }

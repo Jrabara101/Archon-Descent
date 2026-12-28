@@ -10,6 +10,15 @@ export function GameIcon({ glyph, iconKey, className = '' }) {
     return <svg className={`gicon ${className}`.trim()} viewBox="0 0 24 24" aria-hidden="true" focusable="false" dangerouslySetInnerHTML={{ __html: ICON_SVG[key] }} />;
 }
 
+/** Drawn skill art (skillArt.js, companionSkillArt.js) in its accent colour. */
+export function SkillIcon({ art, accent }) {
+    return (
+        <svg className="skill-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false" style={{ '--skill-accent': accent }}>
+            <g className={`skill-art skill-motion-${art.motion}`} dangerouslySetInnerHTML={{ __html: art.svg }} />
+        </svg>
+    );
+}
+
 export const artUrl = (key, small = false) => `${import.meta.env.BASE_URL}art/${key}${small ? '-sm' : ''}.webp`;
 
 export const CLASS_ART = cls => artUrl(`class-${cls}`);

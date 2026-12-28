@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pause, Backpack, X, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, ArrowUpLeft, ArrowUpRight, ArrowDownLeft, ArrowDownRight, Hourglass, Target, Plus, Minus, Crosshair, Move, Users, Compass, ArrowLeftRight, Crown, AlertTriangle } from 'lucide-react';
+import { Pause, Backpack, X, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, ArrowUpLeft, ArrowUpRight, ArrowDownLeft, ArrowDownRight, Hourglass, Target, Plus, Minus, Crosshair, Move, Users, Compass, ArrowLeftRight, Zap, Crown, AlertTriangle } from 'lucide-react';
 import { useStore } from '../bridge/store.js';
 import { getEngine, useMeta } from '../bridge/engine.js';
-import { Meter, ItemGlyph, GameIcon, itemStatLine, formatTime } from './ui.jsx';
+import { Meter, ItemGlyph, GameIcon, SkillIcon, itemStatLine, formatTime } from './ui.jsx';
 import { SKILL_ICON_ART, skillArtFor } from '../game/skillArt.js';
 import { companionSkillArtFor } from '../game/companionSkillArt.js';
 import { CLASS_INFO } from '../game/data.js';
@@ -17,14 +17,6 @@ function LockGlyph() {
         <svg className="lock-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor" />
             <path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" strokeWidth="2" />
-        </svg>
-    );
-}
-
-function SkillIcon({ art, accent }) {
-    return (
-        <svg className="skill-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false" style={{ '--skill-accent': accent }}>
-            <g className={`skill-art skill-motion-${art.motion}`} dangerouslySetInnerHTML={{ __html: art.svg }} />
         </svg>
     );
 }
@@ -90,7 +82,7 @@ function SkillSlot({ id, hotkey, art, accent, cd, onUse }) {
     );
 }
 
-function CompanionActionSlot({ id, hotkey, art, glyph, tag, accent, locked, unlockLevel, cd, maxCd, ready, gaugePct, label, onUse }) {
+function CompanionActionSlot({ id, hotkey, art, glyph, tag, accent, locked, unlockLevel, starved = false, cd, maxCd, ready, gaugePct, label, onUse }) {
     const pulse = useStore(s => s.pulse[id] || 0);
     const [fired, setFired] = useState(false);
     useEffect(() => {
@@ -103,7 +95,7 @@ function CompanionActionSlot({ id, hotkey, art, glyph, tag, accent, locked, unlo
     const isUlt = gaugePct !== undefined;
     const cooling = !locked && !isUlt && cd > 0;
     const frac = locked ? 1 : isUlt ? Math.max(0, Math.min(1, 1 - gaugePct / 100)) : Math.max(0, Math.min(1, cd / (maxCd || 1)));
-    const state = locked ? 'skill-locked' : (isUlt ? (ready ? 'skill-ready comp-slot--ult-ready' : 'skill-cooling') : (cooling ? 'skill-cooling' : 'skill-ready'));
+    const state = locked ? 'skill-locked' : (isUlt ? (ready ? 'skill-ready comp-slot--ult-ready' : 'skill-cooling') : (cooling || starved ? 'skill-cooling' : 'skill-ready'));
     return (
         <button
             type="button"
@@ -140,33 +132,60 @@ function Belt({ hud }) {
     const kit = hud.leaderKit;
     if (kit) {
         const heroName = CLASS_INFO[hud.classType]?.name || 'Hero';
-        const skillLabel = `${kit.skill.name}, key 1${kit.skillLocked ? `, unlocks at level ${kit.skillUnlockLevel}` : kit.skillCd > 0 ? `, ready in ${kit.skillCd} turns` : ', ready'}. ${kit.skill.desc}`;
+        const starved = s => kit.energy < s.energy;
+        const labelOf = (s, key, locked, unlockLevel, cd) => `${s.name}, key ${key}${locked ? `, unlocks at level ${unlockLevel}` : cd > 0 ? `, ready in ${cd} turns` : starved(s) ? `, needs ${s.energy} Energy` : `, ready, ${s.energy} Energy`}. ${s.desc}`;
+        const slot2Empty = kit.skill2Locked ? `Second skill slot, key 4, opens at level ${kit.skill2UnlockLevel}` : 'Second skill slot, key 4, empty. Choose a skill in the Menagerie before a run';
+        const cost = s => <><Zap size={8} aria-hidden="true" />{s.energy}</>;
         const ultLabel = `${kit.ultimate.name}, key 5${kit.ultLocked ? `, unlocks at level ${kit.ultUnlockLevel}` : kit.ultReady ? ', ready' : `, ${Math.round(kit.gauge)}% bond gauge`}. ${kit.ultimate.desc}`;
         const passiveLabel = `Passive: ${kit.passive.name}. ${kit.passive.desc}`;
         const withId = (id) => { const a = companionSkillArtFor(id); return a ? { ...a, id } : null; };
-        const skillArt = withId(kit.skill.id);
+        const passiveArt = withId(kit.passive.id);
         const ultArt = withId(kit.ultimate.id);
         return (
             <div className="belt belt--companion" data-belt-leader={kit.cid} role="toolbar" aria-label={`${kit.name} skills and potions`} style={{ '--cls': kit.color }}>
+                <div className="belt__energy" role="meter" aria-label={`${kit.name}'s Energy`} aria-valuemin={0} aria-valuemax={kit.maxEnergy} aria-valuenow={kit.energy} title="Energy pays for skills. It comes back each turn, and faster when basic attacks land.">
+                    <Zap size={12} aria-hidden="true" />
+                    <span className="belt__energy-track" aria-hidden="true"><span style={{ width: `${100 * kit.energy / kit.maxEnergy}%` }} /></span>
+                    <span className="num" aria-hidden="true">{kit.energy}</span>
+                </div>
                 <div className="belt-slot belt-slot--passive belt-slot--comp" data-slot="passive" style={{ '--skill-accent': kit.color }} role="img" aria-label={passiveLabel} title={passiveLabel}>
                     <span className="hotkey" aria-hidden="true">P</span>
-                    <span className="comp-slot__glyph" aria-hidden="true">{kit.icon}</span>
+                    {passiveArt
+                        ? <span className="icon svg-icon-host comp-slot__art"><SkillIcon art={passiveArt} accent={kit.color} /></span>
+                        : <span className="comp-slot__glyph" aria-hidden="true">{kit.icon}</span>}
                     <span className="comp-slot__tag" aria-hidden="true">PASSIVE</span>
                 </div>
                 <CompanionActionSlot
                     id="ability-1"
                     hotkey="1"
-                    art={skillArt}
+                    art={withId(kit.skill.id)}
                     glyph="✦"
-                    tag="SKILL"
+                    tag={cost(kit.skill)}
+                    starved={starved(kit.skill)}
                     accent={kit.color}
                     locked={kit.skillLocked}
                     unlockLevel={kit.skillUnlockLevel}
                     cd={kit.skillCd}
                     maxCd={kit.skill.cooldown || 1}
-                    label={skillLabel}
+                    label={labelOf(kit.skill, 1, kit.skillLocked, kit.skillUnlockLevel, kit.skillCd)}
                     onUse={() => engine.canAct() && engine.useActiveLeaderSkill()}
                 />
+                {kit.skill2 && !kit.skill2Locked ? <CompanionActionSlot
+                    id="ability-2"
+                    hotkey="4"
+                    art={withId(kit.skill2.id)}
+                    glyph="✦"
+                    tag={cost(kit.skill2)}
+                    starved={starved(kit.skill2)}
+                    accent={kit.color}
+                    cd={kit.skill2Cd}
+                    maxCd={kit.skill2.cooldown || 1}
+                    label={labelOf(kit.skill2, 4, false, 0, kit.skill2Cd)}
+                    onUse={() => engine.canAct() && engine.useActiveLeaderSkill(1)}
+                /> : <button type="button" className={`belt-slot belt-slot--empty${kit.skill2Locked ? ' skill-locked' : ''}`} data-slot="ability-2" disabled aria-label={slot2Empty} title={slot2Empty}>
+                    <span className="hotkey" aria-hidden="true">4</span>
+                    <span className="cooldown-overlay" aria-hidden="true">{kit.skill2Locked ? <><LockGlyph />Lv {kit.skill2UnlockLevel}</> : 'Empty'}</span>
+                </button>}
                 <CompanionActionSlot
                     id="ability-ult"
                     hotkey="5"

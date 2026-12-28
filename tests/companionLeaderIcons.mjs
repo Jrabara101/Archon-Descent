@@ -59,7 +59,7 @@ try {
                     wantSkill: kit.skill.id,
                     wantUlt: kit.ultimate.id,
                     placeholder: /[✦★]/.test((sk?.textContent || '') + (ult?.textContent || '')),
-                    tags: [sk?.textContent.includes('SKILL'), ult?.textContent.includes('ULT')],
+                    tags: [/\d+/.test(sk?.querySelector('.comp-slot__tag')?.textContent || ''), ult?.textContent.includes('ULT')],
                 };
             }, cid);
             check(`${cid}: leader belt mounts`, r.belt, r);
@@ -67,7 +67,7 @@ try {
             check(`${cid}: skill slot draws ${r.wantSkill} art`, r.skillArt && r.skillId === r.wantSkill, r);
             check(`${cid}: ultimate slot draws ${r.wantUlt} art`, r.ultArt && r.ultId === r.wantUlt, r);
             check(`${cid}: no generic ✦/★ placeholder left`, !r.placeholder, r);
-            check(`${cid}: SKILL / ULT tags kept`, r.tags[0] && r.tags[1], r);
+            check(`${cid}: Energy cost / ULT tags shown`, r.tags[0] && r.tags[1], r);
         }
     }
     check('no page errors', errors.length === 0, errors);
