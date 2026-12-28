@@ -10,6 +10,11 @@ export const COMPANION_LEVEL_CAP = 50;
 export const SKILL_UNLOCK_LEVEL = 3;
 export const ULT_UNLOCK_LEVEL = 6;
 export const GAUGE_MAX = 100;
+export const SKILL2_UNLOCK_LEVEL = 10;
+// Energy pays for skills: full when a companion joins, +ENERGY_REGEN a turn, +ENERGY_PER_HIT for a basic attack that hurts
+export const ENERGY_MAX = 100;
+export const ENERGY_REGEN = 5;
+export const ENERGY_PER_HIT = 3;
 export const PARTY_SLOT_COSTS = [0, 0, 150, 300, 500, 800];
 export const AFFECTION_START = 60;
 export const AFFECTION_DECAY = 5;
@@ -188,6 +193,56 @@ export const COMPANION_DB = {
         }
     }
 };
+
+// Energy each signature skill costs: never more than comes back during its cooldown, so it is never held back.
+const SIGNATURE_ENERGY = { pounce: 25, cinder_breath: 25, intercept: 25, flare: 20, shadow_swap: 25, mending_dust: 30, peck: 15, devour: 20, bloom: 35 };
+// Two more skills per companion, bought once with Souls: [id, name, desc, energy, cooldown, souls]
+const EXTRA_SKILLS = {
+    wolf: [
+        ['rend', 'Rend', 'Bites an adjacent foe for 130% damage and makes it bleed for 4 turns.', 35, 5, 60],
+        ['blood_scent', 'Blood Scent', 'Marks the nearest foe within 6 tiles: it takes 25% more damage from everyone for 4 turns.', 40, 8, 80]],
+    drake: [
+        ['tail_sweep', 'Tail Sweep', 'Hits every adjacent foe for 90% damage and pushes it back a tile.', 30, 5, 60],
+        ['molten_scales', 'Molten Scales', 'For 4 turns it takes 40% less damage and burns whoever strikes it.', 40, 9, 80]],
+    golem: [
+        ['ground_slam', 'Ground Slam', 'Hits every adjacent foe for full damage and stuns it for 1 turn.', 45, 8, 60],
+        ['stone_ward', 'Stone Ward', 'Restores one used Stoneskin block.', 50, 12, 80]],
+    wisp: [
+        ['dazzle', 'Dazzle', 'Blinds every foe within 3 tiles: its next attack misses.', 40, 8, 60],
+        ['kindle', 'Kindle', 'Restores 10% of your MP.', 50, 10, 80]],
+    nyx: [
+        ['shadow_strike', 'Shadow Strike', 'Appears beside a foe within 5 tiles and lands a sure critical at 120% power.', 35, 6, 60],
+        ['cutpurse', 'Cutpurse', 'Strikes an adjacent foe for 80% damage and steals gold. Each foe can be robbed once.', 30, 6, 80]],
+    moth: [
+        ['cleansing_breeze', 'Cleansing Breeze', 'Lifts every debuff from you and the standing party.', 40, 8, 60],
+        ['silk_ward', 'Silk Ward', 'You take 25% less damage for 3 turns, as long as the Moth stands.', 45, 9, 80]],
+    corvus: [
+        ['feather_volley', 'Feather Volley', 'Throws feathers at up to 3 foes within 4 tiles: 60% damage each, and they bleed for 2 turns.', 40, 6, 60],
+        ['grave_chill', 'Grave Chill', 'Chills every foe within 3 tiles for 2 turns.', 40, 8, 80]],
+    chompers: [
+        ['chomp', 'Chomp', 'Bites an adjacent foe for 160% damage. If that kills it, he heals 25%.', 35, 5, 60],
+        ['lid_lock', 'Lid Lock', 'For 2 turns, foes within 2 tiles go for him and he takes 50% less damage.', 45, 9, 80]],
+    sporeling: [
+        ['spore_puff', 'Spore Puff', 'Poisons every foe within 2 tiles for 3 turns.', 35, 7, 60],
+        ['nutrient_spores', 'Nutrient Spores', 'Heals the most hurt member of the party, you included, by 15%.', 45, 9, 80]]
+};
+for (const c of Object.values(COMPANION_DB)) {
+    c.skill.energy = SIGNATURE_ENERGY[c.skill.id];
+    c.skills = [c.skill, ...EXTRA_SKILLS[c.id].map(([id, name, desc, energy, cooldown, souls]) => ({ id, name, desc, energy, cooldown, souls }))];
+}
+
+// One of this companion's own skills by id, or null.
+export const companionSkill = (cid, sid) => (COMPANION_DB[cid] && COMPANION_DB[cid].skills.find(s => s.id === sid)) || null;
+
+// The skills a companion owns and the two it brings, repaired from whatever a save holds. Slot 1 is never empty.
+export function companionLoadout(cid, st) {
+    const sig = COMPANION_DB[cid].skill.id;
+    const bought = st && Array.isArray(st.ownedSkills) ? st.ownedSkills : [];
+    const owned = COMPANION_DB[cid].skills.map(s => s.id).filter(id => id === sig || bought.includes(id));
+    const [a, b] = st && Array.isArray(st.loadout) ? st.loadout : [];
+    const first = owned.includes(a) ? a : (b === sig ? owned.find(id => id !== b) || sig : sig);
+    return { owned, slots: [first, owned.includes(b) && b !== first ? b : null] };
+}
 
 // Party slots never exceed the number of companions that exist (or the 5-slot design cap).
 export const MAX_PARTY_SLOTS = Math.min(5, Object.keys(COMPANION_DB).length, PARTY_SLOT_COSTS.length - 1);

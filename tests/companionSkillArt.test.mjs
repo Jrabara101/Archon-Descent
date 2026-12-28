@@ -8,11 +8,11 @@ import { COMPANION_SKILL_ART, companionSkillArtFor } from '../src/game/companion
 const KNOWN_MOTIONS = new Set(['blink', 'cry', 'drain', 'drip', 'flame', 'frost', 'holy', 'judge', 'mark', 'mend',
     'meteor', 'quake', 'raise', 'shot', 'slam', 'snap', 'storm', 'tide']);
 
-const ids = Object.values(COMPANION_DB).flatMap(c => [c.skill.id, c.ultimate.id]);
+const ids = Object.values(COMPANION_DB).flatMap(c => [c.passive.id, ...(c.skills || []).map(s => s.id), c.ultimate.id]);
 
-test('there are 9 companions with a skill and an ultimate each', () => {
+test('there are 9 companions with a passive, three skills and an ultimate each', () => {
     assert.equal(Object.keys(COMPANION_DB).length, 9);
-    assert.equal(new Set(ids).size, 18);
+    assert.equal(new Set(ids).size, 45);
 });
 
 for (const id of ids) {

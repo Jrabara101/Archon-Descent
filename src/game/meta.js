@@ -7,7 +7,7 @@ import {
     HUB_UPGRADES, ALL_CLASSES, MASTERY_KILL_THRESHOLD, BOSS_ACT_LORE, todayKey, hashStr
 } from './data.js';
 import { starterKit, SKILL_DB, TIER_COSTS, MAX_TIER, ownedTier } from './skillData.js';
-import { COMPANION_DB, PARTY_SLOT_COSTS, MAX_PARTY_SLOTS, bondHearts } from './companionData.js';
+import { companionSkill, companionLoadout, COMPANION_DB, PARTY_SLOT_COSTS, MAX_PARTY_SLOTS, bondHearts } from './companionData.js';
 import { COMPANION_GEAR } from './companionGearData.js';
 import { ARSENAL_DB } from './arsenalData.js';
 import { planUpgradeAll } from './upgradeAll.js';
@@ -250,7 +250,7 @@ export const metaMethods = {
     // --- Menagerie: companions, party slots, companion gear and class arsenal ---
     companionState(id) {
         const c = this.meta.companions && this.meta.companions[id];
-        if (c) return { unlocked: !!c.unlocked, tier: c.tier || 0, bondXp: c.bondXp || 0, nickname: c.nickname || '' };
+        if (c) return { unlocked: !!c.unlocked, tier: c.tier || 0, bondXp: c.bondXp || 0, nickname: c.nickname || '', ...(c.ownedSkills ? { ownedSkills: c.ownedSkills } : {}), ...(c.loadout ? { loadout: c.loadout } : {}) };
         return { unlocked: id === 'wolf', tier: id === 'wolf' ? 1 : 0, bondXp: 0, nickname: '' };
     },
 
@@ -288,8 +288,8 @@ export const metaMethods = {
         const st = this.companionState(id);
         if (!COMPANION_DB[id] || !st.unlocked || bondHearts(st.bondXp) < 5) return false;
         const clean = String(name || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 20);
-        const next = { unlocked: st.unlocked, tier: st.tier, bondXp: st.bondXp };
-        if (clean) next.nickname = clean;
+        const next = { ...st, nickname: clean };
+        if (!clean) delete next.nickname;
         this.meta.companions = { ...this.meta.companions, [id]: next };
         // Also reflect immediately if that companion is active in a paused/current run
         if (this.companions) {
@@ -299,6 +299,33 @@ export const metaMethods = {
         }
         this.saveMeta();
         if (this.emitHud && this.player) this.emitHud();
+        return true;
+    },
+
+    // A companion's extra skill, bought once. It takes the second slot when that is empty.
+    buyCompanionSkill(id, skillId) {
+        const st = this.companionState(id), sk = companionSkill(id, skillId);
+        const { owned, slots } = sk ? companionLoadout(id, st) : { owned: [], slots: [] };
+        if (!sk || !st.unlocked || owned.includes(skillId)) { sfx.playHurt(); return false; }
+        if (!this._spendSouls(sk.souls)) return false;
+        this.meta.companions = { ...this.meta.companions, [id]: { ...st, ownedSkills: [...owned.slice(1), skillId], loadout: [slots[0], slots[1] || skillId] } };
+        return this._finishPurchase();
+    },
+
+    // Puts an owned skill in slot 0 or 1 (null empties slot 1). A skill from the other slot trades places.
+    setCompanionSkill(id, slot, skillId) {
+        const st = this.companionState(id);
+        if (!COMPANION_DB[id] || !st.unlocked || (slot !== 0 && slot !== 1)) return false;
+        const { owned, slots } = companionLoadout(id, st);
+        if (skillId === null ? slot === 0 : !owned.includes(skillId)) return false;
+        const next = [...slots], other = 1 - slot;
+        if (skillId !== null && slots[other] === skillId) {
+            if (other === 0 && !slots[1]) return false; // the only skill it brings
+            next[other] = slots[slot];
+        }
+        next[slot] = skillId;
+        this.meta.companions = { ...this.meta.companions, [id]: { ...st, ownedSkills: owned.filter(s => s !== COMPANION_DB[id].skill.id), loadout: next } };
+        this.saveMeta();
         return true;
     },
 

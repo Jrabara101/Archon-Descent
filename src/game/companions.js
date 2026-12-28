@@ -693,7 +693,7 @@ export const companionMethods = {
         for (const c of list) {
             const st = this.companionState(c.cid);
             const bondXp = st.bondXp + Math.floor((c.affection || 0) / 10) + Math.floor((this.level || 0) / 2);
-            this.meta.companions = { ...this.meta.companions, [c.cid]: { unlocked: st.unlocked, tier: st.tier, bondXp, ...(st.nickname ? { nickname: st.nickname } : {}) } };
+            this.meta.companions = { ...this.meta.companions, [c.cid]: { ...st, bondXp } };
         }
         this.saveMeta();
         if (this.checkAchievements) this.checkAchievements();
