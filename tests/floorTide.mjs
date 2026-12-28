@@ -49,6 +49,8 @@ const gen = await page.evaluate(() => {
         if (counts[2] < floor * 0.1) issue.push('high ' + counts[2] + '/' + floor);
         if (window.__tier(g.stairs.x, g.stairs.y) !== 2) issue.push('stairs tier ' + window.__tier(g.stairs.x, g.stairs.y));
         if (window.__tier(g.player.x, g.player.y) !== 0) issue.push('start tier ' + window.__tier(g.player.x, g.player.y));
+        // A crate may stand in the way (the hero smashes it), a shrine or a wall may not
+        const crates = g.destructibles; g.destructibles = []; for (const c of crates) g.map[c.y][c.x] = 1;
         if (!g.reachableTileSet(g.player.x, g.player.y).has(g.stairs.x + ',' + g.stairs.y)) issue.push('stairs unreachable');
         if (s.level !== 0 || s.risesIn !== 10) issue.push('state');
         kinds[g.textures.currentBiome] = s.kind;
