@@ -6,7 +6,7 @@ All notable changes to Archon's Descent are documented in this file.
 
 ### Changed
 
-- **Daily Challenge and Trial floors are different from before this update.** Every Daily floor is now also built the same way every time, in every browser.
+- **Daily Challenge and Trial floors are different from before this update.** A Daily floor is now also built the same way every time you enter it.
 - **The story now ends at B30**, not B20. A run saved before this update keeps the old four-biome road and still ends at B20.
 - **"Into the Void"** now asks you to reach the Void. If you already have it, you keep it.
 - **Merchant Camp** is now a wide window with a framed section for every kind of purchase (Supplies, Food, Beastmaster treats, Collars, Companion gear, Armory, Revive). Items sit side by side in cards, and a pinned bar keeps your gold and section shortcuts in view.
@@ -16,7 +16,7 @@ All notable changes to Archon's Descent are documented in this file.
 
 ### Added
 
-- **Ten biomes and a road that forks.** The Descent now runs through six biomes to the Void at B26, with its guardian at B30. After each guardian you choose one of two biomes for the next five floors. Six are new: Frostbound Vaults, Fungal Hollows, Hallowed Ruin, Prism Deep, Storm Spire and the Flesh Pits. The Daily Challenge and Boss Rush follow a fixed road of six, and Endless visits all ten.
+- **Ten biomes and a road that forks.** The Descent now runs through six biomes to the Void at B26, with its guardian at B30. After each guardian you choose one of two biomes for the next five floors. Six are new: Frostbound Vaults, Fungal Hollows, Hallowed Ruin, Prism Deep, Storm Spire and the Flesh Pits. The Daily Challenge picks the road for you, Boss Rush faces six guardians on a random road, and Endless visits all ten biomes.
 - **New ground.** Ice that slides you, puffcaps that burst, light beams, crystals that bounce shots, charged floors, living flesh, tall grass, shallow water, oil, rubble and arrow plates.
 - **Ten new guardians.** Each new biome has its own. The Catacombs, Forges, Drowned Depths and Void each gain a second one (Bone Bishop, Anvil King, Leviathan, Hollow King), and you never know which is waiting. Beating either guardian of the Void ends the story.
 - **Twenty new enemies**, most with a marked attack you can step out of. Two of them join the Forges.

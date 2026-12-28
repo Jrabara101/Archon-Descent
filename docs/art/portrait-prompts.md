@@ -2,7 +2,7 @@
 
 The Bestiary shows a portrait where one exists and the creature's emoji where it does not. None of these 24 has a portrait yet.
 
-**How to use:** paste the style block, then one line from the tables. Make one square image per creature, 1024x1024 or larger. Name the file after its key (for example `foe-rime_warden.png`). Attach `public/art/foe-lava_orc.webp` as a style reference if your tool accepts one.
+**How to use:** paste the style block, then one line from the tables. Make one square image per creature, 1024x1024 or larger. Name the file after its key (for example `foe-rime_warden.png`). To show one in the game it needs an entry in `scripts/optimize-art.mjs` and in `FOE_ART` (`src/components/ui.jsx`). Attach `public/art/foe-lava_orc.webp` as a style reference if your tool accepts one.
 
 ## Style block
 
