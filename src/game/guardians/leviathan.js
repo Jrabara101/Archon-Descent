@@ -1,7 +1,7 @@
 // Leviathan (Drowned): dives out of reach and comes up under you. Watch for the ripples.
 import { TILE } from '../terrain.js';
 import { canEscape } from '../foes/shared.js';
-import { cheb, key, moveTo, occupied, partyOf, solidAt, square, steered } from './shared.js';
+import { cheb, key, moveTo, occupied, solidAt, square, steered } from './shared.js';
 
 const WARN_TURNS = 2, STRIKE_MULT = 1.6, EXPOSED_TURNS = 3;
 
@@ -12,6 +12,7 @@ function dive(g, boss, target) {
     for (const t of tiles) g.warn(t.x, t.y, { dmg: boss.atk * STRIKE_MULT, turns: WARN_TURNS, source: boss.name, kind: 'ripple' });
     Object.assign(boss.gs.move, { x: target.x, y: target.y, hit: false });
     boss.under = true;
+    boss.heldHp = boss.hp; // nothing takes it below this until it surfaces (holdSubmerged)
     return true;
 }
 
@@ -27,9 +28,10 @@ export const leviathan = {
         return true;
     },
 
+    // Only those the player steers count: a companion that will not move must not spoil a good dodge
     beforeStrike(g, boss) {
         const due = new Set(g.telegraphs.filter(t => t.kind === 'ripple' && t.turnsLeft <= 1).map(t => key(t.x, t.y)));
-        if (due.size) boss.gs.move.hit = partyOf(g).some(a => due.has(key(a.x, a.y)));
+        if (due.size) boss.gs.move.hit = steered(g).some(a => due.has(key(a.x, a.y)));
     },
 
     step(g, boss, target) {

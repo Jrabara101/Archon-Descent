@@ -38,7 +38,7 @@ const r = await page.evaluate(async () => {
         const at = { hero: [22, 20] }, bad = k => out.breaks.push([id, k]);
         duel(id, at); p.lastSkill = 'fireball'; window.__turn(1); if (!marks().length || !b.gs.move) bad('no marks'); g.applyStatus(b, 'stun', 1); if (hurt(() => window.__turn(1)) || marks().length || b.gs.move) bad('stun');
         duel(id, at); window.__turn(1); const n = marks().length, k = window.__reload(); if (marks().length !== n || !k.gs.move) bad('reload');
-        duel(id, at); window.__turn(1); b.hp = 0; g.checkEnemyDeaths(); if (marks().length) bad('death');
+        duel(id, at); window.__turn(1); b.under = false; b.hp = 0; g.checkEnemyDeaths(); if (marks().length) bad('death');
     }
     return out;
 });

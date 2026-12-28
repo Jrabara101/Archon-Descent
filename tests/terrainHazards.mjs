@@ -175,7 +175,8 @@ const f = await page.evaluate(() => {
     // Variants remember their native type: a Forges melee spawn forced into the Iron Guardian roll.
     window.__arena(window.__corridor(4, 10), { x: 10, y: 10 });
     g.level = 6;
-    const seq = [0.1, 0.05]; let i = 0;
+    const seq = [0.4, 0.05]; // past the share of the Forges' two newer enemies
+     let i = 0;
     const r = Math.random; Math.random = () => (i < seq.length ? seq[i++] : 0.5);
     let spawned;
     const prevBiome = g.textures.currentBiome; g.textures.currentBiome = 'forges';

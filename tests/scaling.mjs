@@ -14,7 +14,7 @@ const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
 
 // 1. Normal enemies at depth 17 equal scaleEnemy(type base, 17)
 const floor = await page.evaluate(() => {
-    const g = window.game; g.startGame('warrior'); g.ui.closeAllModals(); g.transition = null;
+    const g = window.game; g.startGame('warrior'); g.ui.closeAllModals(); g.transition = null; g.biomePath = null; // the classic road: old enemies
     const out = [];
     for (let i = 0; i < 6; i++) {
         g.level = 17; g.generateLevel(); g.ui.closeAllModals(); g.transition = null;

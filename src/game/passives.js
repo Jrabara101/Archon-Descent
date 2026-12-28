@@ -122,7 +122,7 @@ export const passiveMethods = {
         const dmg = Math.floor(healed * this.passiveValue('retribution', 0.5));
         if (dmg <= 0) return;
         const p = this.player;
-        const adjacent = this.enemies.filter(e => !e.dying && e.hp > 0 && Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y)) === 1);
+        const adjacent = this.enemies.filter(e => !e.dying && !e.under && e.hp > 0 && Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y)) === 1);
         const targets = this.passiveT5('retribution') ? adjacent : adjacent.slice(0, 1);
         if (!targets.length) return;
         targets.forEach(e => {

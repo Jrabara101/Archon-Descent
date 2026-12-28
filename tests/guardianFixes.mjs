@@ -12,7 +12,7 @@ const r = await page.evaluate(async () => {
     // Pull marks are filled with danger, like every other blow
     d = window.__duel('the_maw'); const fills = []; const ctx = d.g.ctx, real = ctx.fillRect; ctx.fillRect = function (...a) { fills.push(String(ctx.fillStyle)); return real.apply(ctx, a); }; d.g.drawWarning({ x: 20, y: 20, kind: 'pull', dmg: 0, turnsLeft: 1 }, 0, 0); delete ctx.fillRect; out.pull = fills;
     // Walled in by her own caps, she is still drawn
-    d = window.__duel('mother_mycelia'); d.g.fog[20][28] = 1; out.seen = d.g.foeVisible(d.b); d.g.fog[20][28] = 0; out.unknown = d.g.foeVisible(d.b);
+    d = window.__duel('mother_mycelia'); d.g.placeDestructible(24, 20, 'puffcap'); d.g.fog[20][28] = 1; out.seen = d.g.foeVisible(d.b); d.g.fog[20][28] = 0; out.unknown = d.g.foeVisible(d.b);
     // A lit beam strikes a fast foe once, however often it steps in
     d = window.__duel('storm_herald'); const f = window.__foe(20, 25, { hp: 1000, maxHp: 1000 }); d.g._timedHits = null; const s = []; const ts = d.g.terrainStrike; d.g.terrainStrike = a => s.push(a.name); d.g.timedHit(f, 'beam'); d.g.timedHit(f, 'beam'); d.g.terrainStrike = ts; delete d.g.terrainStrike; d.g._timedHits = null; out.beam = s.length;
     // A champion lying in the grass is not announced

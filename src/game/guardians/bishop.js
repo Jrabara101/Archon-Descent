@@ -65,5 +65,6 @@ export const bishop = {
         return true;
     },
 
+    onBreak(g) { clear(g); },
     onDeath(g) { clear(g); },
 };

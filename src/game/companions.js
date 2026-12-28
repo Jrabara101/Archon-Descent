@@ -156,7 +156,7 @@ export const companionMethods = {
 
     // Living enemies next to a tile (8 directions, no wall pinching the step).
     foesAdjacentTo(o) {
-        return this.enemies.filter(e => !e.dying && e.hp > 0 && cheb(e, o) === 1 && this.hasClearLine(o.x, o.y, e.x, e.y));
+        return this.enemies.filter(e => !e.dying && !e.under && e.hp > 0 && cheb(e, o) === 1 && this.hasClearLine(o.x, o.y, e.x, e.y));
     },
 
     companionTurn(c) {
@@ -198,7 +198,7 @@ export const companionMethods = {
             return;
         }
         const hunt = this.enemies
-            .filter(e => !e.dying && e.hp > 0 && e.aware && cheb(c, e) <= 6 && cheb(e, leader) <= this.huntRange(c) && this.fog[e.y] && this.fog[e.y][e.x] === 2)
+            .filter(e => !e.dying && !e.under && e.hp > 0 && e.aware && cheb(c, e) <= 6 && cheb(e, leader) <= this.huntRange(c) && this.fog[e.y] && this.fog[e.y][e.x] === 2)
             .sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
         if (hunt && this.companionStep(c, hunt)) return;
         if (this.companionFetchGold(c)) return; // Chompers (greedy)
@@ -507,7 +507,7 @@ export const companionMethods = {
 
     // Aware, living enemies in view within range (Chebyshev) of the companion.
     ultimateTargets(c, range = Infinity) {
-        return this.enemies.filter(e => !e.dying && e.hp > 0 && e.aware && cheb(c, e) <= range && this.fog[e.y] && this.fog[e.y][e.x] === 2);
+        return this.enemies.filter(e => !e.dying && !e.under && e.hp > 0 && e.aware && cheb(c, e) <= range && this.fog[e.y] && this.fog[e.y][e.x] === 2);
     },
 
     ultimateMods(c) {

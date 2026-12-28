@@ -328,6 +328,13 @@ export const renderMethods = {
             this.ctx.stroke(); this.ctx.lineWidth = 1;
         }
 
+        // A guardian under water: a dark shape on its tile, so nobody takes that tile for free floor
+        for (const e of this.enemies) if (e.under && !e.dying && this.fog[e.y][e.x] === 2) {
+            const cx = e.x * this.tileSize + 16 + ox, cy = e.y * this.tileSize + 16 + oy;
+            this.ctx.fillStyle = 'rgba(2, 6, 23, 0.6)'; this.ctx.beginPath(); this.ctx.ellipse(cx, cy, 14, 8, 0, 0, Math.PI * 2); this.ctx.fill();
+            this.ctx.strokeStyle = 'rgba(125, 211, 252, 0.7)'; this.ctx.lineWidth = 1.5; this.ctx.beginPath(); this.ctx.ellipse(cx, cy, 14, 8, 0, 0, Math.PI * 2); this.ctx.stroke();
+        }
+
         this.enemies.forEach(enemy => {
             if (enemy.x >= startX && enemy.x < endX && enemy.y >= startY && enemy.y < endY && this.foeVisible(enemy)) {
                 const ex = enemy.visualX * this.tileSize + ox + (enemy.knockX||0);

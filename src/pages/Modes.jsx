@@ -61,7 +61,7 @@ export default function Modes() {
                 <article className={`mode-card mode-card--boss${bossUnlocked ? '' : ' mode-card--locked'}`}>
                     {bossUnlocked ? <Skull className="mode-card__icon" size={26} aria-hidden="true" /> : <Lock className="mode-card__icon" size={26} aria-hidden="true" />}
                     <h2>Boss Rush</h2>
-                    <p>All four floor guardians back to back, with a partial heal between each. Clear it to ascend and face them again, stronger.</p>
+                    <p>Six floor guardians back to back on a random road, with a partial heal between each. Clear it to ascend and face them again, stronger.</p>
                     <p className="mode-card__stat">{bossUnlocked ? (s.maxAscension ? `Highest ascension: tier ${s.maxAscension}` : s.bossRushCleared ? 'Cleared' : 'Not cleared yet') : 'Defeat any floor guardian to unlock'}</p>
                     <button className="btn" disabled={!bossUnlocked} onClick={() => ui.navigate('classes', { mode: 'bossrush' })}>Choose a class</button>
                 </article>

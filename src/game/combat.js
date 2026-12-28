@@ -258,7 +258,7 @@ export const combatMethods = {
             const s = entity.statuses[i];
             if (s.type === 'stun') {
                 skipTurn = true;
-            } else if (s.type === 'burn' || s.type === 'poison' || s.type === 'bleed') {
+            } else if (!entity.under && (s.type === 'burn' || s.type === 'poison' || s.type === 'bleed')) {
                 const dmg = s.type === 'burn' ? (3 + Math.ceil((entity.maxHp || 100) * 0.015)) : Math.ceil((entity.maxHp || 20) * 0.05);
                 if (entity === this.player) {
                     this.lastAttacker = s.source
@@ -489,6 +489,8 @@ export const combatMethods = {
 
     checkEnemyDeaths() {
         let blasted = false;
+        // A guardian under water keeps its health, whatever reached it
+        for (const e of this.enemies) if (e.under && e.hp < e.heldHp) e.hp = e.heldHp;
         for (let i = this.enemies.length - 1; i >= 0; i--) {
             const enemy = this.enemies[i];
             if (enemy.hp <= 0 && !enemy.dying) {
@@ -1837,6 +1839,10 @@ export const combatMethods = {
         }
 
         let enemyIndex = this.enemies.findIndex(e => e.x === targetX && e.y === targetY && !e.dying);
+        if (enemyIndex !== -1 && this.enemies[enemyIndex].under) {
+            this.logMessage(`${this.enemies[enemyIndex].name} is under water here. Go around.`, 'log-system');
+            return false;
+        }
         if (enemyIndex !== -1) {
             this.combatRound(enemyIndex, false, this.player.classType === 'ranger' ? { shot: 'pointblank' } : {});
             this.postTurnSystems();

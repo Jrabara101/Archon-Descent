@@ -1,6 +1,6 @@
 // Phase 1 Task 8: scripted playtest. Each class fights real generated floors at depths 1-12 with the
 // real combat round, earning real XP. Reports level by depth, damage per enemy hit, hits to kill.
-// Not pass/fail by itself: prints a table to compare with the balance targets. Dev server :5173.
+// Not pass/fail by itself: prints a table to compare with the balance targets. Dev server :5173, or GAME_URL.
 import { chromium } from 'playwright-core';
 import { paceLevelAtDepth, gearStatBonus } from '../src/game/progression.js';
 const GEAR = process.argv.includes('--no-gear') ? null : Array.from({ length: 13 }, (_, d) => gearStatBonus(d, 1.5));
@@ -10,7 +10,7 @@ const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 const errors = [];
 page.on('pageerror', e => errors.push('pageerror: ' + e.message));
-await page.goto('http://localhost:5173/');
+await page.goto(process.env.GAME_URL || 'http://localhost:5173/');
 await page.waitForFunction(() => !!window.game, null, { timeout: 20000 });
 
 const CLASSES = ['warrior', 'mage', 'rogue', 'paladin', 'necromancer', 'ranger'];

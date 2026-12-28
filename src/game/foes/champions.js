@@ -75,7 +75,7 @@ export const CHAMPIONS = [
         id: 'bramblewife', biome: 'fungal', every: 6, atk: 2.1, tip: 'Roots close around you. Stand still!',
         base: { name: 'Bramblewife', icon: '🥀', color: '#a3e635', ai: 'melee' },
         turn(g, e, target, dist) {
-            return ready(g, e, target, dist, 6) && g.foeMark(e, ring(target, 1), { dmg: g.enemyAttackPower(e) * 1.4, kind: 'root' }) && say(g, `Thorns stir all around ${target === g.player ? 'you' : target.name}. Do not move!`);
+            return ready(g, e, target, dist, 6) && g.foeMark(e, ring(target, 1), { dmg: g.enemyAttackPower(e) * 1.4, kind: 'root' }) && say(g, target === g.player ? 'Thorns stir all around you. Do not move!' : `Thorns stir all around ${target.name}. Step off them!`);
         },
         land(g, e, hit) { rootAll(g, hit); },
     },

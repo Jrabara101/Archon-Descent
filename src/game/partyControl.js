@@ -199,6 +199,10 @@ export const partyControlMethods = {
         }
 
         const enemy = this.enemies.find(e => e.x === targetX && e.y === targetY && !e.dying && e.hp > 0);
+        if (enemy && enemy.under) {
+            this.logMessage(`${enemy.name} is under water here. Go around.`, 'log-system');
+            return false;
+        }
         if (enemy) {
             this.companionAttack(c, enemy);
             this.lastPlayerTarget = enemy;
@@ -453,7 +457,7 @@ export const partyControlMethods = {
     },
 
     heroAiAttack(enemy) {
-        if (!enemy || enemy.dying || enemy.hp <= 0) return false;
+        if (!enemy || enemy.dying || enemy.under || enemy.hp <= 0) return false;
         const idx = this.enemies.indexOf(enemy);
         if (idx === -1) return false;
         const opts = this.player.classType === 'ranger' ? { shot: 'pointblank' } : {};

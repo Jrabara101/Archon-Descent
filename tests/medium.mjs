@@ -39,7 +39,7 @@ const check = async (name, fn, pass) => {
 };
 
 // ---- #20 Boss Rush intro count ----
-await check('#20 Boss Rush intro matches bossRushOrder.length (4, not "three")', () => {
+await check('#20 Boss Rush intro matches bossRushOrder.length (6, not "three")', () => {
   const g = window.game;
   g.meta.stats = g.meta.stats || {};
   g.meta.stats.bossesDefeated = ['bone_colossus'];
@@ -50,7 +50,7 @@ await check('#20 Boss Rush intro matches bossRushOrder.length (4, not "three")',
   g.ui.closeAllModals(); g.transition = null;
   const intro = logs.find(l => /BOSS RUSH:/i.test(l)) || '';
   return { count: g.bossRushOrder.length, intro };
-}, r => r.count === 4 && !/\bthree\b/i.test(r.intro) && (new RegExp(`\\b(${r.count}|four)\\b`, 'i')).test(r.intro));
+}, r => r.count === 6 && !/\bthree\b/i.test(r.intro) && (new RegExp(`\\b(${r.count}|six)\\b`, 'i')).test(r.intro));
 
 // ---- #21 Lucky crit counter and Momentum charge survive autosave/resume ----
 await check('#21 luckyCounter is saved and restored across resumeRun (4th hit crits)', () => {

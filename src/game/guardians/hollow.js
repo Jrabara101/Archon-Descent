@@ -37,9 +37,10 @@ const ACTS = {
     leap(g, boss, target) {
         const spot = DIRS8.map(([dx, dy]) => ({ x: target.x + dx, y: target.y + dy })).filter(t => (t.x === boss.x && t.y === boss.y) || g.isFreeSpawnTile(t.x, t.y))
             .sort((a, b) => Math.hypot(a.x - boss.x, a.y - boss.y) - Math.hypot(b.x - boss.x, b.y - boss.y))[0];
-        if (!spot) return false;
+        // Mark first, as if he stood there: no fair mark, no leap
+        if (!spot || !mark(g, boss, square(spot, 1).filter(t => cheb(t, spot) > 0), 1, 1.5)) return false;
         if (spot.x !== boss.x || spot.y !== boss.y) moveTo(g, boss, spot.x, spot.y);
-        return mark(g, boss, square(boss, 1).filter(t => cheb(t, boss) > 0), 1, 1.5);
+        return true;
     },
     summon(g, boss) {
         if (servants(g).length >= SERVANTS) return false;

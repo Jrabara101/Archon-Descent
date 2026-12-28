@@ -475,11 +475,18 @@ export const terrainNewMethods = {
     foeVisible(e) {
         const lit = this.fog[e.y] ? this.fog[e.y][e.x] : 0;
         if (e.under) return false;
-        if (e.isBoss && lit > 0) return true; // its own puffcaps can stand in the way
+        if (e.isBoss && lit === 1 && this.behindCaps(e)) return true;
         if (lit !== 2) return false;
         if (this.map[e.y][e.x] !== TILE.GRASS) return true;
         const party = this.getStandingParty ? this.getStandingParty() : [this.player];
         return !party.length || party.some(m => !this.actorHidden(e, m));
+    },
+
+    // Only puffcaps stand between someone in the party and this foe: they are too low to hide a guardian.
+    behindCaps(e) {
+        const cap = t => this.destructibles.some(d => d.type === 'puffcap' && d.x === t.x && d.y === t.y);
+        const party = this.getStandingParty ? this.getStandingParty() : [this.player];
+        return party.some(m => this.traceLine(m.x, m.y, e.x, e.y).every(t => !this.blocksLine(t.x, t.y) || cap(t)));
     },
 
     revealActor(actor) {

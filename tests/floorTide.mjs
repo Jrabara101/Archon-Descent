@@ -14,9 +14,9 @@ const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
 
 await page.evaluate(() => {
     const g = window.game;
-    window.__tide = (level = 7) => {
+    window.__tide = (level = 7, path) => {
         g.startGame('warrior'); g.ui.closeAllModals(); g.transition = null;
-        g.pendingFloorType = 'tide'; g.level = level; g.generateLevel(); g.ui.closeAllModals();
+        if (path !== undefined) g.biomePath = path; g.pendingFloorType = 'tide'; g.level = level; g.generateLevel(); g.ui.closeAllModals();
         g.player.hp = g.player.maxHp = 100000;
     };
     window.__put = (a, x, y) => { a.x = a.visualX = x; a.y = a.visualY = y; };
@@ -34,13 +34,13 @@ await page.evaluate(() => {
     };
 });
 
-// 1. Generation, 50 seeds across the four live biomes
+// 1. Generation, 50 seeds across the classic four biomes (a run with no path)
 const gen = await page.evaluate(() => {
     const g = window.game; const bad = []; const kinds = {};
     const levels = [3, 7, 13, 17];
     for (let i = 0; i < 50; i++) {
         const lvl = levels[i % 4];
-        window.__tide(lvl);
+        window.__tide(lvl, null);
         const s = g.floorState, issue = [];
         if (g.floorType !== 'tide') issue.push('type ' + g.floorType);
         const counts = [0, 0, 0]; let floor = 0;
