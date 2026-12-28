@@ -933,7 +933,14 @@ export const renderMethods = {
         const calm = this.settings && this.settings.reduceMotion;
         ctx.save();
         if (t.dmg > 0 || t.kind === 'pull') { ctx.fillStyle = `rgba(239, 68, 68, ${(t.turnsLeft > 1 ? 0.18 : 0.32) + (calm ? 0 : Math.sin(Date.now() * 0.012) * 0.08)})`; ctx.fillRect(px + 1, py + 1, T - 2, T - 2); }
-        const color = { charge: '#e0f2fe', light: '#fde68a', shard: '#a5f3fc', storm: '#facc15', pull: '#fda4af', spore: '#bef264', root: '#a3e635', spike: '#e2e8f0', slag: '#fdba74', bite: '#fda4af', void: '#c4b5fd', ripple: '#7dd3fc', bones: '#e7e5e4' }[t.kind] || '#fecaca';
+        const color = { charge: '#e0f2fe', light: '#fde68a', shard: '#a5f3fc', storm: '#facc15', pull: '#fda4af', spore: '#bef264', root: '#a3e635', spike: '#e2e8f0', slag: '#fdba74', bite: '#fda4af', void: '#c4b5fd', ripple: '#7dd3fc' }[t.kind] || '#fecaca';
+        if (t.kind === 'bones') { // the count sits on a dark badge: bone-white on a skull cannot be read
+            ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2; ctx.setLineDash(t.turnsLeft > 1 ? [4, 4] : []); ctx.strokeRect(px + 1, py + 1, T - 2, T - 2); ctx.setLineDash([]);
+            ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(px + T - 6, py + 6, 8, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#fbbf24'; ctx.font = 'bold 13px "Outfit"'; ctx.textAlign = 'center'; ctx.fillText(String(t.turnsLeft), px + T - 6, py + 11);
+            ctx.restore();
+            return;
+        }
         ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 2;
         if (t.dmg > 0 || t.kind === 'pull') { ctx.setLineDash(t.turnsLeft > 1 ? [4, 4] : []); ctx.strokeRect(px + 2, py + 2, T - 4, T - 4); ctx.setLineDash([]); }
         ctx.beginPath();
