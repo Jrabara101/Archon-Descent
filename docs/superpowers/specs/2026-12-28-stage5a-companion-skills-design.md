@@ -30,7 +30,7 @@ Pounce 25, Cinder Breath 25, Intercept 25, Flare 20, Shadow Swap 25, Mending Dus
 | | Molten Scales 40/9/80 | 4 turns: takes 40% less damage and burns whoever strikes it |
 | Bulwark Golem | Ground Slam 45/8/60 | Hits all adjacent foes for 100% and stuns them 1 turn |
 | | Stone Ward 50/12/80 | Restores one used Stoneskin block |
-| Lantern Wisp | Dazzle 40/8/60 | Blinds foes within 3: their next attack misses |
+| Lantern Wisp | Dazzle 40/8/60 | Blinds foes within 3: their next blow or shot within 4 turns misses |
 | | Kindle 50/10/80 | Restores 10% of your MP |
 | Nyx | Shadow Strike 35/6/60 | Appears beside a foe within 5: a sure critical at 120% |
 | | Cutpurse 30/6/80 | Strikes an adjacent foe for 80% and steals gold, once per foe |

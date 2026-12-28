@@ -139,7 +139,7 @@ export const companionSkillMethods = {
     companionDazzle(c, { manual = false } = {}) {
         const foes = this.companionSkillTargets(c, 3).filter(e => !this.hasStatus(e, 'blind'));
         if (!this.crowdIsWorthIt(foes, manual)) return false;
-        for (const e of foes) this.applyStatus(e, 'blind', 1 + 1, { source: c.name }); // one missed blow
+        for (const e of foes) this.applyStatus(e, 'blind', 4 + 1, { source: c.name, once: true }); // until it misses once, 4 turns at most
         this.logMessage(`${c.name} flashes: ${foes.length} foe${foes.length > 1 ? 's' : ''} blinded!`, 'log-combat-player');
         if (this.fxNova) this.fxNova(c.x, c.y, c.color, 1.8, 420);
         return true;
@@ -239,10 +239,10 @@ export const companionSkillMethods = {
     },
 
     companionLidLock(c, { manual = false } = {}) {
-        const foes = this.enemies.filter(e => !e.dying && !e.under && e.hp > 0 && e.aware && cheb(c, e) <= 2);
+        const foes = this.companionSkillTargets(c, 2);
         if (c.ward || foes.length === 0 || (!manual && foes.length < 2 && !this.foeNearHero())) return false;
         this.companionWard(c, 2, 50, false, manual);
-        for (const e of foes) this.applyStatus(e, 'taunted', 2 + 1, { by: c.cid });
+        for (const e of foes) this.applyStatus(e, 'taunted', 2 + 1, { by: c.cid, reach: 4 }); // comes for him, not only when adjacent
         this.logMessage(`${c.name} snaps his lid shut and rattles at everyone.`, 'log-combat-player');
         return true;
     },

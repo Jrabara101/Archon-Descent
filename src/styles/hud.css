@@ -1189,3 +1189,5 @@ html[data-route="play"]:has(.party-alert) .toasts {
 .belt__energy-track > span { display: block; height: 100%; background: #facc15; transition: width var(--dur); }
 .hud--touch .belt__energy { left: auto; width: 8.5rem; } /* clear of the direction pad on narrow phones */
 .comp-slot__tag { display: inline-flex; align-items: center; gap: 1px; }
+/* The Energy bar sits between the belt and the carried supplies */
+.pack-strip--raised { margin-bottom: 1.6rem; }

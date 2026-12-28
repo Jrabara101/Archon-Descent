@@ -130,6 +130,7 @@ export const combatMethods = {
         const cleanOpts = { ...opts };
         if (cleanOpts.source === undefined) delete cleanOpts.source;
         const existing = entity.statuses.find(s => s.type === type);
+        if (existing && existing.once && !opts.once) delete existing.once;
         if (existing) { existing.turns = Math.max(existing.turns, turns); Object.assign(existing, cleanOpts); }
         else entity.statuses.push({ type, turns, ...cleanOpts });
         if (isEnemy && !entity.dying && entity.hp > 0 && !this._inReaction) {
@@ -868,7 +869,7 @@ export const combatMethods = {
     },
 
     pickEnemyTarget(enemy) {
-        const taunter = this.tauntTarget ? this.tauntTarget(enemy) : null;
+        const taunter = this.tauntTarget ? this.tauntTarget(enemy, true) : null;
         if (taunter) return taunter;
         const party = this.getStandingParty ? this.getStandingParty() : (this.player ? [this.player] : []);
         if (party.length <= 1) return this.player;
@@ -1015,6 +1016,7 @@ export const combatMethods = {
                 if (best || !hemmed) return; // hemmed in by ice, beams or the like: stand and shoot
             }
             if (refract ? refract.clear || bounce : (dist === Math.floor(dist) || dist < 4)) { // Roughly line of sight
+                if (this.enemyShotDazzled(enemy)) return;
                 if (isCompTarget) {
                     const shieldedAtFire = target.titanWall > 0;
                     this.flyShot({ x: enemy.visualX, y: enemy.visualY }, { x: target.visualX, y: target.visualY }, bounce, '#d1d5db', () => {

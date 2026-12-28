@@ -260,7 +260,7 @@ function PackStrip({ hud }) {
     const owned = PACK_ITEMS.filter(p => (cons[p.id] || 0) > 0);
     if (!owned.length) return null;
     return (
-        <div className="pack-strip" role="toolbar" aria-label="Carried supplies">
+        <div className={`pack-strip${hud.leaderKit ? ' pack-strip--raised' : ''}`} role="toolbar" aria-label="Carried supplies">
             {owned.map(p => (
                 <button key={p.id} className="belt-slot pack-slot" data-pack={p.id}
                     onClick={() => engine.canAct() && engine.useConsumable(p.id)}

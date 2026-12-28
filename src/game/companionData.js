@@ -208,7 +208,7 @@ const EXTRA_SKILLS = {
         ['ground_slam', 'Ground Slam', 'Hits every adjacent foe for full damage and stuns it for 1 turn.', 45, 8, 60],
         ['stone_ward', 'Stone Ward', 'Restores one used Stoneskin block.', 50, 12, 80]],
     wisp: [
-        ['dazzle', 'Dazzle', 'Blinds every foe within 3 tiles: its next attack misses.', 40, 8, 60],
+        ['dazzle', 'Dazzle', 'Blinds every foe within 3 tiles: its next blow or shot within 4 turns misses. Marked attacks still land.', 40, 8, 60],
         ['kindle', 'Kindle', 'Restores 10% of your MP.', 50, 10, 80]],
     nyx: [
         ['shadow_strike', 'Shadow Strike', 'Appears beside a foe within 5 tiles and lands a sure critical at 120% power.', 35, 6, 60],

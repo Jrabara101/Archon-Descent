@@ -36,6 +36,7 @@ export const companionKitMethods = {
     enemyBlindMiss(enemy) {
         const blind = enemy.statuses && enemy.statuses.find(st => st.type === 'blind');
         if (!blind) return false;
+        if (blind.once) enemy.statuses = enemy.statuses.filter(st => st !== blind); // Dazzle spoils one attack
         // Murder of Crows, Tier V: half the time the blind blow lands on a neighbouring enemy instead
         if (blind.blindFrenzy && Math.random() < 0.5) {
             const mates = this.enemies.filter(e => e !== enemy && !e.dying && e.hp > 0 && cheb(e, enemy) === 1);
@@ -53,8 +54,13 @@ export const companionKitMethods = {
             }
         }
         this.spawnDamageNumber(enemy.x, enemy.y, 'MISS', '#cbd5e1');
-        this.logMessage(`${enemy.name} swings blindly and misses.`, 'log-combat-player');
+        this.logMessage(`${enemy.name} ${enemy.ai === 'ranged' ? 'shoots' : 'swings'} blindly and misses.`, 'log-combat-player');
         return true;
+    },
+
+    // Dazzle also spoils a shot; the older blinds only make melee blows miss.
+    enemyShotDazzled(enemy) {
+        return !!(enemy.statuses && enemy.statuses.some(st => st.type === 'blind' && st.once)) && this.enemyBlindMiss(enemy);
     },
 
     // Marked: +pct % damage taken from every source that goes through applyDamageToEnemy.
@@ -66,11 +72,12 @@ export const companionKitMethods = {
 
     // Taunted { by: cid }: the taunting companion, if it stands and the enemy can reach it
     // (companionInReach rules). null means the enemy acts normally.
-    tauntTarget(enemy) {
+    // `reach` (Lid Lock) also makes a foe farther away come for the taunter.
+    tauntTarget(enemy, far = false) {
         const s = enemy.statuses && enemy.statuses.find(st => st.type === 'taunted');
         if (!s || !s.by) return null;
         const c = this.companions().find(m => m.cid === s.by && !m.down);
-        if (!c || cheb(c, enemy) !== 1 || !this.hasClearLine(enemy.x, enemy.y, c.x, c.y)) return null;
+        if (!c || cheb(c, enemy) > (far ? s.reach || 1 : 1) || !this.hasClearLine(enemy.x, enemy.y, c.x, c.y)) return null;
         return c;
     },
 
