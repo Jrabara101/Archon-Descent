@@ -926,7 +926,7 @@ export const renderMethods = {
         const calm = this.settings && this.settings.reduceMotion;
         ctx.save();
         if (t.dmg > 0 || t.kind === 'pull') { ctx.fillStyle = `rgba(239, 68, 68, ${(t.turnsLeft > 1 ? 0.18 : 0.32) + (calm ? 0 : Math.sin(Date.now() * 0.012) * 0.08)})`; ctx.fillRect(px + 1, py + 1, T - 2, T - 2); }
-        const color = { charge: '#e0f2fe', light: '#fde68a', shard: '#a5f3fc', storm: '#facc15', pull: '#fda4af', spore: '#bef264', root: '#a3e635', spike: '#e2e8f0', slag: '#fdba74', bite: '#fda4af', void: '#c4b5fd' }[t.kind] || '#fecaca';
+        const color = { charge: '#e0f2fe', light: '#fde68a', shard: '#a5f3fc', storm: '#facc15', pull: '#fda4af', spore: '#bef264', root: '#a3e635', spike: '#e2e8f0', slag: '#fdba74', bite: '#fda4af', void: '#c4b5fd', ripple: '#7dd3fc', bones: '#e7e5e4' }[t.kind] || '#fecaca';
         ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 2;
         if (t.dmg > 0 || t.kind === 'pull') { ctx.setLineDash(t.turnsLeft > 1 ? [4, 4] : []); ctx.strokeRect(px + 2, py + 2, T - 4, T - 4); ctx.setLineDash([]); }
         ctx.beginPath();
@@ -940,6 +940,7 @@ export const renderMethods = {
         else if (t.kind === 'spike') { for (const s of [-7, 0, 7]) { ctx.moveTo(px + m + s - 3, py + T - 9); ctx.lineTo(px + m + s, py + 9); ctx.lineTo(px + m + s + 3, py + T - 9); } }
         else if (t.kind === 'slag') { ctx.moveTo(px + m, py + 7); ctx.quadraticCurveTo(px + m + 9, py + m + 2, px + m, py + T - 8); ctx.quadraticCurveTo(px + m - 9, py + m + 2, px + m, py + 7); }
         else if (t.kind === 'bite') { for (const [a, b] of [[8, 14], [T - 8, T - 14]]) { ctx.moveTo(px + 7, py + a); ctx.lineTo(px + 11, py + b); ctx.lineTo(px + m, py + a); ctx.lineTo(px + T - 11, py + b); ctx.lineTo(px + T - 7, py + a); } }
+        else if (t.kind === 'ripple') { for (const q of [4, 9]) { ctx.moveTo(px + m + q, py + m); ctx.arc(px + m, py + m, q, 0, Math.PI * 2); } }
         else if (t.kind === 'void') { ctx.arc(px + m, py + m, 8, 0.6, Math.PI * 1.7); }
         else { ctx.arc(px + m, py + m, 4, 0, Math.PI * 2); }
         ctx.stroke();
@@ -1118,11 +1119,16 @@ export const renderMethods = {
     // Floor objects on a breakable tile that are not crates or barrels. Returns false for those.
     drawFloorObject(x, y, ox, oy, variant) {
         const d = this.destructibles.find(o => o.x === x && o.y === y);
-        if (!d || (d.type !== 'puffcap' && d.type !== 'thornvine' && d.type !== 'bloodbloom' && d.type !== 'ward_pillar' && d.type !== 'brazier' && d.type !== 'bell' && d.type !== 'crystal')) return false;
+        if (!d || (d.type !== 'puffcap' && d.type !== 'thornvine' && d.type !== 'bloodbloom' && d.type !== 'ward_pillar' && d.type !== 'brazier' && d.type !== 'bell' && d.type !== 'crystal' && d.type !== 'bones')) return false;
         const ctx = this.ctx, T = this.tileSize, px = x * T + ox, py = y * T + oy;
         ctx.drawImage(this.textures.floorCanvas, (variant % 4) * T, 0, T, T, px, py, T, T);
         ctx.save();
-        if (d.type === 'bell') { // a bronze bell hung from a beam; a dent once struck
+        if (d.type === 'bones') { // a skull on two crossed bones
+            ctx.strokeStyle = '#d6d3d1'; ctx.lineWidth = T * 0.09; ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.moveTo(px + T * 0.18, py + T * 0.6); ctx.lineTo(px + T * 0.82, py + T * 0.86); ctx.moveTo(px + T * 0.82, py + T * 0.6); ctx.lineTo(px + T * 0.18, py + T * 0.86); ctx.stroke();
+            ctx.fillStyle = '#f5f5f4'; ctx.beginPath(); ctx.arc(px + T * 0.5, py + T * 0.42, T * 0.2, 0, Math.PI * 2); ctx.fill(); ctx.fillRect(px + T * 0.4, py + T * 0.54, T * 0.2, T * 0.12);
+            ctx.fillStyle = '#1c1917'; ctx.beginPath(); ctx.arc(px + T * 0.43, py + T * 0.42, T * 0.05, 0, Math.PI * 2); ctx.arc(px + T * 0.57, py + T * 0.42, T * 0.05, 0, Math.PI * 2); ctx.fill();
+        } else if (d.type === 'bell') { // a bronze bell hung from a beam; a dent once struck
             ctx.fillStyle = '#57534e'; ctx.fillRect(px + T * 0.18, py + T * 0.12, T * 0.64, T * 0.08);
             ctx.fillStyle = '#b45309';
             ctx.beginPath(); ctx.moveTo(px + T * 0.5, py + T * 0.2);

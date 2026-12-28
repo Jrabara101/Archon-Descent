@@ -1,25 +1,25 @@
 // Stage 4A Task 9: a scripted hero fights each new guardian as every class, against the old-style fight
 // (slam, charge, summons) with the same health and attack in the same arena.
-// Usage: node tests/guardianBalance.mjs [url] [fights per class, default 20] [share of warnings missed, default 0]
+// Usage: node tests/guardianBalance.mjs [url] [fights per class, default 20] [share of warnings missed, default 0] [ids, comma separated]
 import { openDuel } from './guardianArena.mjs';
 
-const N = Number(process.argv[3]) || 20, MISS = Number(process.argv[4]) || 0;
+const N = Number(process.argv[3]) || 20, MISS = Number(process.argv[4]) || 0, IDS = (process.argv[5] || '').split(',').filter(Boolean);
 const kits = await Promise.all([0, 1].map(() => openDuel(process.argv[2])));
 const { check, done } = kits[0];
 
-const sim = ({ page }, classes) => page.evaluate(async ({ classes, N, MISS }) => {
+const sim = ({ page }, classes) => page.evaluate(async ({ classes, N, MISS, IDS }) => {
     const { AStar } = await import('/src/game/astar.js');
     const { gearStatBonus, paceLevelAtDepth } = await import('/src/game/progression.js');
     const g = window.game, rows = []; g.updateSettings({ storyMode: false, showHowToPlay: false });
     for (const k of ['drawMinimap', 'saveAutosave', 'updateStatsUI', 'checkLevelUp', 'saveMeta', 'updateInventoryUI']) g[k] = () => {};
-    const LV = { 1: 10, 2: 15, 3: 20, 4: 25 };
+    const LV = { 0: 5, 5: 30, 1: 10, 2: 15, 3: 20, 4: 25 };
     const start = (m, cls, old) => {
         const lv = LV[window.__b.BIOMES[m.biome].tier], sg = g.startGame; g.startGame = function () { return sg.call(this, cls); };
         try { window.__floorIn(m.biome, lv); } finally { delete g.startGame; }
         g.setStartingLevel(paceLevelAtDepth(lv)); g.allies = []; g.relics = []; g.talents = []; g.transition = null;
         const got = {}; for (let i = 0; i < 200 && Object.keys(got).length < 3; i++) { const it = g.generateProceduralItem('rare'); if (['weapon', 'shield', 'armor', 'accessory'].includes(it.type) && !got[it.type]) got[it.type] = { ...it, uniqueEffect: null, affix: null, element: null, statBonus: gearStatBonus(lv, 1.1) }; }
         Object.assign(g.equipped, got); g.refreshPlayerStats(); g.player.hp = g.player.maxHp;
-        const b = g.enemies.find(e => e.isBoss); if (old) { b.codexKey = 'bone_colossus'; delete b.gs; }
+        const at = g.enemies.find(e => e.isBoss); g.enemies = []; g.spawnBoss(at.x, at.y, m); const b = g.enemies[0]; if (old) { b.codexKey = 'bone_colossus'; delete b.gs; }
         return b;
     };
     const solid = (x, y) => { const t = g.map[y] && g.map[y][x]; return t === undefined || [0, 3, 4, 6, 9, 10].includes(t); };
@@ -48,12 +48,12 @@ const sim = ({ page }, classes) => page.evaluate(async ({ classes, N, MISS }) =>
         return { turns, lost: lost / p.maxHp, won: b.hp <= 0, healed: b.gs ? b.gs.healed / b.maxHp : 0 };
     };
     const med = a => a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)];
-    for (const m of g.guardianRegistry()) for (const cls of classes) {
+    for (const m of g.guardianRegistry().filter(k => !IDS.length || IDS.includes(k.id))) for (const cls of classes) {
         const run = old => { const f = []; for (let i = 0; i < N; i++) f.push(fight(start(m, cls, old))); return { turns: med(f.map(x => x.turns)), lost: med(f.map(x => x.lost)), won: f.filter(x => x.won).length, healed: med(f.map(x => x.healed)) }; };
         rows.push({ id: m.id, cls, old: run(true), now: run(false) });
     }
     return rows;
-}, { classes, N, MISS });
+}, { classes, N, MISS, IDS });
 
 const rows = (await Promise.all([sim(kits[0], ['warrior', 'mage']), sim(kits[1], ['rogue', 'ranger'])])).flat();
 const mean = a => a.reduce((s, v) => s + v, 0) / a.length;

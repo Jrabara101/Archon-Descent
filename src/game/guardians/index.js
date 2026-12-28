@@ -2,6 +2,7 @@
 // { id, biome, name, icon, color, hint, every: [phase 1, phase 2] turns between signature moves,
 //   arena?(g, cx, cy), start(g, boss, target) => boolean, step(g, boss, target) => boolean,
 //   beforeStrike?(g, boss) just before a move's warnings land, idle?(g, boss, target) => boolean between moves,
+//   alt? the second guardian of an old biome, onBreak?(g, boss) when a stun ends its move,
 //   onTurn?(g, boss) every turn, stunned or not, onHalf?(g, boss), onDeath?(g, boss) }
 // start opens the signature by setting boss.gs.move; step runs once a turn until it clears gs.move.
 // Live state is plain JSON on the enemy (gs), so it is saved with the run.
@@ -14,12 +15,19 @@ import { saint } from './saint.js';
 import { prism } from './prism.js';
 import { storm } from './storm.js';
 import { maw } from './maw.js';
+import { bishop } from './bishop.js';
+import { anvil } from './anvil.js';
+import { leviathan } from './leviathan.js';
+import { hollow } from './hollow.js';
 
-export const GUARDIANS = [rime, mycelia, saint, prism, storm, maw];
+export const GUARDIANS = [rime, mycelia, saint, prism, storm, maw, bishop, anvil, leviathan, hollow];
 export const FIRST_MOVE = 3;        // turns before the first signature
 export const EXPOSED_MULT = 1.25;
 
-export const guardianFor = biome => GUARDIANS.find(m => m.biome === biome) || null;
+export const guardianFor = biome => GUARDIANS.find(m => m.biome === biome && !m.alt) || null;
+export const altGuardianFor = biome => GUARDIANS.find(m => m.biome === biome && m.alt) || null;
+// Who holds the gate for a roll of 0..1: the alternate half the time where there is one. null: an old guardian.
+export const pickGuardian = (biome, roll) => (roll < 0.5 && altGuardianFor(biome)) || guardianFor(biome);
 export const guardianOf = enemy => (enemy && GUARDIANS.find(m => m.id === enemy.codexKey)) || null;
 export const newGuardianState = () => ({ cd: FIRST_MOVE, healed: 0, n: 0 });
 
@@ -41,6 +49,7 @@ export const guardianMethods = {
         if (--gs.cd > 0) return idle();
         if (!m.start(this, boss, target)) { gs.cd = 1; return idle(); }
         gs.n++;
+        if (!gs.move) gs.cd = m.every[boss.phase >= 2 ? 1 : 0]; // over at once
         if (!gs.hinted) { gs.hinted = true; this.logMessage(m.hint, 'log-system'); }
         return holdsStill(this, boss, target);
     },
@@ -71,6 +80,7 @@ export const guardianMethods = {
         boss.gs.move = null;
         boss.gs.cd = m.every[boss.phase >= 2 ? 1 : 0];
         this.clearWarnings();
+        if (m.onBreak) m.onBreak(this, boss);
         this.logMessage(`${boss.name}'s attack is broken!`, 'log-combat-player');
     },
 

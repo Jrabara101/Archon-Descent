@@ -475,6 +475,7 @@ export const terrainNewMethods = {
     // A foe on a lit tile that the party can actually make out.
     foeVisible(e) {
         const lit = this.fog[e.y] ? this.fog[e.y][e.x] : 0;
+        if (e.under) return false;
         if (e.isBoss && lit > 0) return true; // its own puffcaps can stand in the way
         if (lit !== 2) return false;
         if (this.map[e.y][e.x] !== TILE.GRASS) return true;

@@ -2,7 +2,7 @@ import { FLOORS, floorById, rollRandomFloor, RECENT_LIMIT } from './floors/index
 import { TRIALS_DB, BOUNTY_POOL, AFFIX_POOL, AFFIX_NAMES, BOSS_ACT_LORE, LORE_DB, mulberry32, shuffled, GUARDIAN_INTERVAL } from './data.js';
 import { TILE } from './terrain.js';
 import { BIOMES, ALL_BIOMES, BIOME_ORDER, biomeOnPath, tierOf } from './biomes.js';
-import { guardianFor, newGuardianState } from './guardians/index.js';
+import { altGuardianFor, guardianFor, newGuardianState, pickGuardian } from './guardians/index.js';
 import { championFor, championOf, pickFoe, FOES } from './foes/index.js';
 import { sfx, music } from './audio.js';
 import { AStar } from './astar.js';
@@ -895,24 +895,24 @@ export const generationMethods = {
             this.spawnTorchAt(tx, ty);
         }
 
-        const kit = guardianFor(this.textures.currentBiome);
+        const here = this.textures.currentBiome;
+        const kit = this.newBiomesOn() && altGuardianFor(here) ? pickGuardian(here, Math.random()) : guardianFor(here);
         if (kit && kit.arena) kit.arena(this, cx, cy);
 
         // No standard enemies or chests here - just the boss guarding the exit
-        this.spawnBoss(cx, cy - radius + 5);
+        this.spawnBoss(cx, cy - radius + 5, kit);
     },
 
     // [new] 
-    spawnBoss(x, y) {
+    spawnBoss(x, y, kit = guardianFor(this.textures.currentBiome)) {
         const biome = this.textures.currentBiome;
         const home = BIOMES[biome] || BIOMES.catacombs;
         const b = home.guardianKin;
-        const kit = guardianFor(b);
         let name = 'Bone Colossus', icon = '💀', color = '#e2e8f0', codexKey = 'bone_colossus';
-        if (b === 'forges') { name = 'Molten Behemoth'; icon = '🌋'; color = '#f97316'; codexKey = 'molten_behemoth'; }
+        if (kit) { name = kit.name; icon = kit.icon; color = kit.color; codexKey = kit.id; }
+        else if (b === 'forges') { name = 'Molten Behemoth'; icon = '🌋'; color = '#f97316'; codexKey = 'molten_behemoth'; }
         else if (b === 'drowned') { name = 'Tidemother'; icon = '🐙'; color = '#2dd4bf'; codexKey = 'tidemother'; }
         else if (b === 'void') { name = 'Void Archon Prime'; icon = '🐲'; color = '#a855f7'; codexKey = 'void_archon_prime'; }
-        else if (kit) { name = kit.name; icon = kit.icon; color = kit.color; codexKey = kit.id; }
 
         // Biome-average enemy grown to this depth, then the guardian multipliers (spec 5.4).
         // This replaces the old early-guardian discount and the deep "depthBonus": the pace curve covers both.

@@ -76,6 +76,7 @@ export const combatMethods = {
     },
 
     applyDamageToEnemy(enemy, rawDmg, opts = {}) {
+        if (enemy.under) { this.spawnDamageNumber(enemy.x, enemy.y, 'UNDER WATER', '#7dd3fc'); return 0; } // the Leviathan has dived
         if (this.foeReflects(enemy, rawDmg, opts)) return 0;
         // Warded affix: a shield that swallows one hit, then recharges a few turns later
         if (enemy.wardCharge > 0) {

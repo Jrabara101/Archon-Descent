@@ -32,7 +32,7 @@ export const ENCHANTS = [
 
 export const ENCHANT_MAP = Object.fromEntries(ENCHANTS.map(e => [e.id, e]));
 
-export const UNDEAD_KEYS = new Set(['skeleton_archer', 'bound_wraith', 'bone_colossus', 'drowned_husk', 'captain_osric']);
+export const UNDEAD_KEYS = new Set(['skeleton_archer', 'bound_wraith', 'bone_colossus', 'drowned_husk', 'captain_osric', 'bone_bishop']);
 
 export const REACTIONS = {
     shatter: { id: 'shatter', name: 'SHATTER!', pair: ['burn', 'chill'], color: '#7dd3fc', clears: 'chill' },

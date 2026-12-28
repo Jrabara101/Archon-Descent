@@ -1,6 +1,6 @@
 // Mother Mycelia: grows puffcaps and eats them to heal. Burst them first and she is left exposed.
 import { TILE } from '../terrain.js';
-import { canLay, cheb, holdsStill, partyOf, solidAt, DIRS8, key } from './shared.js';
+import { canLay, cheb, holdsStill, hasWayOut, partyOf, key } from './shared.js';
 
 const REACH = 3;              // how far from her a cap can sprout or be eaten
 const NEAR_CAPS = 3, RING_CAPS = 3, RING_DISTANCE = 2, CAP_LIMIT = 6;
@@ -22,22 +22,6 @@ function tilesAround(at, min, max) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) >= min) out.push({ x: at.x + dx, y: at.y + dy });
     }
     return out;
-}
-
-// Can the target still walk 4 tiles away with these spots closed?
-function hasWayOut(g, target, closed) {
-    const seen = new Set([key(target.x, target.y)]), queue = [target];
-    while (queue.length) {
-        const c = queue.shift();
-        if (cheb(c, target) >= 4) return true;
-        for (const [dx, dy] of DIRS8) {
-            const x = c.x + dx, y = c.y + dy, k = key(x, y);
-            if (seen.has(k) || closed.has(k) || solidAt(g, x, y)) continue;
-            if (dx && dy && (solidAt(g, x, c.y) || closed.has(key(x, c.y))) && (solidAt(g, c.x, y) || closed.has(key(c.x, y)))) continue;
-            seen.add(k); queue.push({ x, y });
-        }
-    }
-    return false;
 }
 
 const pulse = (g, spots) => spots.forEach(s => g.warn(s.x, s.y, { kind: 'spore' }));

@@ -14,6 +14,7 @@ export const TILE = {
 export const OBJECT_INFO = {
     puffcap: { name: 'Puffcap', desc: 'Bursts into a poison cloud when anything steps beside it.' },
     crystal: { name: 'Crystal', desc: 'Bounces arrows and fireballs around corners. Two hits break it.' },
+    bones: { name: 'Bone pile', desc: 'The Bone Bishop raises it as a skeleton. One blow scatters it.' },
     thornvine: { name: 'Thornvine', desc: 'Blocks the way. Cut it twice or burn it.' },
     bloodbloom: { name: 'Bloodbloom', desc: 'Pick it to heal 20% of max HP.' },
     brazier: { name: 'Brazier', desc: 'Bump it to light it. Its light freezes the Watcher.' },
@@ -322,6 +323,14 @@ export const terrainMethods = {
         if (floor && floor.hitObject && floor.hitObject(this, d, by)) return true;
         const who = !by ? 'The blast' : by === this.player ? 'You' : by.name; // no bumper: a barrel blast
         if (d.type === 'puffcap') { this.burstPuffcap(d); return true; }
+        if (d.type === 'bones') { // the Bone Bishop's piles: one blow, and nothing inside
+            this.destructibles.splice(this.destructibles.indexOf(d), 1);
+            this.map[d.y][d.x] = TILE.FLOOR;
+            this.spawnShards(d.x, d.y, '#e7e5e4');
+            sfx.playHit();
+            if (by === this.player) this.logMessage('You scatter the bones.', 'log-system');
+            return true;
+        }
         if (d.type === 'crystal') {
             d.hp = blast ? 0 : (d.hp || 1) - 1;
             sfx.playHit();

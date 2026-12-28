@@ -47,6 +47,22 @@ export function safeStepExists(g, actor, danger) {
     });
 }
 
+// Can the target still walk 4 tiles away with these spots closed?
+export function hasWayOut(g, target, closed) {
+    const seen = new Set([key(target.x, target.y)]), queue = [target];
+    while (queue.length) {
+        const c = queue.shift();
+        if (cheb(c, target) >= 4) return true;
+        for (const [dx, dy] of DIRS8) {
+            const x = c.x + dx, y = c.y + dy, k = key(x, y);
+            if (seen.has(k) || closed.has(k) || solidAt(g, x, y)) continue;
+            if (dx && dy && (solidAt(g, x, c.y) || closed.has(key(x, c.y))) && (solidAt(g, c.x, y) || closed.has(key(c.x, y)))) continue;
+            seen.add(k); queue.push({ x, y });
+        }
+    }
+    return false;
+}
+
 // Whoever the player steers: the hero, and a companion in the lead.
 export function steered(g) {
     const lead = g.getActiveLeader && g.getActiveLeader();
@@ -97,6 +113,17 @@ export function dragTo(g, by, actor, max) {
     if (passed.length) moveTo(g, actor, at.x, at.y);
     return passed;
 }
+
+// A servant bound to the guardian: it fades when its master falls, and carries no loot of its own.
+export function bind(g, x, y, look, stats) {
+    g.enemies.push({
+        x, y, visualX: x, visualY: y, ...look, hp: stats.hp, maxHp: stats.hp, ghostHp: stats.hp, atk: stats.atk, def: stats.def, xpReward: stats.xp,
+        ai: 'melee', statuses: [], aware: true, elite: false, affixes: [], hitFlash: 0, knockX: 0, knockY: 0, ghostDelay: 0, dying: false, deathTimer: 0, boundToBoss: true,
+    });
+}
+export const servants = g => g.enemies.filter(e => e.boundToBoss && !e.dying && e.hp > 0);
+
+export const square = (at, r) => { const out = []; for (let y = at.y - r; y <= at.y + r; y++) for (let x = at.x - r; x <= at.x + r; x++) out.push({ x, y }); return out; };
 
 // The arena's pillars (crates and barrels), in order around the ring.
 export function pillars(g, cx, cy) {

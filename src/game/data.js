@@ -279,7 +279,11 @@ export const BESTIARY_DB = {
     shattered_twin: { name: 'The Shattered Twin', icon: '🪩', newBiome: true, champion: true, lore: 'There were two of them once. Whichever one broke, the other has been standing behind people ever since.' },
     thunderjaw: { name: 'Thunderjaw', icon: '🐊', newBiome: true, champion: true, lore: 'The Spire fed it lightning to keep it quiet. It took three helpings and learned to ask.' },
     glutton_prince: { name: 'The Glutton Prince', icon: '🐽', newBiome: true, champion: true, lore: 'Heir to a table that eats its guests. Its manners are terrible from the front.' },
-    herald_nothing: { name: 'Herald of Nothing', icon: '🕳️', newBiome: true, champion: true, lore: 'It announces what is left when everything else has finished. The announcement is a circle.' }
+    herald_nothing: { name: 'Herald of Nothing', icon: '🕳️', newBiome: true, champion: true, lore: 'It announces what is left when everything else has finished. The announcement is a circle.' },
+    bone_bishop: { name: 'Bone Bishop', icon: '☠️', newBiome: true, lore: 'It buries no one. Every grave it digs is only somewhere to keep them until it needs them.' },
+    anvil_king: { name: 'Anvil King', icon: '🔨', newBiome: true, lore: 'He rules the lanes between the crucibles, and he knows which ones stay cold. Watch where he does not pour.' },
+    leviathan: { name: 'Leviathan', icon: '🐋', newBiome: true, lore: 'The water is too shallow for it, and it dives anyway. The ripples arrive a moment before it does.' },
+    hollow_king: { name: 'Hollow King', icon: '👑', newBiome: true, lore: 'There is nothing under the crown, so it borrows. Whatever you showed it last is what it will be.' }
 };
 
 // Bestiary keys to show: entries of the new biomes stay out while the biomes are hidden, unless already met.
@@ -305,6 +309,21 @@ export const BOSS_ACT_LORE = {
     },
     void_archon_prime: {
         pre: "📖 ACT IV — This is not the Archon. It is what the Archon sends when it wants you to feel like you've already lost."
+    },
+    bone_bishop: {
+        pre: "📖 ACT I — Someone had to read the rites over the first hundred. He read them backwards, and they have been getting up ever since.",
+        post: "📖 The Bishop comes apart like any of his flock. The last thing to stop moving is the hand that was turning the page."
+    },
+    anvil_king: {
+        pre: "📖 ACT II — The forges had a master once. When the fire learned to want, he was the first thing it wanted, and it let him keep the hammer.",
+        post: "📖 The hammer falls and keeps ringing long after the King has cooled. Far below, something is ringing back."
+    },
+    leviathan: {
+        pre: "📖 ACT III — The flood came up one stair at a time, and this came with it. It has never once seen the bottom.",
+        post: "📖 The Leviathan rolls over and the water runs out through the floor. It was never a sea. It was something holding its breath."
+    },
+    hollow_king: {
+        pre: "📖 ACT IV — The Archon left its crown on an empty chair, and in time the chair stood up."
     },
     rime_warden: {
         pre: "📖 The vaults were sealed to keep the cold in, not out. The Warden has walked the same frozen hall for so long that it has worn it smooth.",
@@ -363,14 +382,19 @@ export const STORY_BEATS = [
     { depth: 20, text: "📖 Twenty floors. Most delvers who make it this far stop asking how deep the Descent goes and start asking what's holding the bottom up. You're close enough now to find out." }
 ];
 
+// Either guardian of a biome counts.
+const GATEKEEPERS = { catacombs: ['bone_colossus', 'bone_bishop'], forges: ['molten_behemoth', 'anvil_king'], drowned: ['tidemother', 'leviathan'], void: ['void_archon_prime', 'hollow_king'] };
+export const VOID_GUARDIANS = GATEKEEPERS.void;
+export const beatGuardians = (stats, biomes) => biomes.every(b => GATEKEEPERS[b].some(k => ((stats && stats.bossesDefeated) || []).includes(k)));
+
 export const ACHIEVEMENTS_DB = [
     { id: 'first_descent', name: 'First Descent', icon: '🪜', desc: 'Reach Depth 5.', check: (stats, meta) => (meta.stats && meta.stats.maxDepthReached || 0) >= 5 },
     { id: 'deep_delver', name: 'Deep Delver', icon: '⛏️', desc: 'Reach Depth 10.', check: (stats, meta) => (meta.stats && meta.stats.maxDepthReached || 0) >= 10 },
     { id: 'into_the_void', name: 'Into the Void', icon: '🌌', desc: 'Reach Depth 20.', check: (stats, meta) => (meta.stats && meta.stats.maxDepthReached || 0) >= 20 },
     { id: 'archon_slayer', name: 'Archon Slayer', icon: '💀', desc: 'Defeat a floor guardian.', check: (stats) => !!(stats.bossesDefeated && stats.bossesDefeated.length > 0) },
-    { id: 'triple_threat', name: 'Triple Threat', icon: '👑', desc: 'Defeat all three floor guardians (across any runs).', check: (stats) => !!(stats.bossesDefeated && ['bone_colossus', 'molten_behemoth', 'void_archon_prime'].every(k => stats.bossesDefeated.includes(k))) },
+    { id: 'triple_threat', name: 'Triple Threat', icon: '👑', desc: 'Defeat all three floor guardians (across any runs).', check: (stats) => beatGuardians(stats, ['catacombs', 'forges', 'void']) },
     { id: 'tide_turner', name: 'Tide Turner', icon: '🌊', desc: 'Defeat the Tidemother.', check: (stats) => !!(stats.bossesDefeated && stats.bossesDefeated.includes('tidemother')) },
-    { id: 'warden_breaker', name: 'Warden Breaker', icon: '🗝️', desc: 'Defeat all four floor guardians (across any runs).', check: (stats) => !!(stats.bossesDefeated && ['bone_colossus', 'molten_behemoth', 'tidemother', 'void_archon_prime'].every(k => stats.bossesDefeated.includes(k))) },
+    { id: 'warden_breaker', name: 'Warden Breaker', icon: '🗝️', desc: 'Defeat all four floor guardians (across any runs).', check: (stats) => beatGuardians(stats, ['catacombs', 'forges', 'drowned', 'void']) },
     { id: 'bestiary_complete', name: 'Cartographer of Horrors', icon: '📖', desc: 'Record every creature in the Bestiary.', check: (stats, meta) => bestiaryComplete(false, meta.bestiary) },
     { id: 'lore_keeper', name: 'Lore Keeper', icon: '📜', desc: 'Recover every lore scrap.', check: (stats, meta) => (meta.lore || meta.unlockedLore || []).length >= LORE_DB.length },
     { id: 'relic_hoarder', name: 'Relic Hoarder', icon: '🎒', desc: 'Hold 5 relics at once in a single run.', check: (stats) => (stats.maxRelicsHeld || 0) >= 5 },

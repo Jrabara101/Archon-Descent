@@ -89,6 +89,7 @@ export const skillMethods = {
         try { fired = action.call(this, { tier, power: tierPower(tier) * arsenalPower, t5: tier >= 5, slot }); }
         finally { this.fxMods = null; }
         if (!fired) { p.mp += cost; p[cdKey] = 0; this.spellCast = null; return false; }
+        p.lastSkill = id; // the Hollow King echoes it
         if (id !== 'smoke_bomb') this.revealActor(p); // a skill gives away a hero hiding in tall grass
         for (const m of arsenalMods) {
             if (m.bonusHealPct) this.healPlayer(Math.max(1, Math.round(p.maxHp * m.bonusHealPct / 100)));

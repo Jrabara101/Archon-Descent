@@ -10,7 +10,7 @@ const count = async on => {
     return { text: await page.locator('.codex__progress').first().innerText(), cards: await page.locator('.beast').count() };
 };
 const off = await count(false), on = await count(true);
-check('the Codex shows 36 more creatures with the switch on, and today\'s count with it off', off.cards === 21 && on.cards === 57 && off.text.includes('0 of 21') && on.text.includes('0 of 57'), { off, on });
+check('the Codex shows 40 more creatures with the switch on, and today\'s count with it off', off.cards === 21 && on.cards === 61 && off.text.includes('0 of 21') && on.text.includes('0 of 61'), { off, on });
 await page.evaluate(() => window.game.ui.navigate('title'));
 
 const rush = await page.evaluate(() => {

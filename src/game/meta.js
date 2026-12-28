@@ -3,7 +3,7 @@
 // ============================================================================
 import { sfx, music } from './audio.js';
 import {
-    BOUNTY_POOL, BESTIARY_DB, bestiaryComplete, ACHIEVEMENTS_DB, LORE_DB, TRIALS_DB, STORY_BEATS, RELIC_POOL,
+    BOUNTY_POOL, BESTIARY_DB, bestiaryComplete, beatGuardians, VOID_GUARDIANS, ACHIEVEMENTS_DB, LORE_DB, TRIALS_DB, STORY_BEATS, RELIC_POOL,
     HUB_UPGRADES, ALL_CLASSES, MASTERY_KILL_THRESHOLD, BOSS_ACT_LORE, todayKey, hashStr
 } from './data.js';
 import { starterKit, SKILL_DB, TIER_COSTS, MAX_TIER, ownedTier } from './skillData.js';
@@ -470,6 +470,7 @@ export const metaMethods = {
         if (!this.meta.stats) this.meta.stats = {};
         if (!this.meta.stats.bossesDefeated) this.meta.stats.bossesDefeated = [];
         const first = codexKey && !this.meta.stats.bossesDefeated.includes(codexKey);
+        const ended = VOID_GUARDIANS.some(k => this.meta.stats.bossesDefeated.includes(k));
         if (first) this.meta.stats.bossesDefeated.push(codexKey);
         this.saveMeta();
         this.checkAchievements();
@@ -478,7 +479,8 @@ export const metaMethods = {
         const storyRun = this.settings.storyMode && !this.dailyMode && !this.bossRushMode && !this.endlessMode && !this.trialMode;
         if (first && storyRun) {
             const act = BOSS_ACT_LORE[codexKey];
-            if (codexKey === 'void_archon_prime') {
+            if (VOID_GUARDIANS.includes(codexKey)) {
+                if (ended) return; // the other one has told it already
                 setTimeout(() => this.openEpilogue(), 2400); // after the boss bomb death plays out
             } else if (act && act.post) {
                 this.showLoreToast(act.post);
@@ -510,9 +512,9 @@ export const metaMethods = {
             if (inVoid) this.unlockAchievement('into_the_void');
         }
         if ((s.bossesDefeated || []).length >= 1) this.unlockAchievement('archon_slayer');
-        if (['bone_colossus', 'molten_behemoth', 'void_archon_prime'].every(k => (s.bossesDefeated || []).includes(k))) this.unlockAchievement('triple_threat');
+        if (beatGuardians(s, ['catacombs', 'forges', 'void'])) this.unlockAchievement('triple_threat');
         if ((s.bossesDefeated || []).includes('tidemother')) this.unlockAchievement('tide_turner');
-        if (['bone_colossus', 'molten_behemoth', 'tidemother', 'void_archon_prime'].every(k => (s.bossesDefeated || []).includes(k))) this.unlockAchievement('warden_breaker');
+        if (beatGuardians(s, ['catacombs', 'forges', 'drowned', 'void'])) this.unlockAchievement('warden_breaker');
         if (bestiaryComplete(this.newBiomesOn(), this.meta.bestiary)) this.unlockAchievement('bestiary_complete');
         if ((this.meta.lore || []).length >= LORE_DB.length) this.unlockAchievement('lore_keeper');
         if (this.relics && this.relics.length >= 5) this.unlockAchievement('relic_hoarder');
