@@ -6,6 +6,9 @@ All notable changes to Archon's Descent are documented in this file.
 
 ### Changed
 
+- **Daily Challenge and Trial floors are different from before this update.** Every Daily floor is now also built the same way every time, in every browser.
+- **The story now ends at B30**, not B20. A run saved before this update keeps the old four-biome road and still ends at B20.
+- **"Into the Void"** now asks you to reach the Void. If you already have it, you keep it.
 - **Merchant Camp** is now a wide window with a framed section for every kind of purchase (Supplies, Food, Beastmaster treats, Collars, Companion gear, Armory, Revive). Items sit side by side in cards, and a pinned bar keeps your gold and section shortcuts in view.
 - **Merchant Camp — Companion gear rows & equipment slots:** Companion gear now lists one row per party companion in party order, with Weapon and Armour equipment slots (showing the equipped item's icon, name, and tooltip, plus a brief fill glow on purchase) and up to one unlocked weapon and one unlocked armour offered for each companion. Companions with no unlocked gear point to the Hub's Menagerie.
 - **Merchant Camp: Collar slots.** Each party companion has its own Collar slot showing the collar it wears, with an element badge when it is enchanted. Tap a companion to choose who the next collar is for.
@@ -13,6 +16,12 @@ All notable changes to Archon's Descent are documented in this file.
 
 ### Added
 
+- **Ten biomes and a road that forks.** The Descent now runs through six biomes to the Void at B26, with its guardian at B30. After each guardian you choose one of two biomes for the next five floors. Six are new: Frostbound Vaults, Fungal Hollows, Hallowed Ruin, Prism Deep, Storm Spire and the Flesh Pits. The Daily Challenge and Boss Rush follow a fixed road of six, and Endless visits all ten.
+- **New ground.** Ice that slides you, puffcaps that burst, light beams, crystals that bounce shots, charged floors, living flesh, tall grass, shallow water, oil, rubble and arrow plates.
+- **Ten new guardians.** Each new biome has its own. The Catacombs, Forges, Drowned Depths and Void each gain a second one (Bone Bishop, Anvil King, Leviathan, Hollow King), and you never know which is waiting. Beating either guardian of the Void ends the story.
+- **Twenty new enemies**, most with a marked attack you can step out of. Two of them join the Forges.
+- **Ten named Champions.** The first Champion on a floor is now a character with one move of its own. The warning names it and says how to avoid that move. Named Champions always drop at least an Epic item.
+- **Bestiary: 61 creatures**, up from 21.
 - **Hazards hurt everyone.** Enemies and AI companions now take damage from spikes and lava, get slowed by webs and get carried by currents, just like you. Lure foes across a spike trap or through lava. Lava Orcs and Fire Elementals ignore lava, Void foes and Hex Weavers ignore webs, Drowned foes are not carried by currents, and bosses ignore all hazards.
 - **Smarter paths.** Enemies, companions and tap-to-walk route around lava, raised spikes and webs when there's another way.
 - **Fire spreads along webs.** Fire that touches a web burns it away and spreads to the next web each turn. Wildfire burns anyone standing in it, you included.
@@ -24,6 +33,9 @@ All notable changes to Archon's Descent are documented in this file.
 
 ### Fixed
 
+- Enemies no longer start a floor on the same tile as another enemy, or inside a crate.
+- A shrine can no longer block the only way to the stairs.
+- "Champion ahead" waits until you can really see the Champion.
 - **Fungal Bloom** now raises a Mushroom from a foe killed by the last tick of *any* poison, including poison from other sources such as the Plague Censer.
 - **Jackpot** swallows an elite in reach before taking a chunk out of a boss, as its description says.
 - **Chompers** only fetches gold piles within 4 tiles of you, so chasing one pile after another no longer pulls him away from the party.
