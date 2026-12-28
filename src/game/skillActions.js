@@ -118,16 +118,19 @@ export const SKILL_ACTIONS = {
         sfx.playMagic();
         this.spawnCastWindup(this.player);
         this.fxCastCircle(this.player.x, this.player.y, '#f97316', 540);
+        const shone = this.shiningFoes();
         this.flyShot({ x: this.player.visualX, y: this.player.visualY }, { x: target.x, y: target.y }, via, '#f97316', () => {
             if (!this.player || !target || target.hp <= 0 || target.dying) return;
-            const fireballDmg = this.applyDamageToEnemy(target, this.getPlayerAttack() * SKILL_TUNING.fireballMult * power);
+            const fireballDmg = this.applyDamageToEnemy(target, this.getPlayerAttack() * SKILL_TUNING.fireballMult * power, { shone });
             target.hp -= fireballDmg;
-            this.applyStatus(target, 'burn', 3, { source: 'Fireball' });
-            applyArsenalSkillStatus(this, 'fireball', target);
+            if (!this.foeWouldReflect(target, { shone })) {
+                this.applyStatus(target, 'burn', 3, { source: 'Fireball' });
+                applyArsenalSkillStatus(this, 'fireball', target);
+            }
             if (ctx.t5) this.enemies.forEach(o => {
                 // Tier V: the blast splashes the 8 tiles around the target for half damage
                 if (o === target || o.dying || Math.max(Math.abs(o.x - target.x), Math.abs(o.y - target.y)) !== 1) return;
-                const sd = this.applyDamageToEnemy(o, this.getPlayerAttack() * SKILL_TUNING.fireballMult * power * 0.5);
+                const sd = this.applyDamageToEnemy(o, this.getPlayerAttack() * SKILL_TUNING.fireballMult * power * 0.5, { shone });
                 o.hp -= sd; o.aware = true;
                 this.triggerHitFlash(o); this.resetGhostDelay(o);
                 this.spawnDamageNumber(o.x, o.y, `-${sd}`, '#fb923c');
@@ -382,12 +385,13 @@ export const SKILL_ACTIONS = {
         sfx.playMagic();
         this.spawnCastWindup(this.player);
         this.fxCastCircle(this.player.x, this.player.y, '#7c3aed', 540);
+        const shone = this.shiningFoes();
         this.particles.push({ x: this.player.visualX * this.tileSize, y: this.player.visualY * this.tileSize, tx: target.x * this.tileSize, ty: target.y * this.tileSize, life: 1, decay: 0.1, type: 'projectile', color: '#7c3aed', trailTimer: 0, cb: () => {
             if (!this.player || this.player.hp <= 0 || this.gameOverHandled) return;
             if (!target || target.hp <= 0 || target.dying) return;
-            const dmg = this.applyDamageToEnemy(target, Math.round(this.getPlayerAttack() * SKILL_TUNING.drainLifeMult * ctx.power));
+            const dmg = this.applyDamageToEnemy(target, Math.round(this.getPlayerAttack() * SKILL_TUNING.drainLifeMult * ctx.power), { shone });
             target.hp -= dmg;
-            applyArsenalSkillStatus(this, 'drain_life', target);
+            if (!this.foeWouldReflect(target, { shone })) applyArsenalSkillStatus(this, 'drain_life', target);
             const heal = this.canPlayerHeal() ? Math.floor(dmg * (ctx.t5 ? 0.7 : 0.4)) : 0;
             if (heal > 0) this.player.hp = Math.min(this.player.maxHp, this.player.hp + heal);
             this.triggerHitFlash(target); this.triggerKnockback(target, this.player.x, this.player.y); this.resetGhostDelay(target);

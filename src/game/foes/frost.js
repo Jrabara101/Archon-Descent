@@ -1,6 +1,6 @@
 // Frostbound Vaults: speed and cold.
 import { TILE } from '../terrain.js';
-import { DIRS8, canLay, cheb, dashTo, occupied, roomy, runThrough } from './shared.js';
+import { DIRS8, canLay, cheb, dashTo, occupied, roomy, runThrough, stillOpen } from './shared.js';
 import { partyOf } from '../guardians/shared.js';
 
 const REACH = 4, ICE_REACH = 7;
@@ -16,8 +16,8 @@ export const frost = [
             return g.foeMark(e, run, { dmg: g.enemyAttackPower(e), dx: Math.sign(target.x - e.x), dy: Math.sign(target.y - e.y) });
         },
         // It runs until something stands in its way
-        land(g, e, hit, tiles) {
-            const stop = tiles.findIndex(t => occupied(g, t.x, t.y, e));
+        land(g, e, hit, marked) {
+            const tiles = stillOpen(g, marked), stop = tiles.findIndex(t => occupied(g, t.x, t.y, e));
             dashTo(g, e, stop < 0 ? tiles[tiles.length - 1] : tiles[stop - 1]);
         },
     },

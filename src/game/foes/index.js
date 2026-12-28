@@ -60,12 +60,12 @@ export const foeMethods = {
     foeMark(e, tiles, { dmg = 0, turns = 1, kind = 'charge', burn = 0, dx = 1, dy = 0 } = {}) {
         const open = tiles.filter(t => !solidAt(this, t.x, t.y));
         if (!open.length || this.hasStatus(this.player, 'root')) return false;
-        const danger = new Set(open.map(t => key(t.x, t.y)));
+        const marks = open.map(t => ({ x: t.x, y: t.y, turnsLeft: turns }));
         for (const t of this.telegraphs) {
             const r = t.kind || t.thin ? 0 : 1;
-            for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) danger.add(key(t.x + x, t.y + y));
+            for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) marks.push({ x: t.x + x, y: t.y + y, turnsLeft: t.turnsLeft });
         }
-        if (!steered(this).every(a => canEscape(this, a, danger, turns))) return false;
+        if (!steered(this).every(a => canEscape(this, a, marks))) return false;
         const fs = this.foeState(e);
         for (const t of open) this.warn(t.x, t.y, { dmg, turns, source: e.name, kind, burn, dx, dy, owner: fs.id });
         fs.move = { from: key(e.x, e.y) };
@@ -125,9 +125,17 @@ export const foeMethods = {
             && cheb(o, e) <= foeOf(o).aura.reach);
     },
 
+    // Who is shining now: a bolt in flight is judged by the moment it was cast.
+    shiningFoes() { return new Set(this.enemies.filter(e => e.fs && e.fs.glint)); },
+
+    foeWouldReflect(e, { by = this.player, world = false, shone = null } = {}) {
+        return !world && !!by && (shone ? shone.has(e) : !!(e.fs && e.fs.glint)) && cheb(by, e) > 1;
+    },
+
     // A glinting Mirror Wraith: a blow from 2+ tiles away does nothing, and the hero's own comes back at them.
-    foeReflects(e, rawDmg, { by = this.player, world = false } = {}) {
-        if (world || !e.fs || !e.fs.glint || !by || cheb(by, e) <= 1) return false;
+    foeReflects(e, rawDmg, opts = {}) {
+        if (!this.foeWouldReflect(e, opts)) return false;
+        const by = opts.by || this.player;
         this.spawnDamageNumber(e.x, e.y, 'REFLECTED', '#a5f3fc');
         const p = this.player;
         if (by !== p || this.worldPhase || e.fs.back === (p.turnNo || 0) + 1) return true;

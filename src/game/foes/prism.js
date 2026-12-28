@@ -22,7 +22,8 @@ export const prism = [
         onTick(g, e) {
             e.fs.t = ((e.fs.t || 0) + 1) % 5;
             const glint = e.fs.t >= 3;
-            if (glint && !e.fs.glint && !e.fs.told) { e.fs.told = true; g.logMessage(`${e.name} glints: attacks from afar will come back at you.`, 'log-system'); }
+            const seen = g.fog[e.y] && g.fog[e.y][e.x] === 2;
+            if (glint && !e.fs.glint && seen && g.glintTold !== g.level) { g.glintTold = g.level; g.logMessage(`${e.name} glints: attacks from afar will come back at you.`, 'log-system'); }
             e.fs.glint = glint;
         },
     },

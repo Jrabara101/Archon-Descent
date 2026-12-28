@@ -214,7 +214,8 @@ function tryGenerate(g) {
     const first = rnd(0, 3);
     const sentry = (x, y, patrol) => {
         g.spawnEnemy(x, y);
-        const e = g.enemies[g.enemies.length - 1];
+        let e = g.enemies[g.enemies.length - 1];
+        while (e && e.ai === 'rooted') { g.enemies.pop(); g.spawnEnemy(x, y); e = g.enemies[g.enemies.length - 1]; } // a sentry has to walk
         if (!e || e.x !== x || e.y !== y) return null;
         Object.assign(e, { keepRole: 'sentry', keepState: 'patrol', patrol, patrolIdx: 0, aware: false });
         e.facing = facingOf(patrol[0].x - x, patrol[0].y - y);
@@ -301,6 +302,7 @@ export const keep = {
     enemyTurn(g, e) {
         if (e.keepRole !== 'sentry') return false;
         if (e.keepState === 'patrol' || e.keepState === 'suspicious') raiseAlarm(g, e); // hit, or noticed some other way
+        if (e.keepState === 'alarm' && e.ai === 'rooted') e.keepState = 'fight';
         if (e.keepState !== 'alarm') return false;
         const bells = g.destructibles.filter(d => d.type === 'bell');
         if (g.floorState.rung || !bells.length) { e.keepState = 'fight'; return false; }

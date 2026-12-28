@@ -3,6 +3,7 @@ import { TILE } from '../terrain.js';
 import { cheb, key } from './shared.js';
 import { dragTo, holdsStill, partyOf } from '../guardians/shared.js';
 
+const ACID_TURNS = 3;
 const FEED = 0.03, FEED_CAP = 0.2; // on top of what the flesh gives everyone; the cap is over its whole life
 
 export const flesh = [
@@ -45,7 +46,7 @@ export const flesh = [
         onShot(g, e, victim) {
             if (!g.zones) g.zones = [];
             g.zones = g.zones.filter(z => !(z.acid && z.x === victim.x && z.y === victim.y));
-            g.zones.push({ x: victim.x, y: victim.y, r: 0, turns: 4, dmg: 0, acid: true, born: g.player.turnNo || 0, source: e.name });
+            g.zones.push({ x: victim.x, y: victim.y, r: 0, turns: ACID_TURNS, dmg: 0, acid: true, life: ACID_TURNS, born: g.player.turnNo || 0, source: e.name });
         },
     },
 ];

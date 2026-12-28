@@ -197,7 +197,7 @@ export const passiveMethods = {
             AROUND8.forEach(([dx, dy]) => {
                 const o = this.enemies.find(e => e !== enemy && !e.dying && e.hp > 0 && e.x === enemy.x + dx && e.y === enemy.y + dy);
                 if (!o || dmg <= 0) return;
-                const d = this.applyDamageToEnemy(o, dmg);
+                const d = this.applyDamageToEnemy(o, dmg, { world: true });
                 o.hp -= d; o.aware = true;
                 this.triggerHitFlash(o); this.resetGhostDelay(o);
                 this.spawnDamageNumber(o.x, o.y, `-${d}`, '#a78bfa');

@@ -464,7 +464,7 @@ export const combatMethods = {
                 const baseDmg = enemy._lastHitDmg || Math.max(10, this.getPlayerAttack());
                 this.enemies.forEach(o => {
                     if (o === enemy || o.dying || o.hp <= 0 || Math.max(Math.abs(o.x - enemy.x), Math.abs(o.y - enemy.y)) !== 1) return;
-                    const bd = this.applyDamageToEnemy(o, Math.ceil(baseDmg * k.pct / 100));
+                    const bd = this.applyDamageToEnemy(o, Math.ceil(baseDmg * k.pct / 100), { world: true });
                     o.hp -= bd; o.aware = true;
                     this.triggerHitFlash(o); this.resetGhostDelay(o);
                     if (bd > 0) this.spawnDamageNumber(o.x, o.y, `-${bd}`, '#fb923c');
@@ -832,8 +832,9 @@ export const combatMethods = {
             this.zones.forEach(z => {
                 if (z.sanctuary) { this.tickSanctuary(z); z.turns--; return; }
                 if (z.acid) {
-                    if ((this.player.turnNo || 0) > z.born) for (const a of partyOf(this)) if (a.x === z.x && a.y === z.y) this.terrainStrike(a, { base: 5, source: z.source, color: '#bef264', what: 'The acid', verb: 'burns' });
-                    z.turns--; return;
+                    const age = (this.player.turnNo || 0) - z.born; // by the clock: bile can land during a turn or after it
+                    if (age > 0) for (const a of partyOf(this)) if (a.x === z.x && a.y === z.y) this.terrainStrike(a, { base: 5, source: z.source, color: '#bef264', what: 'The acid', verb: 'burns' });
+                    z.turns = z.life - age; return;
                 }
                 if (z.poisonCloud) { this.tickPoisonCloud(z); z.turns--; return; }
                 // Wildfire (from terrain) burns the party too; skill-made fire spares it

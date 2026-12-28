@@ -1,5 +1,5 @@
 // Storm Spire: it strikes where you stood.
-import { cheb, dashTo, occupied, runThrough } from './shared.js';
+import { cheb, dashTo, occupied, runThrough, stillOpen } from './shared.js';
 
 export const storm = [
     {
@@ -9,7 +9,7 @@ export const storm = [
             const run = dist < 2 || e.fs.cd > 0 ? null : runThrough(g, e, target, 5);
             return !!run && g.foeMark(e, run, { dmg: g.enemyAttackPower(e) * 1.7, dx: Math.sign(target.x - e.x), dy: Math.sign(target.y - e.y) });
         },
-        land(g, e, hit, tiles) { dashTo(g, e, tiles.slice().reverse().find(t => !occupied(g, t.x, t.y, e))); },
+        land(g, e, hit, tiles) { dashTo(g, e, stillOpen(g, tiles).slice().reverse().find(t => !occupied(g, t.x, t.y, e))); },
     },
     {
         id: 'stormcaller', biome: 'storm', weight: 25, every: 3,

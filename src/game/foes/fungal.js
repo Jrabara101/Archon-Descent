@@ -1,6 +1,6 @@
 // Fungal Hollows: growth, healing and grasping roots.
 import { TILE } from '../terrain.js';
-import { canLay, friendsOf } from './shared.js';
+import { canLay, friendsOf, roomy } from './shared.js';
 
 const MEND = 0.25;
 
@@ -9,7 +9,7 @@ export const fungal = [
         id: 'spore_shambler', biome: 'fungal', weight: 40,
         base: { name: 'Spore Shambler', icon: '🍄', color: '#a3e635', ai: 'melee', hp: 72, atk: 17, def: 5, xp: 86 },
         onDeath(g, e) {
-            if (!canLay(g, e.x, e.y)) return;
+            if (!canLay(g, e.x, e.y) || !roomy(g, e.x, e.y)) return; // a cap in a corridor would plug it
             g.map[e.y][e.x] = TILE.BREAKABLE;
             g.destructibles.push({ x: e.x, y: e.y, hp: 1, type: 'puffcap', flammable: true });
             g.logMessage(`A puffcap swells where ${e.name} fell.`, 'log-combat-enemy');
@@ -41,6 +41,7 @@ export const fungal = [
         land(g, e, hit) {
             for (const a of hit) {
                 if (a.hp <= 0 || a.down) continue;
+                if (a === g.player && (a.immuneTurns > 0 || g.isPlayerImmune())) continue;
                 if (a === g.player) { g.applyStatus(a, 'root', 1); g.logMessage('Roots hold you fast! You can still fight.', 'log-combat-enemy'); }
                 else g.applyStatus(a, 'chill', 2); // companions only stumble
             }
