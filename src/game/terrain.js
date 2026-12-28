@@ -75,9 +75,11 @@ export const STANDABLE = new Set([TILE.FLOOR, TILE.GRASS, TILE.SHALLOW, TILE.OIL
 
 // Biome natives shrug off their own hazard.
 export const HAZARD_RESIST = {
-    7: ['fire_elemental', 'lava_orc'],
+    7: ['fire_elemental', 'lava_orc', 'cinder_imp', 'bellows_smith'],
     8: ['void_summoner', 'void_archon', 'void_spawn', 'hex_weaver'],
     15: ['drowned_husk', 'siren', 'tide_leech', 'abyssal_angler', 'brine_spawn'],
+    19: ['ice_runner', 'hail_slinger', 'shiver_wisp'],
+    26: ['spark_hound', 'stormcaller', 'rod_golem'],
 };
 
 const HAZARD_TILES = new Set([TILE.SPIKES, TILE.LAVA, TILE.WEB, TILE.CURRENT, TILE.ICE, TILE.BEAM, TILE.CHARGED, TILE.OIL]);
@@ -176,7 +178,7 @@ export const terrainMethods = {
         const x = actor.x, y = actor.y;
         const tile = this.map[y] && this.map[y][x];
         if (tile === TILE.ICE) {
-            if (from) this.slideOnIce(actor, Math.sign(x - from.x), Math.sign(y - from.y));
+            if (from && !(this.enemies.includes(actor) && resistsTile(actor, TILE.ICE) && !actor.isBoss)) this.slideOnIce(actor, Math.sign(x - from.x), Math.sign(y - from.y));
             return;
         }
         if (tile === TILE.SHALLOW) { this.douse(actor); return; }
@@ -258,6 +260,7 @@ export const terrainMethods = {
         if ((this.zones || []).some(z => z.wildfire && Math.abs(z.x - x) <= z.r && Math.abs(z.y - y) <= z.r)) {
             return { name: 'Fire', desc: 'Burns anyone standing in it.' };
         }
+        if ((this.zones || []).some(z => z.acid && z.x === x && z.y === y)) return { name: 'Acid', desc: 'Burns anyone in the party who stays in it.' };
         const infoFloor = this.currentFloor && this.currentFloor();
         const floorInfo = infoFloor && infoFloor.tileInfo && infoFloor.tileInfo(this, x, y);
         if (floorInfo) return floorInfo; // floor rules on a tile (crumbling floor, flood depth)

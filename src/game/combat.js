@@ -6,6 +6,8 @@ import { AStar } from './astar.js';
 import { guardianOf, EXPOSED_MULT } from './guardians/index.js';
 import { TILE, BLAST_BREAKS, PUSH_LANDING, STANDABLE } from './terrain.js';
 import { computeHit, hazardScale, scaleMinion } from './progression.js';
+import { foeOf } from './foes/index.js';
+import { holdsStill, partyOf } from './guardians/shared.js';
 import { ENCHANT_MAP, UNDEAD_KEYS, findReaction } from './anvilData.js';
 
 export const combatMethods = {
@@ -74,6 +76,7 @@ export const combatMethods = {
     },
 
     applyDamageToEnemy(enemy, rawDmg, opts = {}) {
+        if (this.foeReflects(enemy, rawDmg, opts)) return 0;
         // Warded affix: a shield that swallows one hit, then recharges a few turns later
         if (enemy.wardCharge > 0) {
             enemy.wardCharge = 0;
@@ -588,6 +591,7 @@ export const combatMethods = {
                         this.logMessage('The champion was hoarding a relic!', 'log-loot');
                     }
                 }
+                this.foeFell(enemy); // last, so whatever it leaves lands on the settled floor
                 if (!enemy.isBoss && !enemy.noDrop) { this.companionPilfer(enemy); this.companionKillKit(enemy); } // Nyx; Chompers, Sporeling
                 // Burst, sound, and shake fire on the pop frame (see popEnemy in the game loop)
                 this.checkLevelUp();
@@ -615,7 +619,7 @@ export const combatMethods = {
         this.enemies.forEach(e => {
             if (e.dying) return;
             if (Math.abs(e.x - x) <= 1 && Math.abs(e.y - y) <= 1) {
-                const dmg = this.applyDamageToEnemy(e, this.hazardDamage(22));
+                const dmg = this.applyDamageToEnemy(e, this.hazardDamage(22), { world: true });
                 e.hp -= dmg;
                 this.triggerHitFlash(e); this.resetGhostDelay(e);
                 this.spawnDamageNumber(e.x, e.y, `-${dmg}`, '#fb7185');
@@ -662,6 +666,7 @@ export const combatMethods = {
                 const stunned = this.processStatuses(enemy);
                 if (enemy.hp <= 0) return;
                 this.guardianTick(enemy, stunned);
+                this.foeTick(enemy, stunned);
                 if (stunned) { this.logMessage(`${enemy.name} is stunned!`, 'log-system'); return; }
 
                 // Warded affix recharges its shield a few turns after it breaks
@@ -674,7 +679,7 @@ export const combatMethods = {
             }
 
             // Floors with their own idle rules (Sentry Keep: sleepers, patrols) run unaware foes themselves
-            const idleFloor = !enemy.aware && this.currentFloor && this.currentFloor();
+            const idleFloor = !enemy.aware && enemy.ai !== 'rooted' && this.currentFloor && this.currentFloor();
             if (idleFloor && idleFloor.unawareTurn && idleFloor.unawareTurn(this, enemy)) return;
             this.loseInGrass(enemy);
             this.updateEnemyAwareness(enemy);
@@ -688,7 +693,7 @@ export const combatMethods = {
                 }
             };
             if (!enemy.aware) {
-                if (enemy.search) { const ox = enemy.x, oy = enemy.y; this.stepSearch(enemy); tickMoveBleed(ox, oy); }
+                if (enemy.search && enemy.ai !== 'rooted') { const ox = enemy.x, oy = enemy.y; this.stepSearch(enemy); tickMoveBleed(ox, oy); }
                 return;
             }
             delete enemy.search;
@@ -780,7 +785,7 @@ export const combatMethods = {
 
     // A cursed enemy deals 40% less (Curse of Weakness)
     enemyAttackPower(enemy) {
-        return enemy.atk * (this.hasStatus(enemy, 'cursed') ? 0.6 : 1);
+        return enemy.atk * (this.hasStatus(enemy, 'cursed') ? 0.6 : 1) * this.foePower(enemy);
     },
 
     // Bone Armor soaks damage first; Tier V shatters outward for the full shield when it breaks
@@ -798,7 +803,7 @@ export const combatMethods = {
                 const blast = p.boneShieldMax || 0;
                 this.enemies.forEach(e => {
                     if (e.dying || Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y)) !== 1) return;
-                    const d = this.applyDamageToEnemy(e, blast);
+                    const d = this.applyDamageToEnemy(e, blast, { world: true });
                     e.hp -= d; this.triggerHitFlash(e); this.resetGhostDelay(e);
                     this.spawnDamageNumber(e.x, e.y, `-${d}`, '#e7e5e4');
                 });
@@ -826,6 +831,10 @@ export const combatMethods = {
         if (this.zones && this.zones.length) {
             this.zones.forEach(z => {
                 if (z.sanctuary) { this.tickSanctuary(z); z.turns--; return; }
+                if (z.acid) {
+                    if ((this.player.turnNo || 0) > z.born) for (const a of partyOf(this)) if (a.x === z.x && a.y === z.y) this.terrainStrike(a, { base: 5, source: z.source, color: '#bef264', what: 'The acid', verb: 'burns' });
+                    z.turns--; return;
+                }
                 if (z.poisonCloud) { this.tickPoisonCloud(z); z.turns--; return; }
                 // Wildfire (from terrain) burns the party too; skill-made fire spares it
                 if (z.wildfire) {
@@ -836,7 +845,7 @@ export const combatMethods = {
                 this.enemies.forEach(e => {
                     if (e.dying || e.hp <= 0 || Math.abs(e.x - z.x) > z.r || Math.abs(e.y - z.y) > z.r) return;
                     if (z.burnFloor) { this.applyStatus(e, 'burn', 3, { source: z.source }); return; }
-                    const d = this.applyDamageToEnemy(e, z.dmg);
+                    const d = this.applyDamageToEnemy(e, z.dmg, { world: true });
                     e.hp -= d; e.aware = true;
                     this.triggerHitFlash(e); this.resetGhostDelay(e);
                     this.spawnDamageNumber(e.x, e.y, `-${d}`, '#fde68a');
@@ -889,6 +898,8 @@ export const combatMethods = {
             enemy.diagDebt -= 10;
             return; // diagonal steps cost ~1.4x turns; recover before acting again
         }
+        if (this.foeTurn(enemy, target, inView)) return; // a new biome's enemy, with its own trick
+        if (enemy.ai === 'rooted' && holdsStill(this, enemy, target)) return;
 
         if (kit && enemy.phase === 1 && enemy.hp <= enemy.maxHp * 0.5) {
             enemy.phase = 2;
@@ -968,7 +979,7 @@ export const combatMethods = {
         const refract = enemy.ai === 'ranged' && this.crystals().length ? this.shotPath(enemy, target, ENEMY_BOUNCE_RANGE) : null;
         const bounce = refract ? refract.via : null;
         if (enemy.ai === 'ranged' && (inView || bounce)) {
-            const power = bounce ? BOUNCE_MULT : 1;
+            const power = bounce && !(foeOf(enemy) && foeOf(enemy).trueBounce) ? BOUNCE_MULT : 1;
             if (dist < 2.5 && !bounce) {
                 // Kite: the target closed the distance, so back off instead of standing and shooting point-blank
                 let best = null, bestDist = dist, hemmed = false;
@@ -1006,6 +1017,7 @@ export const combatMethods = {
                         this.spawnSparks(target.x, target.y);
                         if (dmg > 0) this.logMessage(`${enemy.name} ${enemy.codexKey === 'siren' ? 'sings at' : 'shoots'} ${target.name} for ${dmg}!`, 'log-combat-enemy');
                         if (enemy.codexKey === 'siren' && Math.random() < 0.35) this.applyStatus(target, 'chill', 2);
+                        if (dmg > 0 && !target.down) this.foeShot(enemy, target);
                         if (enemy.affixes && enemy.affixes.includes('vampiric') && dmg > 0) {
                             const heal = Math.floor(dmg * 0.3);
                             enemy.hp = Math.min(enemy.maxHp, enemy.hp + heal);
@@ -1032,6 +1044,7 @@ export const combatMethods = {
                     this.spawnDamageNumber(this.player.x, this.player.y, `-${dmg}`, '#fb7185');
                     if (dmg > 0) this.logMessage(`${enemy.name} ${enemy.codexKey === 'siren' ? 'sings at' : 'shoots'} you for ${dmg}!`, 'log-combat-enemy');
                     if (enemy.codexKey === 'siren' && Math.random() < 0.35) this.applyStatus(this.player, 'chill', 2);
+                    if (dmg > 0) this.foeShot(enemy, this.player);
                     if (enemy.affixes && enemy.affixes.includes('vampiric')) {
                         const heal = Math.floor(dmg * 0.3);
                         enemy.hp = Math.min(enemy.maxHp, enemy.hp + heal);
@@ -1170,7 +1183,7 @@ export const combatMethods = {
         if (idx === -1) return;
         const trap = this.playerTraps[idx];
         this.playerTraps.splice(idx, 1);
-        const dmg = this.applyDamageToEnemy(enemy, trap.dmg);
+        const dmg = this.applyDamageToEnemy(enemy, trap.dmg, { world: true });
         enemy.hp -= dmg;
         this.applyStatus(enemy, 'stun', 2);
         this.triggerHitFlash(enemy); this.resetGhostDelay(enemy);
@@ -1230,7 +1243,7 @@ export const combatMethods = {
             }
             const target = this.enemies.find(e => !e.dying && e.hp > 0 && Math.abs(e.x - a.x) + Math.abs(e.y - a.y) <= 1);
             if (target) {
-                const dmg = this.applyDamageToEnemy(target, a.atk);
+                const dmg = this.applyDamageToEnemy(target, a.atk, { by: a });
                 target.hp -= dmg;
                 this.triggerHitFlash(target); this.resetGhostDelay(target);
                 this.spawnDamageNumber(target.x, target.y, `-${dmg}`, a.color);
@@ -1854,6 +1867,12 @@ export const combatMethods = {
             if (solid(targetX, this.player.y) && solid(this.player.x, targetY)) return false;
         }
 
+        if (this.hasStatus(this.player, 'root')) {
+            this.logMessage('The roots hold you. You tear free.', 'log-system');
+            this.postTurnSystems();
+            return true;
+        }
+
         this.pickupAllAt(targetX, targetY);
 
         if (targetX === this.stairs.x && targetY === this.stairs.y) {
@@ -2013,6 +2032,7 @@ export const combatMethods = {
         this.passiveTurnSignals();
 
         this.settleGuardianMoves();
+        this.settleFoeMoves();
         this.tickWarnings();
         for (let i = this.telegraphs.length - 1; i >= 0; i--) {
             const t = this.telegraphs[i];

@@ -30,6 +30,7 @@ import { inputMethods } from './input.js';
 import { terrainMethods } from './terrain.js';
 import { terrainNewMethods } from './terrainNew.js';
 import { guardianMethods } from './guardians/index.js';
+import { foeMethods } from './foes/index.js';
 import {
     ZOOM_DEFAULT, ZOOM_MAX, computeMinZoom, clampZoom, computeViewTiles,
     computeCameraTarget, computeFloorCenterCamera, clampFreeCamera, panCameraByPixels, zoomAnchoredCamera,
@@ -675,5 +676,5 @@ export class DungeonEngine {
 Object.assign(
     DungeonEngine.prototype,
     metaMethods, runMethods, generationMethods, combatMethods, companionMethods, companionKitMethods, partyControlMethods,
-    skillMethods, passiveMethods, motionMethods, itemMethods, renderMethods, inputMethods, terrainMethods, terrainNewMethods, guardianMethods
+    skillMethods, passiveMethods, motionMethods, itemMethods, renderMethods, inputMethods, terrainMethods, terrainNewMethods, guardianMethods, foeMethods
 );

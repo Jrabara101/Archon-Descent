@@ -1,0 +1,49 @@
+// Flesh Pits: they feed, reach and spit.
+import { TILE } from '../terrain.js';
+import { cheb, key } from './shared.js';
+import { dragTo, holdsStill, partyOf } from '../guardians/shared.js';
+
+const FEED = 0.06; // on top of what the flesh gives everyone
+
+export const flesh = [
+    {
+        id: 'gorger', biome: 'flesh', weight: 40,
+        base: { name: 'Gorger', icon: '🐗', color: '#f43f5e', ai: 'melee', hp: 86, atk: 16, def: 4, xp: 135 },
+        onTick(g, e) {
+            if (e.hp >= e.maxHp || g.map[e.y][e.x] !== TILE.FLESH) return;
+            const heal = Math.min(e.maxHp - e.hp, Math.max(1, Math.round(e.maxHp * FEED)));
+            e.hp += heal;
+            g.spawnDamageNumber(e.x, e.y, `+${heal}`, '#34d399');
+        },
+    },
+    {
+        id: 'tendril', biome: 'flesh', weight: 30, every: 3,
+        base: { name: 'Tendril', icon: '🦑', color: '#e879f9', ai: 'rooted', hp: 72, atk: 17, def: 4, xp: 130 },
+        turn(g, e, target, dist) {
+            if (dist >= 2 && dist <= 4 && !(e.fs.cd > 0) && g.hasClearLine(e.x, e.y, target.x, target.y)) {
+                const line = g.traceLine(e.x, e.y, target.x, target.y);
+                if (!line.some(t => g.map[t.y][t.x] === TILE.CHASM)) g.foeMark(e, line, { kind: 'pull' });
+            }
+            return holdsStill(g, e, target);
+        },
+        land(g, e, hit, tiles) {
+            const line = new Set(tiles.map(t => key(t.x, t.y))), struck = new Set();
+            const prey = partyOf(g).filter(a => line.has(key(a.x, a.y))).sort((a, b) => cheb(a, e) - cheb(b, e));
+            for (const a of prey) {
+                dragTo(g, e, a, 4);
+                if (a.hp > 0) g.strikeWarning({ x: a.x, y: a.y, dmg: g.enemyAttackPower(e) * 0.6, source: e.name }, struck);
+                if (e.dying) return;
+            }
+            if (prey.length) g.logMessage(`${e.name} drags ${prey.includes(g.player) ? 'you' : prey[0].name} in!`, 'log-combat-enemy');
+        },
+    },
+    {
+        id: 'bile_spitter', biome: 'flesh', weight: 30,
+        base: { name: 'Bile Spitter', icon: '🤮', color: '#bef264', ai: 'ranged', hp: 58, atk: 15, def: 3, xp: 130 },
+        onShot(g, e, victim) {
+            if (!g.zones) g.zones = [];
+            g.zones = g.zones.filter(z => !(z.acid && z.x === victim.x && z.y === victim.y));
+            g.zones.push({ x: victim.x, y: victim.y, r: 0, turns: 4, dmg: 0, acid: true, born: g.player.turnNo || 0, source: e.name });
+        },
+    },
+];

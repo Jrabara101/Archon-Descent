@@ -264,7 +264,7 @@ export const companionMethods = {
         for (const e of weapon) if (e.kind === 'bonusVsStatus' && this.hasStatus(enemy, e.status)) raw *= 1 + e.pct / 100;
         const crit = !!opts.forceCrit || Math.random() < (c.crit || 0) / 100;
         if (crit) raw *= 1.5;
-        const dmg = this.applyDamageToEnemy(enemy, raw, { pierce: c.pierce || 0 });
+        const dmg = this.applyDamageToEnemy(enemy, raw, { pierce: c.pierce || 0, by: c });
         enemy.hp -= dmg;
         enemy.aware = true;
         c.lastTarget = enemy;
@@ -328,7 +328,7 @@ export const companionMethods = {
         if (attacker && !attacker.dying && attacker.hp > 0) {
             const thorns = sum(effs.filter(e => e.kind === 'thorns'), 'pct');
             if (thorns > 0) {
-                const ret = this.applyDamageToEnemy(attacker, Math.max(1, Math.floor(dmg * thorns / 100)));
+                const ret = this.applyDamageToEnemy(attacker, Math.max(1, Math.floor(dmg * thorns / 100)), { world: true });
                 attacker.hp -= ret;
                 this.triggerHitFlash(attacker);
                 this.spawnDamageNumber(attacker.x, attacker.y, `-${ret}`, '#facc15');
@@ -339,7 +339,7 @@ export const companionMethods = {
         }
         // Titan Wall: the golem hands back a share of what it took
         if (c.reflect > 0 && attacker && !attacker.dying && attacker.hp > 0 && dmg > 0) {
-            const ret = this.applyDamageToEnemy(attacker, Math.max(1, Math.floor(dmg * c.reflect / 100)));
+            const ret = this.applyDamageToEnemy(attacker, Math.max(1, Math.floor(dmg * c.reflect / 100)), { world: true });
             attacker.hp -= ret;
             this.triggerHitFlash(attacker);
             this.spawnDamageNumber(attacker.x, attacker.y, `-${ret}`, '#a8b59a');

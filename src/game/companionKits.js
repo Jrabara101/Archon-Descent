@@ -40,7 +40,7 @@ export const companionKitMethods = {
             const mates = this.enemies.filter(e => e !== enemy && !e.dying && e.hp > 0 && cheb(e, enemy) === 1);
             const victim = mates[Math.floor(Math.random() * mates.length)];
             if (victim) {
-                const dmg = this.applyDamageToEnemy(victim, this.enemyAttackPower(enemy));
+                const dmg = this.applyDamageToEnemy(victim, this.enemyAttackPower(enemy), { world: true });
                 victim.hp -= dmg;
                 if (victim.hp <= 0) victim.killedBy = blind.source || enemy.name; // reaped by checkEnemyDeaths after the enemy phase
                 victim.aware = true;

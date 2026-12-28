@@ -1,6 +1,6 @@
 // The Maw: drags you in and feeds on living flesh. Fire takes its floor away.
 import { TILE } from '../terrain.js';
-import { DIRS8, allCanStep, cheb, holdsStill, key, layTiles, moveTo, occupied, partyOf, pillars, solidAt } from './shared.js';
+import { DIRS8, allCanStep, cheb, dragTo, holdsStill, key, layTiles, occupied, partyOf, pillars, solidAt } from './shared.js';
 
 const REACH = 8;
 const DRAG = [3, 5];          // tiles, by phase
@@ -25,17 +25,10 @@ function patchAt(g, x, y, limit = 60) {
     return queue.map(t => key(t.x, t.y));
 }
 
-// Drag one actor along the line to the Maw. It stops before anything solid, a chasm or someone else.
+// Drag one actor in; in phase 2 the floor it crossed turns to flesh.
 function drag(g, boss, actor) {
-    const from = { x: actor.x, y: actor.y }, passed = [];
-    let at = from;
-    for (const t of g.traceLine(from.x, from.y, boss.x, boss.y).slice(0, DRAG[boss.phase >= 2 ? 1 : 0])) {
-        if (solidAt(g, t.x, t.y) || g.map[t.y][t.x] === TILE.CHASM || occupied(g, t.x, t.y, actor)) break;
-        passed.push(at); at = t;
-    }
-    if (at === from) return;
-    moveTo(g, actor, at.x, at.y);
-    if (boss.phase >= 2) layTiles(g, boss, passed, TILE.FLESH, FLESH_CAP);
+    const passed = dragTo(g, boss, actor, DRAG[boss.phase >= 2 ? 1 : 0]);
+    if (passed.length && boss.phase >= 2) layTiles(g, boss, passed, TILE.FLESH, FLESH_CAP);
 }
 
 function spit(g, boss) {

@@ -1,0 +1,30 @@
+// Stage 4B Task 5: Flesh Pits enemies. Usage: node tests/foeFlesh.mjs [url]
+import { openFoes } from './foeArena.mjs';
+const { page, check, done } = await openFoes(process.argv[2]);
+const J = JSON.stringify;
+const r = await page.evaluate(() => {
+    const out = {}; let g, e, p, hp;
+    const set = (id, at, o = {}, x = {}) => { g = window.__room({ biome: 'flesh', ...o }); p = g.player; e = window.__new(id, ...at, x); };
+    set('gorger', [21, 20], {}, { hp: 500 }); g.map[20][21] = 27; window.__turn(1); out.on = e.hp - 500;
+    set('gorger', [21, 20], {}, { hp: 500 }); window.__turn(1); out.off = e.hp - 500;
+    set('tendril', [24, 20]); window.__turn(1); const m = window.__marks(); hp = p.hp; window.__turn(1); out.pull = { m: m.length, lost: hp - p.hp, at: [p.x, p.y], self: [e.x, e.y] };
+    set('tendril', [24, 20]); window.__turn(1); window.__put(p, 20, 21); hp = p.hp; g.processEnemyAI = () => {}; window.__turn(1); delete g.processEnemyAI; out.side = [hp - p.hp, p.x, p.y];
+    set('tendril', [28, 20]); window.__turn(8); out.stay = [e.x, e.y, window.__marks().length];
+    set('tendril', [21, 20]); hp = p.hp; window.__turn(1); out.near = hp - p.hp;
+    set('tendril', [28, 20]); e.aware = false; e.search = { x: 20, y: 20, turns: 5 }; p.x = 12; window.__turn(3); out.search = [e.x, e.y];
+    set('tendril', [24, 20]); g.map[20][22] = 11; window.__turn(2); out.chasm = [p.x, p.y];
+    set('bile_spitter', [24, 20]); window.__turn(1, 0.6); const acid = g.zones.filter(z => z.acid).map(z => [z.x, z.y]); window.__kill(e); hp = p.hp; window.__turn(1); const stay = hp - p.hp; window.__put(p, 20, 21); hp = p.hp; window.__turn(1); out.acid = { acid, stay, moved: hp - p.hp }; window.__turn(3); out.acid.left = g.zones.length;
+    set('bile_spitter', [24, 20]); window.__turn(1, 0.6); const mate = window.__foe(20, 21); g.zones.forEach(z => { z.y = 21; }); window.__turn(1, 0.6); out.mate = 500 - mate.hp;
+    out.info = (() => { set('bile_spitter', [24, 20]); window.__turn(1, 0.6); return g.tileInfoAt(20, 20); })();
+    return out;
+});
+check('a Gorger regains 10% a turn on flesh, nothing off it', r.on === 100 && r.off === 0, r);
+check('a Tendril marks a line, then pulls you beside it', r.pull.m === 4 && r.pull.lost > 0 && J(r.pull.at) === J([23, 20]) && J(r.pull.self) === J([24, 20]), r.pull);
+check('stepping off the line avoids the pull', J(r.side) === J([0, 20, 21]), r.side);
+check('it never moves, and reaches only 4 tiles', J(r.stay) === J([28, 20, 0]) && J(r.search) === J([28, 20]), r);
+check('beside you it strikes', r.near > 0, r.near);
+check('it never drags anyone over a chasm', J(r.chasm) === J([20, 20]), r.chasm);
+check('a Bile Spitter leaves acid that hurts only who stays', J(r.acid.acid) === J([[20, 20]]) && r.acid.stay > 0 && r.acid.moved === 0 && r.acid.left === 0, r.acid);
+check('acid spares its own side', r.mate === 0, r.mate);
+check('acid can be inspected', r.info && /acid/i.test(r.info.name), r.info);
+await done();

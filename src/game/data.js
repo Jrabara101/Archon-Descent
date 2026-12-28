@@ -249,7 +249,27 @@ export const BESTIARY_DB = {
     fallen_saint: { name: 'The Fallen Saint', icon: '😇', newBiome: true, lore: 'It still gives the evening blessing, though the light it raises now burns the faithful. The arms of the light turn, and there is always room between them.' },
     prism_tyrant: { name: 'Prism Tyrant', icon: '💎', newBiome: true, lore: 'It has never looked at anything directly. Break the crystals it sees through and it is nearly blind.' },
     storm_herald: { name: 'Storm Herald', icon: '🌩️', newBiome: true, lore: 'It writes its message on the floor before it speaks. When it has finished shouting, it has no breath left to defend itself.' },
-    the_maw: { name: 'The Maw', icon: '👄', newBiome: true, lore: 'The Pits have one appetite, and this is where it opens. It feeds through the floor, and the floor burns.' }
+    the_maw: { name: 'The Maw', icon: '👄', newBiome: true, lore: 'The Pits have one appetite, and this is where it opens. It feeds through the floor, and the floor burns.' },
+    ice_runner: { name: 'Ice Runner', icon: '🐺', newBiome: true, lore: 'It learned to hunt where nothing can stop. It lines you up, lowers its head and lets the floor do the rest. Be somewhere else when it arrives.' },
+    hail_slinger: { name: 'Hail Slinger', icon: '🌨️', newBiome: true, lore: 'It keeps a pouch of the coldest stones in the Vaults. A hit steals the warmth from your legs, so put a wall between you.' },
+    shiver_wisp: { name: 'Shiver Wisp', icon: '❄️', newBiome: true, lore: 'A breath that froze before it was finished. End it at arm\'s length and you will wear the rest of it.' },
+    spore_shambler: { name: 'Spore Shambler', icon: '🍄', newBiome: true, lore: 'Whatever it was, the Hollows have been wearing it for years. When it falls, something fatter grows in its place.' },
+    myconid_mender: { name: 'Myconid Mender', icon: '🌿', newBiome: true, lore: 'It stitches the others back together with thread as thin as breath. Nothing here stays dead while it is busy.' },
+    rootsnare: { name: 'Rootsnare', icon: '🌱', newBiome: true, lore: 'It listens through the soil for a footstep, then closes. The ground stirs first. Move when it does.' },
+    lantern_acolyte: { name: 'Lantern Acolyte', icon: '🏮', newBiome: true, lore: 'It carries the last light of the cathedral and lends it to the unworthy. One blow puts out the glow; the next one counts.' },
+    penitent: { name: 'Penitent', icon: '🙏', newBiome: true, lore: 'It believes every wound is owed. The more it has been given, the more it gives back.' },
+    censer_knight: { name: 'Censer Knight', icon: '⚱️', newBiome: true, lore: 'The censer swings wide and burning, and it has never once looked behind itself.' },
+    shardling: { name: 'Shardling', icon: '🔷', newBiome: true, lore: 'Break it and there are two. They are smaller, and they are not grateful.' },
+    mirror_wraith: { name: 'Mirror Wraith', icon: '🪞', newBiome: true, lore: 'When its surface catches the light, it shows you your own attack coming back. Come close, or wait for it to dim.' },
+    facet_archer: { name: 'Facet Archer', icon: '🏹', newBiome: true, lore: 'It does not aim at you. It aims at the crystal that is aiming at you.' },
+    spark_hound: { name: 'Spark Hound', icon: '🐕', newBiome: true, lore: 'It runs through things. The line it means to take crackles a moment before it does.' },
+    stormcaller: { name: 'Stormcaller', icon: '🌩️', newBiome: true, lore: 'It calls the bolt to where you are standing, and it is always a little late. Keep it that way.' },
+    rod_golem: { name: 'Rod Golem', icon: '🗼', newBiome: true, lore: 'The Spire built it to be struck so that nothing else would be. It hums when it is full.' },
+    gorger: { name: 'Gorger', icon: '🐗', newBiome: true, lore: 'It eats where it stands, and where it stands is alive. Lead it onto bare stone and it starves like anything else.' },
+    tendril: { name: 'Tendril', icon: '🦑', newBiome: true, lore: 'It cannot come to you. It has made its peace with that, and it has a very long reach.' },
+    bile_spitter: { name: 'Bile Spitter', icon: '🤮', newBiome: true, lore: 'The Pits taught it to soften its food first. Do not stand in what it leaves.' },
+    cinder_imp: { name: 'Cinder Imp', icon: '😈', newBiome: true, lore: 'It has burned everything it was given and is delighted to find you standing in oil.' },
+    bellows_smith: { name: 'Bellows Smith', icon: '⚒️', newBiome: true, lore: 'It works the air as others work iron, and everything near it burns hotter. Quiet the bellows first.' }
 };
 
 // Bestiary keys to show: entries of the new biomes stay out while the biomes are hidden, unless already met.

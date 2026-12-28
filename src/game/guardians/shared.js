@@ -75,6 +75,19 @@ export function moveTo(g, actor, x, y) {
     g.enterTile(actor);
 }
 
+// Drag an actor along the line to `by`, up to `max` tiles. It stops before anything solid, a chasm or someone else.
+// Returns the tiles it passed over.
+export function dragTo(g, by, actor, max) {
+    const passed = [];
+    let at = { x: actor.x, y: actor.y };
+    for (const t of g.traceLine(actor.x, actor.y, by.x, by.y).slice(0, max)) {
+        if (solidAt(g, t.x, t.y) || g.map[t.y][t.x] === TILE.CHASM || occupied(g, t.x, t.y, actor)) break;
+        passed.push(at); at = t;
+    }
+    if (passed.length) moveTo(g, actor, at.x, at.y);
+    return passed;
+}
+
 // The arena's pillars (crates and barrels), in order around the ring.
 export function pillars(g, cx, cy) {
     return g.destructibles.filter(d => d.type === 'crate' || d.type === 'barrel')

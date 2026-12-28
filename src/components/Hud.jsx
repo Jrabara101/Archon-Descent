@@ -10,7 +10,7 @@ import { ENCHANT_MAP } from '../game/anvilData.js';
 
 const CD_RING = 2 * Math.PI * 19.5;
 const HUD_COLLAPSED_KEY = 'archonDescent_hudCollapsed';
-const STATUS_LABEL = { burn: '🔥 Burning', poison: '☠️ Poisoned', chill: '❄️ Chilled', stun: '💫 Stunned', immune: '✨ Immune', titan_wall: '🗿 Titan Wall', bone_armor: '🦴 Bone Armor', cursed: '🕸️ Cursed', bleed: '🩸 Bleeding' };
+const STATUS_LABEL = { burn: '🔥 Burning', poison: '☠️ Poisoned', chill: '❄️ Chilled', stun: '💫 Stunned', immune: '✨ Immune', titan_wall: '🗿 Titan Wall', bone_armor: '🦴 Bone Armor', cursed: '🕸️ Cursed', bleed: '🩸 Bleeding', root: '🌱 Rooted' };
 
 function LockGlyph() {
     return (

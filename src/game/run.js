@@ -589,7 +589,7 @@ export const runMethods = {
             unstableFloor: this.unstableFloor, unstableTimer: this.unstableTimer, routeModifier: this.routeModifier,
             floorType: this.floorType || null, floorState: this.floorState || {}, recentFloors: this.recentFloors || [], pendingFloorType: this.pendingFloorType || null, floorLog: this.floorLog || [],
             biomePath: this.biomePath,
-            telegraphs: this.enemies.some(e => guardianOf(e)) ? this.telegraphs : undefined, // closing the game never cancels a guardian's warned attack
+            telegraphs: this.enemies.some(e => guardianOf(e)) || this.telegraphs.some(t => t.owner) ? this.telegraphs : undefined, // closing the game never cancels a guardian's warned attack
             dailyMode: this.dailyMode, dailyKey: this.dailyKey, dailySeed: this.dailySeed,
             activeMutators: this.activeMutators, activeBounty: this.activeBounty,
             phoenixUsed: this.phoenixUsed, luckyCounter: this.luckyCounter || 0, momentumReady: !!this.momentumReady, seenRelicSynergies: this.seenRelicSynergies,

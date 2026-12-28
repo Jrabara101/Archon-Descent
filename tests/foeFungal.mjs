@@ -1,0 +1,36 @@
+// Stage 4B Task 3: Fungal and Hallowed enemies. Usage: node tests/foeFungal.mjs [url]
+import { openFoes } from './foeArena.mjs';
+const { page, check, done } = await openFoes(process.argv[2]);
+const J = JSON.stringify;
+const r = await page.evaluate(() => {
+    const out = {}; let g, e, p, hp;
+    const set = (id, at, o = {}) => { g = window.__room({ biome: 'fungal', ...o }); p = g.player; e = window.__new(id, ...at); };
+    set('spore_shambler', [22, 20]); window.__kill(e); out.cap = g.destructibles.map(d => [d.type, d.x, d.y, !!d.flammable]); g.executeTurn(1, 0); out.burst = g.zones.some(z => z.poisonCloud);
+    set('spore_shambler', [23, 20]); g.stairs = { x: 24, y: 20 }; g.map[20][24] = 3; window.__kill(e); out.capStairs = g.destructibles.length;
+    set('myconid_mender', [26, 20]); let a = window.__foe(25, 20, { hp: 400, maxHp: 1000 }), b = window.__foe(26, 21, { hp: 700, maxHp: 1000 }); window.__turn(1); out.mend = [a.hp, b.hp]; window.__turn(2); out.mend.push(a.hp); window.__turn(1); out.mend.push(a.hp);
+    set('myconid_mender', [26, 20]); a = window.__foe(25, 20, { hp: 400, maxHp: 1000, isBoss: true, phase: 2, ai: 'telegraph' }); b = window.__new('myconid_mender', 27, 20, { hp: 300 }); window.__turn(1); out.no = [a.hp, b.hp];
+    set('myconid_mender', [21, 20]); hp = p.hp; window.__turn(1); out.alone = hp - p.hp;
+    set('rootsnare', [24, 20]); window.__turn(1); const m = window.__marks(); hp = p.hp; window.__turn(1); out.root = { m, lost: hp - p.hp, on: window.__has(p, 'root') }; g.executeTurn(-1, 0); out.root.held = [p.x, p.y]; g.executeTurn(-1, 0); out.root.free = [p.x, p.y];
+    set('rootsnare', [24, 20]); window.__turn(2); const near = window.__foe(20, 19); g.executeTurn(0, -1); out.rootHit = near.hp < 500;
+    set('rootsnare', [25, 20], { hero: [28, 28] }); const c = window.__wolf(20, 20); g.pickEnemyTarget = () => c; window.__turn(1); window.__put(c, 20, 20); window.__turn(1); out.rootComp = c.statuses.map(s => s.type); delete g.pickEnemyTarget;
+    set('lantern_acolyte', [26, 20], { biome: 'hallowed' }); a = window.__foe(25, 20); window.__turn(1); out.ward = [a.wardCharge, g.applyDamageToEnemy(a, 50), g.applyDamageToEnemy(a, 50) > 0];
+    set('lantern_acolyte', [26, 20]); a = window.__foe(25, 20, { isBoss: true, ai: 'telegraph', phase: 2 }); b = window.__new('lantern_acolyte', 27, 20); window.__turn(1); out.noWard = [a.wardCharge, b.wardCharge, e.wardCharge];
+    set('penitent', [26, 20]); out.pen = [1000, 500, 1].map(h => { e.hp = h; return Math.round(g.enemyAttackPower(e)); });
+    set('censer_knight', [21, 20]); window.__turn(1); const arc = window.__marks(); hp = p.hp; window.__turn(1); out.arc = { arc, lost: hp - p.hp, burn: window.__has(p, 'burn') };
+    set('censer_knight', [21, 20]); window.__turn(1); window.__put(p, 22, 20); hp = p.hp; window.__put(e, 21, 20); g.processEnemyAI = () => {}; window.__turn(1); delete g.processEnemyAI; out.behind = hp - p.hp;
+    return out;
+});
+check('a Spore Shambler leaves a puffcap that bursts as you step beside it', J(r.cap) === J([['puffcap', 22, 20, true]]) && r.burst, r);
+check('but never beside the stairs', r.capStairs === 0, r.capStairs);
+check('a Mender heals the most hurt ally by 20%, every third turn', J(r.mend) === J([600, 700, 600, 800]), r.mend);
+check('it never heals a guardian or another Mender', J(r.no) === J([400, 300]), r.no);
+check('with nobody to heal it fights', r.alone > 0, r.alone);
+check('a Rootsnare marks your tile, then holds you for one step', J(r.root.m) === J([[20, 20]]) && r.root.lost > 0 && r.root.on && J(r.root.held) === J([20, 20]) && J(r.root.free) === J([19, 20]), r.root);
+check('a rooted hero can still attack', r.rootHit, r);
+check('companions are slowed instead', r.rootComp.includes('chill') && !r.rootComp.includes('root'), r.rootComp);
+check('a Lantern Acolyte\'s ward swallows one hit', r.ward[0] === 1 && r.ward[1] === 0 && r.ward[2], r.ward);
+check('no ward for guardians, acolytes or itself', J(r.noWard) === J([0, 0, 0]), r.noWard);
+check('a Penitent hits up to 60% harder as it is hurt', J(r.pen) === J([100, 130, 160]), r.pen);
+check('a Censer Knight sweeps five tiles and burns', r.arc.arc.length === 5 && r.arc.lost > 0 && r.arc.burn, r.arc);
+check('standing behind it is safe', r.behind === 0, r.behind);
+await done();

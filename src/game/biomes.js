@@ -9,18 +9,18 @@ import { mulberry32 } from './data.js';
 export const TIER_FLOORS = 5;
 const PATH_SALT = 0x6b10e5;
 
-// roster: whose enemies stand in until the biome gets its own (stage 4B). guardianKin: whose guardian holds the gate.
+// roster: whose enemies live here (new biomes: src/game/foes). guardianKin: whose guardian holds the gate.
 // favours: floor types that roll twice as often here.
 export const BIOMES = {
     catacombs: { name: 'Catacombs', tier: 0, hazard: 'spikes', hazardText: 'Spike traps rise and fall underfoot.', look: 'Cold stone and old bones', guardian: 'Bone Colossus', roster: 'catacombs', guardianKin: 'catacombs', favours: ['labyrinth'] },
     forges: { name: 'Forges', tier: 1, hazard: 'lava', hazardText: 'Lava burns anyone who crosses it.', look: 'Black iron and molten light', guardian: 'Molten Behemoth', roster: 'forges', guardianKin: 'forges', favours: ['rails', 'collapse'] },
-    frostbound: { name: 'Frostbound Vaults', tier: 1, hazard: 'ice', hazardText: 'Slick ice slides you until something stops you.', look: 'Pale ice and frozen halls', guardian: 'Rime Warden', roster: 'forges', guardianKin: 'frostbound', favours: ['span'] },
+    frostbound: { name: 'Frostbound Vaults', tier: 1, hazard: 'ice', hazardText: 'Slick ice slides you until something stops you.', look: 'Pale ice and frozen halls', guardian: 'Rime Warden', roster: 'frostbound', guardianKin: 'frostbound', favours: ['span'] },
     drowned: { name: 'Drowned Depths', tier: 2, hazard: 'current', hazardText: 'Currents carry you along their arrows.', look: 'Green water and sunken stone', guardian: 'Tidemother', roster: 'drowned', guardianKin: 'drowned', favours: ['tide'] },
-    fungal: { name: 'Fungal Hollows', tier: 2, hazard: 'puffcap', hazardText: 'Puffcaps burst into poison when you step beside them.', look: 'Glowing mushrooms and wet earth', guardian: 'Mother Mycelia', roster: 'drowned', guardianKin: 'fungal', favours: ['spores'] },
-    hallowed: { name: 'Hallowed Ruin', tier: 3, hazard: 'beam', hazardText: 'Beams of light burn whoever stands in them.', look: 'A broken cathedral of pale stone', guardian: 'The Fallen Saint', roster: 'void', guardianKin: 'hallowed', favours: ['sanctum', 'keep'] },
-    prism: { name: 'Prism Deep', tier: 3, hazard: 'crystal', hazardText: 'Crystals bounce arrows and fireballs around corners.', look: 'Violet caves full of crystal', guardian: 'Prism Tyrant', roster: 'void', guardianKin: 'prism', favours: ['rift'] },
-    storm: { name: 'Storm Spire', tier: 4, hazard: 'charged', hazardText: 'Charged floor arcs with lightning every few turns.', look: 'Iron walls under a storm', guardian: 'Storm Herald', roster: 'void', guardianKin: 'storm', favours: ['collapse', 'rails'] },
-    flesh: { name: 'Flesh Pits', tier: 4, hazard: 'flesh', hazardText: 'Pulsing flesh heals the enemies standing on it.', look: 'Living walls that breathe', guardian: 'The Maw', roster: 'drowned', guardianKin: 'flesh', favours: ['hunt'] },
+    fungal: { name: 'Fungal Hollows', tier: 2, hazard: 'puffcap', hazardText: 'Puffcaps burst into poison when you step beside them.', look: 'Glowing mushrooms and wet earth', guardian: 'Mother Mycelia', roster: 'fungal', guardianKin: 'fungal', favours: ['spores'] },
+    hallowed: { name: 'Hallowed Ruin', tier: 3, hazard: 'beam', hazardText: 'Beams of light burn whoever stands in them.', look: 'A broken cathedral of pale stone', guardian: 'The Fallen Saint', roster: 'hallowed', guardianKin: 'hallowed', favours: ['sanctum', 'keep'] },
+    prism: { name: 'Prism Deep', tier: 3, hazard: 'crystal', hazardText: 'Crystals bounce arrows and fireballs around corners.', look: 'Violet caves full of crystal', guardian: 'Prism Tyrant', roster: 'prism', guardianKin: 'prism', favours: ['rift'] },
+    storm: { name: 'Storm Spire', tier: 4, hazard: 'charged', hazardText: 'Charged floor arcs with lightning every few turns.', look: 'Iron walls under a storm', guardian: 'Storm Herald', roster: 'storm', guardianKin: 'storm', favours: ['collapse', 'rails'] },
+    flesh: { name: 'Flesh Pits', tier: 4, hazard: 'flesh', hazardText: 'Pulsing flesh heals the enemies standing on it.', look: 'Living walls that breathe', guardian: 'The Maw', roster: 'flesh', guardianKin: 'flesh', favours: ['hunt'] },
     void: { name: 'Void', tier: 5, hazard: 'web', hazardText: 'Webs slow anyone caught in them.', look: 'Starless dark', guardian: 'Void Archon Prime', roster: 'void', guardianKin: 'void', favours: ['rift', 'hunt'] },
 };
 

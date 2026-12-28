@@ -1,0 +1,36 @@
+// Stage 4B Task 4: Prism and Storm enemies. Usage: node tests/foePrism.mjs [url]
+import { openFoes } from './foeArena.mjs';
+const { page, check, done } = await openFoes(process.argv[2]);
+const J = JSON.stringify;
+const r = await page.evaluate(() => {
+    const out = {}; let g, e, p, hp;
+    const set = (id, at, o = {}, x = {}) => { g = window.__room({ biome: 'prism', ...o }); p = g.player; e = window.__new(id, ...at, x); };
+    set('shardling', [23, 20]); window.__kill(e); let kids = g.enemies.filter(k => !k.dying); out.split = kids.map(k => [k.maxHp, k.atk, k.elite]); out.stack = new Set(kids.map(k => k.x + ',' + k.y)).size; const loot = g.itemsOnGround.length; kids.forEach(window.__kill); out.again = g.enemies.filter(k => !k.dying).length; out.loot = g.itemsOnGround.length - loot;
+    set('shardling', [13, 10], { rows: ['....'], hero: [12, 10] }); window.__put(p, 12, 10); window.__kill(e); kids = g.enemies.filter(k => !k.dying); out.tight = [kids.length, kids.every(k => g.map[k.y][k.x] === 1 && !(k.x === p.x && k.y === p.y))];
+    set('mirror_wraith', [26, 20]); g.runEnemyAction = () => {}; const seq = []; for (let i = 0; i < 10; i++) { window.__turn(1); seq.push(e.fs.glint ? 1 : 0); } out.seq = seq.join('');
+    while (!e.fs.glint) window.__turn(1); hp = p.hp; out.far = [g.applyDamageToEnemy(e, 100), hp - p.hp]; hp = p.hp; out.far.push(g.applyDamageToEnemy(e, 100), hp - p.hp); 
+    p.turnNo++; hp = p.hp; const c = window.__wolf(25, 20); out.comp = [g.applyDamageToEnemy(e, 100, { by: c }) > 0, hp - p.hp]; out.trap = [g.applyDamageToEnemy(e, 100, { world: true }) > 0, hp - p.hp]; window.__put(p, 25, 21); out.near = g.applyDamageToEnemy(e, 100) > 0; delete g.runEnemyAction;
+    set('mirror_wraith', [25, 20], { cls: 'ranger' }); e.fs = { glint: true, t: 3 }; hp = p.hp; g.rangerShoot(e); out.shot = [1000 - e.hp, hp - p.hp > 0];
+    const bounced = id => { set(id, [24, 14], { rows: window.__open }); for (let y = 15; y < 20; y++) for (let x = 11; x < 24; x++) g.map[y][x] = 0; g.map[14][20] = 1; e.ai = 'ranged'; g.shotPath = () => ({ clear: false, via: { x: 24, y: 20 } }); g.damagePlayer = d => { out['b_' + id] = d; return d; }; try { window.__rand(0.6, () => g.runEnemyAction(e)); } finally { delete g.damagePlayer; delete g.shotPath; } };
+    g.crystals = () => [{}]; bounced('facet_archer'); bounced('hail_slinger'); delete g.crystals;
+    set('spark_hound', [23, 20], { biome: 'storm' }); window.__turn(1); const l = window.__marks(); hp = p.hp; window.__turn(1); out.dash = { n: l.length, lost: hp - p.hp, at: [e.x, e.y] };
+    set('spark_hound', [23, 20], { biome: 'storm' }); window.__turn(1); window.__put(p, 20, 21); hp = p.hp; g.processEnemyAI = () => {}; window.__turn(1); delete g.processEnemyAI; out.side = hp - p.hp;
+    set('stormcaller', [25, 20], { biome: 'storm' }); window.__turn(5); out.stay = [e.x, e.y];
+    set('rod_golem', [21, 20], { biome: 'storm' }); window.__turn(1); const n = window.__marks().length, left = g.telegraphs[0] && g.telegraphs[0].turnsLeft; hp = p.hp; window.__turn(1); const mid = hp - p.hp; window.__turn(1); out.golem = { n, left, mid, lost: hp - p.hp };
+    set('rod_golem', [21, 20], { biome: 'storm' }); window.__turn(1); window.__put(p, 18, 20); hp = p.hp; g.processEnemyAI = () => {}; window.__turn(2); delete g.processEnemyAI; out.back = hp - p.hp;
+    return out;
+});
+check('a Shardling splits into two weaker splinters', J(r.split) === J([[350, 60, false], [350, 60, false]]) && r.stack === 2, r.split);
+check('splinters do not split or drop loot', r.again === 0 && r.loot === 0, r);
+check('in tight ground they still land on free floor', r.tight[0] >= 1 && r.tight[1], r.tight);
+check('a Mirror Wraith glints two turns in five', /^(?:0*11)(?:00011)/.test(r.seq), r.seq);
+check('while glinting it returns a distant attack, once a turn', r.far[0] === 0 && r.far[1] > 0 && r.far[2] === 0 && r.far[3] === 0, r.far);
+check('companions beside it and traps are not reflected; nor are you up close', r.comp[0] && r.comp[1] === 0 && r.trap[0] && r.trap[1] === 0 && r.near, r);
+check('an arrow comes back', r.shot[0] === 0 && r.shot[1], r.shot);
+check('a Facet Archer\'s bounced shot keeps its power', r.b_facet_archer > r.b_hail_slinger * 1.2, r);
+check('a Spark Hound dashes through its line', r.dash.n === 5 && r.dash.lost > 0 && J(r.dash.at) === J([18, 20]), r.dash);
+check('and misses who sidesteps', r.side === 0, r.side);
+check('a Stormcaller keeps its distance', J(r.stay) === J([25, 20]), r.stay);
+check('a Rod Golem warns for two turns, then shocks all within two tiles', r.golem.n === 24 && r.golem.left === 2 && r.golem.mid === 0 && r.golem.lost > 0, r.golem);
+check('backing off avoids it', r.back === 0, r.back);
+await done();

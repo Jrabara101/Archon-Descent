@@ -1,0 +1,36 @@
+// Stage 4B Task 2: Frostbound and Forges enemies. Usage: node tests/foeFrost.mjs [url]
+import { openFoes } from './foeArena.mjs';
+const { page, check, done } = await openFoes(process.argv[2]);
+const J = JSON.stringify;
+const r = await page.evaluate(() => {
+    const out = {}; let g, e, p, hp;
+    const set = (id, at, o = {}) => { g = window.__room({ biome: 'frostbound', ...o }); p = g.player; e = window.__new(id, ...at); };
+    set('ice_runner', [24, 20]); window.__turn(1); const line = window.__marks(); hp = p.hp; window.__turn(1); out.ram = { line, lost: hp - p.hp, at: [e.x, e.y] };
+    set('ice_runner', [24, 20]); window.__turn(1); window.__put(p, 20, 19); hp = p.hp; window.__turn(1); out.miss = { lost: hp - p.hp, at: [e.x, e.y] };
+    set('ice_runner', [26, 20]); window.__turn(1); const far = window.__marks().length;
+    set('ice_runner', [26, 20]); for (let x = 21; x < 26; x++) g.map[20][x] = 19; window.__turn(1); out.reach = { far, ice: window.__marks().length };
+    set('ice_runner', [23, 21]); window.__turn(1); out.skew = window.__marks().length;
+    set('ice_runner', [24, 20]); g.placeDestructible(22, 20, 'crate'); window.__turn(1); out.wall = window.__marks().length;
+    set('ice_runner', [24, 20]); g.map[20][22] = 11; window.__turn(1); out.chasm = window.__marks().length;
+    set('ice_runner', [23, 20]); g.map[20][24] = 19; g.enterTile(Object.assign(e, { x: 24 }), { from: { x: 23, y: 20 } }); out.native = e.x;
+    set('hail_slinger', [24, 20]); hp = p.hp; window.__turn(1, 0.2); out.hail = { lost: hp - p.hp, chill: window.__has(p, 'chill') };
+    set('shiver_wisp', [21, 20]); window.__kill(e); out.wisp = { chill: window.__has(p, 'chill'), ice: window.__tiles(19).length, hero: g.map[20][20] };
+    set('shiver_wisp', [23, 20]); window.__kill(e); out.wispFar = window.__has(p, 'chill');
+    set('shiver_wisp', [14, 10], { rows: ['..........'], hero: [18, 10] }); window.__kill(e); out.hall = window.__tiles(19).length;
+    set('shiver_wisp', [24, 20]); g.map[20][25] = 3; g.stairs = { x: 25, y: 20 }; window.__kill(e); out.stairs = window.__tiles(19).filter(([x, y]) => Math.max(Math.abs(x - 25), Math.abs(y - 20)) <= 1).length;
+    set('cinder_imp', [24, 20], { biome: 'forges' }); g.map[20][20] = 22; g.map[20][19] = 22; window.__turn(1, 0.6); out.imp = { burn: window.__has(p, 'burn'), oil: window.__tiles(22).length, fire: g.zones.filter(z => z.wildfire).length };
+    set('bellows_smith', [26, 20], { biome: 'forges' }); const a = window.__foe(24, 20, { atk: 100 }), b = window.__foe(15, 15, { atk: 100 }), s2 = window.__new('bellows_smith', 25, 21), boss = window.__foe(25, 19, { atk: 100, isBoss: true });
+    out.smith = [a, b, e, boss].map(k => g.enemyAttackPower(k)); window.__kill(e); window.__kill(s2); out.smith.push(g.enemyAttackPower(a));
+    return out;
+});
+check('the Ice Runner marks a 4-tile line and rams along it', r.ram.line.length === 4 && r.ram.lost > 0 && J(r.ram.at) === J([21, 20]), r.ram);
+check('stepping out of the line avoids it, and it runs past', r.miss.lost === 0 && J(r.miss.at) === J([20, 20]), r.miss);
+check('ice carries it further', r.reach.far === 0 && r.reach.ice === 7, r.reach);
+check('it needs a straight, open line with no chasm', r.skew === 0 && r.wall === 0 && r.chasm === 0, r);
+check('natives keep their footing on ice', r.native === 24, r.native);
+check('a Hail Slinger\'s hit chills', r.hail.lost > 0 && r.hail.chill, r.hail);
+check('a Shiver Wisp bursts into ice and chills who is near', r.wisp.chill && r.wisp.ice === 8 && r.wisp.hero === 1 && !r.wispFar, r.wisp);
+check('its ice never fills a corridor or the ground by the stairs', r.hall === 0 && r.stairs === 0, r);
+check('a Cinder Imp burns you and lights the oil', r.imp.burn && r.imp.oil === 0 && r.imp.fire >= 2, r.imp);
+check('a Bellows Smith drives the others 25% harder, without stacking', J(r.smith) === J([125, 100, 125, 100, 100]), r.smith);
+await done();

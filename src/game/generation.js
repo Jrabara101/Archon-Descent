@@ -2,6 +2,7 @@ import { FLOORS, floorById, rollRandomFloor, RECENT_LIMIT } from './floors/index
 import { TRIALS_DB, BOUNTY_POOL, AFFIX_POOL, AFFIX_NAMES, BOSS_ACT_LORE, LORE_DB, mulberry32, GUARDIAN_INTERVAL } from './data.js';
 import { BIOMES, ALL_BIOMES, BIOME_ORDER, biomeOnPath, tierOf } from './biomes.js';
 import { guardianFor, newGuardianState } from './guardians/index.js';
+import { pickFoe, FOES } from './foes/index.js';
 import { sfx, music } from './audio.js';
 import { AStar } from './astar.js';
 import { shopRng } from './merchantData.js';
@@ -21,6 +22,8 @@ export const ENEMY_TYPE_BASES = {
     void_summoner:   { name: 'Void Summoner', icon: '👁️', color: '#9333ea', ai: 'summoner', hp: 60, atk: 10, def: 0, xp: 100 },
     void_archon:     { name: 'Void Archon', icon: '🐉', color: '#c084fc', ai: 'telegraph', hp: 80, atk: 20, def: 6, xp: 150 },
 };
+
+const FORGE_SHARE = FOES.filter(m => m.biome === 'forges').reduce((s, m) => s + m.weight, 0) / 100;
 
 // Guardians are built from their biome's average enemy (the balance sim's model), then BOSS_MULT
 // (by tier, so both biomes of a tier are equally hard).
@@ -1008,6 +1011,9 @@ export const generationMethods = {
         const b = (BIOMES[this.textures.currentBiome] || BIOMES.catacombs).roster;
         let key = 'goblin_scout';
         let roll = Math.random();
+        // A new biome's own enemies; the Forges gain two while the new biomes are on
+        const biome = this.textures.currentBiome, fresh = biome !== 'forges' || this.newBiomesOn() ? pickFoe(biome, roll) : null;
+        if (biome === 'forges' && this.newBiomesOn() && !fresh) roll = (roll - FORGE_SHARE) / (1 - FORGE_SHARE);
 
         if (b === 'catacombs') {
             if (roll > 0.8) key = 'skeleton_archer';
@@ -1023,7 +1029,8 @@ export const generationMethods = {
             key = roll > 0.6 ? 'void_summoner' : 'void_archon';
         }
 
-        const t = ENEMY_TYPE_BASES[key];
+        if (fresh) key = fresh.id;
+        const t = fresh ? fresh.base : ENEMY_TYPE_BASES[key];
         let { name, icon, color, ai } = t;
         let codexKey = key;
         let { hp, atk, def, xp } = scaleEnemy(t, this.level);
