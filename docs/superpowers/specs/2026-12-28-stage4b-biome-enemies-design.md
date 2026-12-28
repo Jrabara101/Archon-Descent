@@ -21,15 +21,15 @@ HP/ATK/DEF are base values before depth growth. Weight is the spawn share.
 
 | Enemy (id) | ai | HP/ATK/DEF | Wt | Trick |
 |---|---|---|---|---|
-| Ice Runner `ice_runner` | melee | 50/12/0 | 45 | Marks a straight line up to 4 tiles (7 if it crosses ice), rams next turn for 1.1x. Every 8 turns |
-| Hail Slinger `hail_slinger` | ranged | 30/9/0 | 20 | Hits chill 2 turns (15%) |
+| Ice Runner `ice_runner` | melee | 48/12/0 | 50 | Marks a straight line up to 4 tiles (7 if it crosses ice), rams next turn for its full attack. Every 8 turns |
+| Hail Slinger `hail_slinger` | ranged | 30/9/0 | 15 | Hits chill 2 turns (15%) |
 | Shiver Wisp `shiver_wisp` | melee | 46/11/0 | 35 | Death: chills all within 1 for 1 turn, ices the open floor round it |
 | Spore Shambler `spore_shambler` | melee | 72/17/5 | 40 | Death leaves a puffcap |
 | Myconid Mender `myconid_mender` | support | 46/13/2 | 25 | Heals the most hurt foe within 4 for 25% max HP, every 3 turns. Never a guardian or another mender |
 | Rootsnare `rootsnare` | melee | 62/17/4 | 35 | Marks its target's tile within 5: 1.4x and rooted 1 turn. Every 4 turns |
 | Lantern Acolyte `lantern_acolyte` | support | 60/15/3 | 25 | Gives a foe within 5 a one-hit ward, every 3 turns. Never a guardian or another acolyte |
-| Penitent `penitent` | melee | 74/18/3 | 40 | Attack grows with wounds, up to +125% |
-| Censer Knight `censer_knight` | melee | 82/18/6 | 35 | Marks the five tiles in front and to the sides: 2.3x and burning 2 turns. Every 3 turns |
+| Penitent `penitent` | melee | 78/19/3 | 40 | Attack grows with wounds, up to +125% |
+| Censer Knight `censer_knight` | melee | 86/19/6 | 35 | Marks the five tiles in front and to the sides: 2.5x and burning 2 turns. Every 3 turns |
 | Shardling `shardling` | melee | 62/15/3 | 40 | Death: two splinters with 35% of its HP and 60% attack; they don't split or drop loot |
 | Mirror Wraith `mirror_wraith` | melee | 74/16/4 | 30 | Glints 2 turns in 5: attacks from 2+ tiles do nothing and return 30% to the hero, once a turn |
 | Facet Archer `facet_archer` | ranged | 50/14/1 | 30 | Shots off crystals lose no power |

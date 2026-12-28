@@ -21,17 +21,17 @@ export const hallowed = [
     },
     {
         id: 'penitent', biome: 'hallowed', weight: 40,
-        base: { name: 'Penitent', icon: '🙏', color: '#fca5a5', ai: 'melee', hp: 74, atk: 18, def: 3, xp: 130 },
+        base: { name: 'Penitent', icon: '🙏', color: '#fca5a5', ai: 'melee', hp: 78, atk: 19, def: 3, xp: 130 },
         power: (g, e) => 1 + 1.25 * (1 - Math.max(0, e.hp) / e.maxHp),
     },
     {
         id: 'censer_knight', biome: 'hallowed', weight: 35, every: 3,
-        base: { name: 'Censer Knight', icon: '⚱️', color: '#fcd34d', ai: 'melee', hp: 82, atk: 18, def: 6, xp: 145 },
+        base: { name: 'Censer Knight', icon: '⚱️', color: '#fcd34d', ai: 'melee', hp: 86, atk: 19, def: 6, xp: 145 },
         turn(g, e, target, dist) {
             if (dist > 1 || e.fs.cd > 0 || !g.hasClearLine(e.x, e.y, target.x, target.y)) return false;
             const at = RING.findIndex(([dx, dy]) => dx === target.x - e.x && dy === target.y - e.y);
             const arc = [-2, -1, 0, 1, 2].map(i => RING[(at + i + 8) % 8]).map(([dx, dy]) => ({ x: e.x + dx, y: e.y + dy }));
-            return g.foeMark(e, arc, { dmg: g.enemyAttackPower(e) * 2.3, kind: 'light', burn: 2 });
+            return g.foeMark(e, arc, { dmg: g.enemyAttackPower(e) * 2.5, kind: 'light', burn: 2 });
         },
     },
 ];

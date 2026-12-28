@@ -7,13 +7,13 @@ const REACH = 4, ICE_REACH = 7;
 
 export const frost = [
     {
-        id: 'ice_runner', biome: 'frostbound', weight: 45, every: 8,
-        base: { name: 'Ice Runner', icon: '🐺', color: '#7dd3fc', ai: 'melee', hp: 50, atk: 12, def: 0, xp: 48 },
+        id: 'ice_runner', biome: 'frostbound', weight: 50, every: 8,
+        base: { name: 'Ice Runner', icon: '🐺', color: '#7dd3fc', ai: 'melee', hp: 48, atk: 12, def: 0, xp: 48 },
         turn(g, e, target, dist) {
             if (dist < 2 || e.fs.cd > 0) return false;
             const long = runThrough(g, e, target, ICE_REACH), run = long && long.some(t => g.map[t.y][t.x] === TILE.ICE) ? long : runThrough(g, e, target, REACH);
             if (!run) return false;
-            return g.foeMark(e, run, { dmg: g.enemyAttackPower(e) * 1.1, dx: Math.sign(target.x - e.x), dy: Math.sign(target.y - e.y) });
+            return g.foeMark(e, run, { dmg: g.enemyAttackPower(e), dx: Math.sign(target.x - e.x), dy: Math.sign(target.y - e.y) });
         },
         // It runs until something stands in its way
         land(g, e, hit, tiles) {
@@ -22,7 +22,7 @@ export const frost = [
         },
     },
     {
-        id: 'hail_slinger', biome: 'frostbound', weight: 20,
+        id: 'hail_slinger', biome: 'frostbound', weight: 15,
         base: { name: 'Hail Slinger', icon: '🌨️', color: '#bae6fd', ai: 'ranged', hp: 30, atk: 9, def: 0, xp: 44 },
         onShot(g, e, victim) { if (Math.random() < 0.15) g.applyStatus(victim, 'chill', 2); },
     },
