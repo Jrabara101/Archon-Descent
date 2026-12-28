@@ -19,7 +19,7 @@ const sim = ({ page }, classes) => page.evaluate(async ({ classes, N, MISS, IDS 
         g.setStartingLevel(paceLevelAtDepth(lv)); g.allies = []; g.relics = []; g.talents = []; g.transition = null;
         const got = {}; for (let i = 0; i < 200 && Object.keys(got).length < 3; i++) { const it = g.generateProceduralItem('rare'); if (['weapon', 'shield', 'armor', 'accessory'].includes(it.type) && !got[it.type]) got[it.type] = { ...it, uniqueEffect: null, affix: null, element: null, statBonus: gearStatBonus(lv, 1.1) }; }
         Object.assign(g.equipped, got); g.refreshPlayerStats(); g.player.hp = g.player.maxHp;
-        const at = g.enemies.find(e => e.isBoss); g.enemies = []; g.spawnBoss(at.x, at.y, m); const b = g.enemies[0]; if (old) { b.codexKey = 'bone_colossus'; delete b.gs; }
+        const at = g.enemies.find(e => e.isBoss); g.enemies = []; g.spawnBoss(at.x, at.y, old && m.alt ? null : m); const b = g.enemies[0]; if (old && !m.alt) { b.codexKey = 'bone_colossus'; delete b.gs; }
         return b;
     };
     const solid = (x, y) => { const t = g.map[y] && g.map[y][x]; return t === undefined || [0, 3, 4, 6, 9, 10].includes(t); };

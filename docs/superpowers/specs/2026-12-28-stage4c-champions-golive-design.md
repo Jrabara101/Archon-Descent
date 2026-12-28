@@ -20,7 +20,7 @@ Finish the ten biomes and open them to every player. Repeat runs should differ (
 - State is plain JSON on the enemy and survives a reload.
 
 ## Champions
-One per biome. Where a champion spawns today, the first on a floor is the biome's named champion; later ones on the same floor stay "Champion <enemy>". Same multipliers as today's champion (HP x2.5, attack x1.5, DEF +4, XP x3), one random affix, never `swift`. Drops: today's relic and item, with the item at least epic. Each has a Bestiary entry.
+One per biome. Where a champion spawns today, the first on a floor is the biome's named champion; later ones on the same floor stay "Champion <enemy>". Same multipliers as today's champion (HP x2.5, DEF +4, XP x3) but attack x1.6-2.4, set per champion (they are never swift and give up turns to moves you can avoid), two random affixes, never `swift`. Drops: today's relic and item, with the item at least epic. Each has a Bestiary entry.
 
 | Biome | Champion | Signature | Counter |
 |---|---|---|---|
@@ -61,4 +61,4 @@ In Catacombs, Forges, Drowned and Void the guardian is the old one or the altern
 - Release notes and portrait prompts are written. Nothing is pushed, tagged or deployed.
 
 ## Testing
-Test-first for each champion and guardian (fair, broken by stun, reload, counter works), a balance run for each alternate (0.8-1.6x turns, 0.7-1.5x HP lost against the old one) and for champions against today's champion (0.7-1.8x turns, 0.7-1.5x HP lost), random play over all floors, then every suite.
+Test-first for each champion and guardian (fair, broken by stun, reload, counter works), a balance run for each alternate (0.8-1.6x turns, 0.7-1.5x HP lost against the old one) and for champions against today's champion (HP lost at least 0.4x, not 0.7x, from the third biome on: today's champion can take a full-health hero down in one turn there, and the named ones must not copy that; otherwise 0.7-1.8x turns, 0.7-1.5x HP lost), random play over all floors, then every suite.

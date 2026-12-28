@@ -1,36 +1,38 @@
 // Stage 4B Task 7: a scripted hero of each class fights groups of three: a biome's own enemies against the old
 // stand-ins, at the same depth, in the same room with the biome's ground.
-// Usage: node tests/foeBalance.mjs [url] [fights per class, default 40] [share of warnings missed, default 0.2]
+// With 'champions' it is one named champion against today's champion, in all ten biomes.
+// Usage: node tests/foeBalance.mjs [url] [fights per class, default 40] [share of warnings missed, default 0.2] [champions]
 import { openFoes } from './foeArena.mjs';
-const N = Number(process.argv[3]) || 40, MISS = Number(process.argv[4] ?? 0.2);
+const N = Number(process.argv[3]) || 40, MISS = Number(process.argv[4] ?? 0.2), CHAMPS = process.argv[5] === 'champions';
 const kits = await Promise.all([0, 1].map(() => openFoes(process.argv[2])));
 const { check, done } = kits[0];
 
-const sim = ({ page }, classes) => page.evaluate(async ({ classes, N, MISS }) => {
+const sim = ({ page }, classes) => page.evaluate(async ({ classes, N, MISS, CHAMPS }) => {
     const { AStar } = await import('/src/game/astar.js');
     const { paceLevelAtDepth } = await import('/src/game/progression.js');
     const g = window.game, rows = []; g.updateSettings({ storyMode: false, showHowToPlay: false });
     for (const k of ['drawMinimap', 'saveAutosave', 'updateStatsUI', 'checkLevelUp', 'saveMeta', 'updateInventoryUI', 'render']) g[k] = () => {};
-    const OLD = { frostbound: 'forges', forges: 'forges', fungal: 'drowned', hallowed: 'void', prism: 'void', storm: 'void', flesh: 'void' };
+    const OLD = { frostbound: 'forges', forges: 'forges', fungal: 'drowned', hallowed: 'void', prism: 'void', storm: 'void', flesh: 'void', ...(CHAMPS && { catacombs: 'catacombs', drowned: 'drowned', void: 'void' }) };
     const GROUND = { frostbound: 19, storm: 26, flesh: 27, forges: 22, prism: 'K', fungal: 'U', hallowed: 25 };
     const at = [[14, 13], [16, 12], [15, 17]];
     const room = Array.from({ length: 13 }, () => '.'.repeat(13));
     // Fight number i has the same gear on both sides, and nobody is elite: only the enemies differ
     const seeded = (seed, fn) => { const r = Math.random; let s = 1 + seed * 7919; Math.random = () => { s = (s * 48271) % 2147483647; return s / 2147483647; }; try { return fn(); } finally { Math.random = r; } };
     const start = (biome, cls, old, i) => {
-        const lv = [3, 8, 13, 18, 23][window.__b.BIOMES[biome].tier];
+        const lv = [3, 8, 13, 18, 23, 28][window.__b.BIOMES[biome].tier];
         window.__room({ rows: room, hero: [20, 20], cls, biome }); g.level = lv; g.setStartingLevel(paceLevelAtDepth(lv)); g.relics = []; g.talents = []; g.allies = [];
         const got = {}; seeded(i + 1, () => { for (let k = 0; k < 200 && Object.keys(got).length < 3; k++) { const it = g.generateProceduralItem('rare'); if (['weapon', 'shield', 'armor', 'accessory'].includes(it.type) && !got[it.type]) got[it.type] = { ...it, uniqueEffect: null, arsenalOnKill: null, weaponTrait: null, enchant: null }; } });
         Object.assign(g.equipped, got); g.refreshPlayerStats(); g.player.hp = g.player.maxHp;
-        const t = GROUND[biome]; for (const [x, y] of [[13, 13], [14, 14], [17, 15], [12, 17], [18, 18], [17, 13]]) { if (t === 'K') { g.placeDestructible(x, y, 'crystal'); g.destructibles[g.destructibles.length - 1].hp = 2; } else if (t === 'U') { g.placeDestructible(x, y, 'puffcap'); g.destructibles[g.destructibles.length - 1].flammable = true; } else g.map[y][x] = t; }
+        const t = GROUND[biome]; if (t) for (const [x, y] of [[13, 13], [14, 14], [17, 15], [12, 17], [18, 18], [17, 13]]) { if (t === 'K') { g.placeDestructible(x, y, 'crystal'); g.destructibles[g.destructibles.length - 1].hp = 2; } else if (t === 'U') { g.placeDestructible(x, y, 'puffcap'); g.destructibles[g.destructibles.length - 1].flammable = true; } else g.map[y][x] = t; }
         g.textures.currentBiome = old ? OLD[biome] : biome; g.meta.devNewBiomes = !old; g.enemies = [];
-        for (const [x, y] of at) { do { if (g.enemies.length && g.enemies[g.enemies.length - 1].elite) g.enemies.pop(); g.spawnEnemy(x, y); } while (g.enemies[g.enemies.length - 1].elite); const e = g.enemies[g.enemies.length - 1]; e.aware = true; e.xpReward = 0; if (e.ai === 'summoner') e.ai = 'melee'; } // three against three: no reinforcements
+        if (CHAMPS) { g.spawnChampion(14, 13); const e = g.enemies[0]; e.aware = true; e.xpReward = 0; if (e.ai === 'summoner') e.ai = 'melee'; }
+        else for (const [x, y] of at) { do { if (g.enemies.length && g.enemies[g.enemies.length - 1].elite) g.enemies.pop(); g.spawnEnemy(x, y); } while (g.enemies[g.enemies.length - 1].elite); const e = g.enemies[g.enemies.length - 1]; e.aware = true; e.xpReward = 0; if (e.ai === 'summoner') e.ai = 'melee'; } // three against three: no reinforcements
         g.textures.currentBiome = biome;
     };
     const solid = (x, y) => { const t = g.map[y] && g.map[y][x]; return t === undefined || [0, 3, 4, 6, 9, 10].includes(t); };
     const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
     const fight = () => {
-        const p = g.player; let turns = 0, lost = 0;
+        const p = g.player; let turns = 0, lost = 0, worst = 0, hits = 0;
         while (g.enemies.some(e => !e.dying && e.hp > 0) && turns < 300) {
             const live = g.enemies.filter(e => !e.dying && e.hp > 0);
             const danger = new Set(); for (const t of g.telegraphs) { if (t.turnsLeft > 2) continue; const r = t.thin ? 0 : 1; for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) danger.add(`${t.x + x},${t.y + y}`); }
@@ -53,27 +55,30 @@ const sim = ({ page }, classes) => page.evaluate(async ({ classes, N, MISS }) =>
             }
             if ((p.turnNo || 0) === turn) g.postTurnSystems();
             turns += Math.max(1, (p.turnNo || 0) - turn);
-            lost += Math.max(0, hp - p.hp); p.hp = p.maxHp; p.path = []; g.gameOverHandled = false; if (g.ui.topModal()) g.ui.closeAllModals(); g.transition = null;
+            const cut = Math.max(0, hp - p.hp); lost += cut; if (cut > 0) hits++; worst = Math.max(worst, cut); p.hp = p.maxHp; p.path = []; g.gameOverHandled = false; if (g.ui.topModal()) g.ui.closeAllModals(); g.transition = null;
         }
-        return { turns, lost: lost / p.maxHp, won: turns < 300 };
+        return { turns, hits: hits / Math.max(1, turns), worst: worst / p.maxHp, lost: lost / p.maxHp, won: turns < 300 };
     };
     const mean = a => a.reduce((s, v) => s + v, 0) / a.length;
     for (const biome of Object.keys(OLD)) for (const cls of classes) {
-        const run = old => { const f = []; for (let i = 0; i < N; i++) { start(biome, cls, old, i); f.push(fight()); } return { turns: mean(f.map(x => x.turns)), lost: mean(f.map(x => x.lost)), won: f.filter(x => x.won).length }; };
+        const run = old => { const f = []; for (let i = 0; i < N; i++) { start(biome, cls, old, i); f.push(fight()); } return { turns: mean(f.map(x => x.turns)), lost: mean(f.map(x => x.lost)), worst: Math.max(...f.map(x => x.worst)), hits: mean(f.map(x => x.hits)), won: f.filter(x => x.won).length }; };
         rows.push({ biome, cls, old: run(true), now: run(false) });
     }
     return rows;
-}, { classes, N, MISS });
+}, { classes, N, MISS, CHAMPS });
 
 const rows = (await Promise.all([sim(kits[0], ['warrior', 'mage']), sim(kits[1], ['rogue', 'ranger'])])).flat();
 const mean = a => a.reduce((s, v) => s + v, 0) / a.length;
 for (const id of [...new Set(rows.map(r => r.biome))]) {
     const mine = rows.filter(r => r.biome === id);
     const turns = mean(mine.map(r => r.now.turns)) / mean(mine.map(r => r.old.turns)), lost = mean(mine.map(r => r.now.lost)) / mean(mine.map(r => r.old.lost));
-    console.log(`  ${id}: turns x${turns.toFixed(2)}, HP lost x${lost.toFixed(2)} | ${mine.map(r => `${r.cls} ${r.old.turns.toFixed(0)}->${r.now.turns.toFixed(0)}t ${(r.old.lost * 100).toFixed(0)}->${(r.now.lost * 100).toFixed(0)}%`).join(', ')}`);
+    console.log(`  ${id}: turns x${turns.toFixed(2)}, HP lost x${lost.toFixed(2)} | ${mine.map(r => `${r.cls} ${r.old.turns.toFixed(0)}->${r.now.turns.toFixed(0)}t ${(r.old.lost * 100).toFixed(0)}->${(r.now.lost * 100).toFixed(0)}%${CHAMPS ? ` (worst turn ${(r.old.worst * 100).toFixed(0)}->${(r.now.worst * 100).toFixed(0)}%, hurt ${(r.old.hits * 100).toFixed(0)}->${(r.now.hits * 100).toFixed(0)}% of turns)` : ''}`).join(', ')}`);
     check(`${id}: every fight ends`, mine.every(r => r.now.won === N), mine.map(r => [r.cls, r.now.won]));
     check(`${id}: not much longer than before (0.7-1.8x)`, turns >= 0.7 && turns <= 1.8, turns.toFixed(2));
-    check(`${id}: about as dangerous (0.7-1.5x)`, lost >= 0.7 && lost <= 1.5, lost.toFixed(2));
+    // From the third biome on, today's champion can take a full-health hero down in one turn. The named ones do not
+    // copy that, so there the floor is lower.
+    const low = CHAMPS && !['catacombs', 'forges', 'frostbound'].includes(id) ? 0.4 : 0.7;
+    check(`${id}: about as dangerous (${low}-1.5x)`, lost >= low && lost <= 1.5, lost.toFixed(2));
 }
 check('no page errors in the second page', kits[1].errors.length === 0, kits[1].errors.join(' | '));
 await kits[1].browser.close();

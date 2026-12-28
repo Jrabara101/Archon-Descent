@@ -28,8 +28,9 @@ const rush = await page.evaluate(() => {
     }
     g.bossRushMode = false; return out;
 });
+const BONE = ['bone_colossus', 'bone_bishop'], FORGE = ['molten_behemoth', 'anvil_king'], TIDE = ['tidemother', 'leviathan'], VOID = ['void_archon_prime', 'hollow_king'];
 const names = rush.map(r => r.seen.map(s => s.key));
-check('Boss Rush meets the path\'s own six guardians, in both roads', JSON.stringify(names) === JSON.stringify([['bone_colossus', 'molten_behemoth', 'tidemother', 'fallen_saint', 'storm_herald', 'void_archon_prime'], ['bone_colossus', 'rime_warden', 'mother_mycelia', 'prism_tyrant', 'the_maw', 'void_archon_prime']]), names);
+check('Boss Rush meets the path\'s own six guardians, in both roads', [[BONE, FORGE, TIDE, ['fallen_saint'], ['storm_herald'], VOID], [BONE, ['rime_warden'], ['mother_mycelia'], ['prism_tyrant'], ['the_maw'], VOID]].every((road, i) => names[i].length === 6 && road.every((who, k) => who.includes(names[i][k]))), names);
 check('nothing carries over from one guardian to the next, and the rush ends once', rush.every(r => r.finished === 1 && r.seen.every(s => s.clean && s.left === 0)), rush);
 
 const story = await page.evaluate(async () => {
@@ -37,17 +38,17 @@ const story = await page.evaluate(async () => {
     const g = window.game, toasts = []; let epilogues = 0; g.showLoreToast = t => toasts.push(t); g.openEpilogue = () => { epilogues++; };
     g.updateSettings({ storyMode: true }); const out = [];
     for (const m of g.guardianRegistry()) {
-        g.meta.stats.bossesDefeated = []; toasts.length = 0; const lv = { 1: 10, 2: 15, 3: 20, 4: 25 }[window.__b.BIOMES[m.biome].tier];
-        window.__floorIn(m.biome, lv); g.recordBossKill(m.id); g.recordBossKill(m.id); const said = k => toasts.filter(t => t === BOSS_ACT_LORE[m.id][k]).length; out.push({ id: m.id, pre: said('pre'), post: said('post') });
+        g.meta.stats.bossesDefeated = []; toasts.length = 0; window.__arenaOf(m); g.recordBossKill(m.id); g.recordBossKill(m.id); const said = k => toasts.filter(t => t === BOSS_ACT_LORE[m.id][k]).length; out.push({ id: m.id, pre: said('pre'), post: said('post') });
     }
+    await new Promise(r => setTimeout(r, 2700)); // the epilogue waits for the death to play out
     delete g.showLoreToast; delete g.openEpilogue; return { out, epilogues };
 });
-check('each guardian tells its two story lines once, and none of them ends the story', story.epilogues === 0 && story.out.every(s => s.pre === 1 && s.post === 1), story);
+check('each guardian tells its two story lines once; only the Void\'s leaves the last word to the epilogue', story.epilogues === 1 && story.out.length === 10 && story.out.every(s => s.pre === 1 && s.post === (s.id === 'hollow_king' ? 0 : 1)), story);
 
 const bare = await page.evaluate(() => {
     const g = window.game, out = [];
     for (const m of g.guardianRegistry()) {
-        const lv = { 1: 10, 2: 15, 3: 20, 4: 25 }[window.__b.BIOMES[m.biome].tier]; window.__floorIn(m.biome, lv); const b = g.enemies.find(e => e.isBoss); g.allies = []; g.checkLevelUp = () => {};
+        const b = window.__arenaOf(m); g.allies = []; g.checkLevelUp = () => {};
         const strip = () => { g.destructibles.forEach(d => { g.map[d.y][d.x] = 1; }); g.destructibles = []; g.map.forEach((row, y) => row.forEach((t, x) => { if (t >= 19) row[x] = 1; })); };
         let acted = 0, move = null;
         for (let t = 0; t < 60; t++) { strip(); g.player.hp = g.player.maxHp = 1e6; g.player.statuses = []; const was = `${b.x},${b.y},${b.gs.n}`; g.postTurnSystems(); if (`${b.x},${b.y},${b.gs.n}` !== was || g.telegraphs.length) acted++; }

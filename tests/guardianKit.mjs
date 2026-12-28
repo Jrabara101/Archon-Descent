@@ -97,7 +97,7 @@ check('old guardians save as they do today', save.old === undefined, save);
 
 const spawn = await page.evaluate(() => {
     Object.assign(window.game.guardianRegistry()[0], window.__saved);
-    return window.game.guardianRegistry().map(m => { const lv = { 1: 10, 2: 15, 3: 20, 4: 25 }[window.__b.BIOMES[m.biome].tier]; const g = window.__floorIn(m.biome, lv); const b = g.enemies.find(e => e.isBoss); return { want: m.id, key: b.codexKey, name: b.name, mod: m.name, gs: b.gs, open: g.reachableTileSet(g.player.x, g.player.y).has(`${g.stairs.x},${g.stairs.y}`) }; });
+    return window.game.guardianRegistry().map(m => { const b = window.__arenaOf(m), g = window.game; return { want: m.id, key: b.codexKey, name: b.name, mod: m.name, gs: b.gs, open: g.reachableTileSet(g.player.x, g.player.y).has(`${g.stairs.x},${g.stairs.y}`) }; });
 });
-check('each new biome\'s arena holds its own guardian', spawn.length === 6 && spawn.every(s => s.key === s.want && s.name === s.mod && s.gs.cd > 0 && s.open), spawn);
+check('every guardian holds its own arena, with a way to the stairs', spawn.length === 10 && spawn.every(s => s.key === s.want && s.name === s.mod && s.gs.cd > 0 && s.open), spawn);
 await done();

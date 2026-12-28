@@ -1124,10 +1124,10 @@ export const generationMethods = {
         if (!champ) return;
         if (named) {
             const s = scaleEnemy(BOSS_BIOME_BASES[named.biome], this.level);
-            Object.assign(champ, named.base, { codexKey: named.id, nativeKey: named.id, hp: s.hp, atk: s.atk, def: s.def, xpReward: s.xp, affixes: [shuffled(AFFIX_POOL.filter(a => a !== 'swift'))[0]] });
+            Object.assign(champ, named.base, { codexKey: named.id, nativeKey: named.id, hp: s.hp, atk: s.atk, def: s.def, xpReward: s.xp, affixes: shuffled(AFFIX_POOL.filter(a => a !== 'swift')).slice(0, 2) });
         } else champ.name = `Champion ${champ.name}`;
         champ.hp = Math.floor(champ.hp * 2.5); champ.maxHp = champ.hp; champ.ghostHp = champ.hp;
-        champ.atk = Math.floor(champ.atk * 1.5);
+        champ.atk = Math.floor(champ.atk * (named ? named.atk : 1.5));
         champ.def += 4;
         champ.xpReward = Math.floor(champ.xpReward * 3);
         champ.elite = true;

@@ -1,6 +1,7 @@
 // The ten named champions (spec: 2026-12-28-stage4c-champions-golive-design.md): one per biome, found by foeOf like
 // any enemy of the new biomes. `tip` is what the warning toast tells the player. Their numbers come from the biome's
-// average enemy, so `base` holds only looks and behaviour.
+// average enemy, so `base` holds only looks and behaviour. `atk` multiplies its attack: above an ordinary champion's
+// 1.5, because a named one is never swift and gives up turns to moves you can walk out of.
 import { TILE } from '../terrain.js';
 import { DIRS8, canLay, cheb, dashTo, occupied, roomy, stillOpen } from './shared.js';
 import { lineOut } from '../guardians/shared.js';
@@ -26,7 +27,7 @@ const MEAL = 0.08, FED = 0.24;
 
 export const CHAMPIONS = [
     {
-        id: 'captain_osric', biome: 'catacombs', every: 4, tip: 'Spikes rise in a cross. Step diagonally!',
+        id: 'captain_osric', biome: 'catacombs', every: 4, atk: 1.7, tip: 'Spikes rise in a cross. Step diagonally!',
         base: { name: 'Captain Osric', icon: '🪖', color: '#cbd5e1', ai: 'melee' },
         turn(g, e, target, dist) {
             if (!ready(g, e, target, dist, 5)) return false;
@@ -36,14 +37,14 @@ export const CHAMPIONS = [
         },
     },
     {
-        id: 'gorrund', biome: 'forges', every: 5, tip: 'He hurls burning slag. Walk out of the blast!',
+        id: 'gorrund', biome: 'forges', every: 5, atk: 1.7, tip: 'He hurls burning slag. Walk out of the blast!',
         base: { name: 'Gorrund the Slagmaster', icon: '🧌', color: '#fb923c', ai: 'melee' },
         turn(g, e, target, dist) {
-            return ready(g, e, target, dist, 6) && g.foeMark(e, block(target, 1), { dmg: g.enemyAttackPower(e) * 1.5, turns: 2, kind: 'slag', burn: 2 }) && say(g, `${e.name} heaves a ladle of slag!`);
+            return ready(g, e, target, dist, 6) && g.foeMark(e, block(target, 1), { dmg: g.enemyAttackPower(e) * 1.3, turns: 2, kind: 'slag', burn: 2 }) && say(g, `${e.name} heaves a ladle of slag!`);
         },
     },
     {
-        id: 'hrima', biome: 'frostbound', every: 6, tip: 'She charges twice. Sidestep, then sidestep again!',
+        id: 'hrima', biome: 'frostbound', every: 6, atk: 1.6, tip: 'She charges twice. Sidestep, then sidestep again!',
         base: { name: 'Hrima Twice-Running', icon: '🦌', color: '#7dd3fc', ai: 'melee' },
         turn(g, e, target, dist) {
             if (dist < 2 || !ready(g, e, target, dist, 7) || !runAt(g, e, target)) return false;
@@ -61,7 +62,7 @@ export const CHAMPIONS = [
         },
     },
     {
-        id: 'old_undertow', biome: 'drowned', every: 5, tip: 'It drags in whoever stands on the line. Step off!',
+        id: 'old_undertow', biome: 'drowned', every: 5, atk: 1.8, tip: 'It drags in whoever stands on the line. Step off!',
         base: { name: 'Old Undertow', icon: '🦑', color: '#2dd4bf', ai: 'melee' },
         turn(g, e, target, dist) {
             if (dist < 2 || !ready(g, e, target, dist, 6)) return false;
@@ -71,7 +72,7 @@ export const CHAMPIONS = [
         land(g, e, hit, tiles) { dragIn(g, e, tiles, 6, 1.4); },
     },
     {
-        id: 'bramblewife', biome: 'fungal', every: 5, tip: 'Roots close around you. Stand still!',
+        id: 'bramblewife', biome: 'fungal', every: 6, atk: 2.1, tip: 'Roots close around you. Stand still!',
         base: { name: 'Bramblewife', icon: '🥀', color: '#a3e635', ai: 'melee' },
         turn(g, e, target, dist) {
             return ready(g, e, target, dist, 6) && g.foeMark(e, ring(target, 1), { dmg: g.enemyAttackPower(e) * 1.4, kind: 'root' }) && say(g, `Thorns stir all around ${target === g.player ? 'you' : target.name}. Do not move!`);
@@ -79,16 +80,16 @@ export const CHAMPIONS = [
         land(g, e, hit) { rootAll(g, hit); },
     },
     {
-        id: 'sister_vesper', biome: 'hallowed', every: 5, tip: 'Eight rays burn out from her. Stand between them!',
+        id: 'sister_vesper', biome: 'hallowed', every: 6, atk: 1.9, tip: 'Eight rays burn out from her. Stand between them!',
         base: { name: 'Sister Vesper', icon: '🕯️', color: '#fde68a', ai: 'melee' },
         turn(g, e, target, dist) {
             if (!ready(g, e, target, dist, 5)) return false;
             const rays = DIRS8.flatMap(([dx, dy]) => lineOut(g, e.x, e.y, dx, dy, 6).tiles);
-            return g.foeMark(e, rays, { dmg: g.enemyAttackPower(e) * 1.4, turns: 2, kind: 'light', burn: 1 }) && say(g, `${e.name} lifts her candle. Light gathers.`);
+            return g.foeMark(e, rays, { dmg: g.enemyAttackPower(e) * 1.2, turns: 2, kind: 'light', burn: 1 }) && say(g, `${e.name} lifts her candle. Light gathers.`);
         },
     },
     {
-        id: 'shattered_twin', biome: 'prism', every: 5, tip: 'It bursts, then appears behind you. Shots bounce off while it gathers!',
+        id: 'shattered_twin', biome: 'prism', every: 5, atk: 2.1, tip: 'It bursts, then appears behind you. Shots bounce off while it gathers!',
         base: { name: 'The Shattered Twin', icon: '🪩', color: '#c4b5fd', ai: 'melee' },
         turn(g, e, target, dist) {
             if (!ready(g, e, target, dist, 5) || !g.foeMark(e, ring(e, 1), { dmg: g.enemyAttackPower(e) * 1.6, kind: 'shard' })) return false;
@@ -106,7 +107,7 @@ export const CHAMPIONS = [
         },
     },
     {
-        id: 'thunderjaw', biome: 'storm', every: 7, tip: 'Three bolts follow you. Keep moving, then strike!',
+        id: 'thunderjaw', biome: 'storm', every: 7, atk: 2.1, tip: 'Three bolts follow you. Keep moving, then strike!',
         base: { name: 'Thunderjaw', icon: '🐊', color: '#facc15', ai: 'melee' },
         turn(g, e, target, dist) {
             if (!ready(g, e, target, dist, 6) || !bolt(g, e, target)) return false;
@@ -121,7 +122,7 @@ export const CHAMPIONS = [
         },
     },
     {
-        id: 'glutton_prince', biome: 'flesh', every: 4, tip: 'It bites everything in front of it. Get beside it!',
+        id: 'glutton_prince', biome: 'flesh', every: 6, atk: 2.4, tip: 'It bites everything in front of it. Get beside it!',
         base: { name: 'The Glutton Prince', icon: '🐽', color: '#fb7185', ai: 'melee' },
         turn(g, e, target, dist) {
             if (!ready(g, e, target, dist, 2)) return false;
@@ -137,17 +138,17 @@ export const CHAMPIONS = [
         },
     },
     {
-        id: 'herald_nothing', biome: 'void', every: 7, tip: 'First the ring, then its middle. Stay in, then get out!',
+        id: 'herald_nothing', biome: 'void', every: 8, atk: 2, tip: 'First the ring, then its middle. Stay in, then get out!',
         base: { name: 'Herald of Nothing', icon: '🕳️', color: '#a78bfa', ai: 'melee' },
         turn(g, e, target, dist) {
-            if (!ready(g, e, target, dist, 6) || !g.foeMark(e, ring(target, 2), { dmg: g.enemyAttackPower(e) * 1.3, kind: 'void' })) return false;
+            if (!ready(g, e, target, dist, 6) || !g.foeMark(e, ring(target, 2), { dmg: g.enemyAttackPower(e) * 1.15, kind: 'void' })) return false;
             e.fs.at = { x: target.x, y: target.y };
             return say(g, `${e.name} draws a circle around ${target === g.player ? 'you' : target.name}.`);
         },
         land(g, e) {
             const at = e.fs.at;
             e.fs.at = null;
-            if (at && g.foeMark(e, block(at, 1), { dmg: g.enemyAttackPower(e) * 1.3, turns: 2, kind: 'void' })) say(g, 'The circle begins to close!');
+            if (at && g.foeMark(e, block(at, 1), { dmg: g.enemyAttackPower(e) * 1.15, turns: 2, kind: 'void' })) say(g, 'The circle begins to close!');
         },
     },
 ];

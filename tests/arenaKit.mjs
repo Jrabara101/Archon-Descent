@@ -80,6 +80,12 @@ export async function openGame(url) {
             g.biomePath = TIERS.map((t, i) => (i === BIOMES[id].tier ? id : t[0]));
             g.pendingFloorType = floorType; g.level = level; g.generateLevel(); g.ui.closeAllModals(); return g;
         };
+        // The real arena of one guardian. An old biome rolls between two, so build until this one turns up.
+        window.__arenaOf = m => {
+            const level = [5, 10, 15, 20, 25, 30][window.__b.BIOMES[m.biome].tier];
+            for (let i = 0; i < 60; i++) { window.__floorIn(m.biome, level); const b = g.enemies.find(e => e.isBoss); if (b && b.codexKey === m.id) return b; }
+            throw new Error(`${m.id} never held its arena`);
+        };
     });
     return { browser, page, check, done, errors };
 }

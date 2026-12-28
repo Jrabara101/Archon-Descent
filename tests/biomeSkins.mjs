@@ -67,7 +67,7 @@ const epi = await page.evaluate(async () => {
     const level = g.level; g.openEpilogue = orig;
     return { k20, at20, k30, at30, level };
 });
-check('no epilogue at B20 on a branching path; B30 opens it once', epi.at20 === 0 && epi.k30 === 'void_archon_prime' && epi.at30 === 1 && epi.level === 30, J(epi));
+check('no epilogue at B20 on a branching path; B30 opens it once', epi.at20 === 0 && ['void_archon_prime', 'hollow_king'].includes(epi.k30) && epi.at30 === 1 && epi.level === 30, J(epi));
 
 const special = await page.evaluate(() => {
     const g = window.game; const out = {};
