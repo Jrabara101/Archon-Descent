@@ -49,7 +49,7 @@ In Catacombs, Forges, Drowned and Void the guardian is the old one or the altern
 2. The same Daily floor is the same every time it is built, in one page and across browsers (no random-comparator sorts in generation).
 3. Snare traps trigger when a guardian slides or walks by its own move.
 4. The Maw's pull marks look dangerous.
-5. Mother Mycelia is drawn above puffcaps.
+5. A row of puffcaps cannot hide Mother Mycelia once she has been seen (caps block sight).
 6. The guardian heal cap is written once.
 7. A beam hits one enemy at most once a turn.
 8. "Champion ahead" waits until the champion is truly visible, not hidden in tall grass.

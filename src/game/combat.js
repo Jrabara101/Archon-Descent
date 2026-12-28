@@ -1273,14 +1273,14 @@ export const combatMethods = {
     // [new] 
     checkChampionTelegraph() {
         if (this.enemies.some(e => e.isBoss && !e.dying && this.fog[e.y] && this.fog[e.y][e.x] === 2)) this.companionBarkAll('boss');
-        const champ = this.enemies.find(e => e.isChampion && !e.telegraphed && !e.dying && this.fog[e.y] && this.fog[e.y][e.x] === 2);
+        const champ = this.enemies.find(e => e.isChampion && !e.telegraphed && !e.dying && this.foeVisible(e));
         if (champ) {
             champ.telegraphed = true;
             const names = (champ.affixes || []).map(a => AFFIX_NAMES[a] || a).join(' + ');
             this.showLoreToast(`⚠️ Champion ahead: ${names}`);
             return;
         }
-        const elite = this.enemies.find(e => e.elite && !e.dying && this.fog[e.y] && this.fog[e.y][e.x] === 2);
+        const elite = this.enemies.find(e => e.elite && !e.dying && this.foeVisible(e));
         if (elite) this.showTutorialTip('elite', 'Elites (named enemies) hit much harder and carry a special affix — worth extra caution or a quick retreat.');
     },
 

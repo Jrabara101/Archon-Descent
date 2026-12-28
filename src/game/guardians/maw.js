@@ -1,6 +1,6 @@
 // The Maw: drags you in and feeds on living flesh. Fire takes its floor away.
 import { TILE } from '../terrain.js';
-import { DIRS8, allCanStep, cheb, dragTo, holdsStill, key, layTiles, occupied, partyOf, pillars, solidAt } from './shared.js';
+import { DIRS8, allCanStep, cheb, dragTo, healRoom, holdsStill, key, layTiles, occupied, partyOf, pillars, snared, solidAt } from './shared.js';
 
 const REACH = 8;
 const DRAG = [3, 5];          // tiles, by phase
@@ -12,7 +12,6 @@ const PATCH = 8;
 
 const isFlesh = (g, x, y) => !!g.map[y] && g.map[y][x] === TILE.FLESH;
 const inSight = (g, boss, a) => cheb(a, boss) <= REACH && g.hasClearLine(boss.x, boss.y, a.x, a.y);
-const canHeal = (g, boss) => boss.hp < boss.maxHp && (boss.gs.healed || 0) < Math.floor(boss.maxHp * 0.3);
 
 // The flesh joined to a tile, nearest first.
 function patchAt(g, x, y, limit = 60) {
@@ -97,13 +96,13 @@ export const maw = {
             g.exposeGuardian(boss, BURNT_EXPOSED, 'The flesh shrivels in the fire.');
             return;
         }
-        if (isFlesh(g, boss.x, boss.y) && canHeal(g, boss)) g.guardianHeal(boss, boss.maxHp * FLESH_HEAL);
+        if (isFlesh(g, boss.x, boss.y) && healRoom(boss)) g.guardianHeal(boss, boss.maxHp * FLESH_HEAL);
         gs.patch = patchAt(g, boss.x, boss.y);
     },
 
     // Wounded, it keeps to flesh while that can still heal it.
     idle(g, boss, target) {
-        if (!canHeal(g, boss) || cheb(boss, target) <= 1) return false;
+        if (!healRoom(boss) || cheb(boss, target) <= 1) return false;
         if (isFlesh(g, boss.x, boss.y)) return true;
         let near = null;
         for (let dy = -SEEK; dy <= SEEK; dy++) for (let dx = -SEEK; dx <= SEEK; dx++) {
@@ -117,6 +116,7 @@ export const maw = {
             .sort((a, b) => Math.hypot(a.x - near.x, a.y - near.y) - Math.hypot(b.x - near.x, b.y - near.y));
         if (!steps.length) return false;
         boss.x = steps[0].x; boss.y = steps[0].y;
+        snared(g, boss);
         return true;
     },
 };

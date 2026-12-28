@@ -7,7 +7,7 @@
 // Live state is plain JSON on the enemy (gs), so it is saved with the run.
 import { computeHit } from '../progression.js';
 import { sfx } from '../audio.js';
-import { holdsStill } from './shared.js';
+import { healRoom, holdsStill } from './shared.js';
 import { rime } from './rime.js';
 import { mycelia } from './mycelia.js';
 import { saint } from './saint.js';
@@ -17,7 +17,6 @@ import { maw } from './maw.js';
 
 export const GUARDIANS = [rime, mycelia, saint, prism, storm, maw];
 export const FIRST_MOVE = 3;        // turns before the first signature
-export const HEAL_CAP = 0.3;        // share of max HP a guardian can heal over a whole fight
 export const EXPOSED_MULT = 1.25;
 
 export const guardianFor = biome => GUARDIANS.find(m => m.biome === biome) || null;
@@ -89,8 +88,7 @@ export const guardianMethods = {
     },
 
     guardianHeal(boss, amount) {
-        const room = Math.min(boss.maxHp - boss.hp, Math.floor(boss.maxHp * HEAL_CAP) - (boss.gs.healed || 0));
-        const got = Math.max(0, Math.min(Math.round(amount), room));
+        const got = Math.max(0, Math.min(Math.round(amount), healRoom(boss)));
         if (!got) return 0;
         boss.hp += got;
         boss.gs.healed = (boss.gs.healed || 0) + got;

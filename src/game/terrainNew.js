@@ -411,6 +411,7 @@ export const terrainNewMethods = {
         const beam = kind === 'beam';
         if (resistsTile(actor, beam ? TILE.BEAM : TILE.CHARGED)) return;
         if (!this._timedHits) this._timedHits = new Set();
+        if (this._timedHits.has(actor)) return; // a fast foe can step in twice in one turn
         this._timedHits.add(actor);
         this.terrainStrike(actor, beam
             ? { base: 7, source: 'a light beam', color: '#fde68a', what: 'The light', verb: 'burns', burn: 2 }
@@ -473,7 +474,9 @@ export const terrainNewMethods = {
 
     // A foe on a lit tile that the party can actually make out.
     foeVisible(e) {
-        if (!this.fog[e.y] || this.fog[e.y][e.x] !== 2) return false;
+        const lit = this.fog[e.y] ? this.fog[e.y][e.x] : 0;
+        if (e.isBoss && lit > 0) return true; // its own puffcaps can stand in the way
+        if (lit !== 2) return false;
         if (this.map[e.y][e.x] !== TILE.GRASS) return true;
         const party = this.getStandingParty ? this.getStandingParty() : [this.player];
         return !party.length || party.some(m => !this.actorHidden(e, m));

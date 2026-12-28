@@ -1,6 +1,6 @@
 // Rime Warden: freezes the floor, then charges down the ice. A pillar in its way stops it cold.
 import { TILE } from '../terrain.js';
-import { DIRS8, holdsStill, key, lineOut, layTiles, moveTo, occupied, partyOf, allCanStep, solidAt } from './shared.js';
+import { DIRS8, holdsStill, key, lineOut, layTiles, moveTo, occupied, partyOf, allCanStep, snared, solidAt } from './shared.js';
 
 const ICE_LENGTH = 12, ICE_CAP = 40;
 const CHARGE_REACH = ICE_LENGTH;
@@ -34,7 +34,7 @@ function shoveAside(g, actor, dx, dy) {
     }
 }
 
-// Slide to the end of the line. Returns what stopped it: 'object', 'wall' or null (someone in the way).
+// Slide to the end of the line. Returns what stopped it: 'object', 'wall', 'snare' or null (someone in the way).
 function charge(g, boss) {
     const { dx, dy } = boss.gs.move;
     const { tiles, end, at } = lineOut(g, boss.x, boss.y, dx, dy, CHARGE_REACH);
@@ -44,6 +44,7 @@ function charge(g, boss) {
     for (const t of tiles) {
         if (occupied(g, t.x, t.y, boss)) { ended = null; break; }
         boss.x = t.x; boss.y = t.y;
+        if (snared(g, boss)) { ended = 'snare'; break; }
     }
     g.triggerCameraShake(12, 250);
     if (ended === 'object') g.breakDestructibleAt(at.x, at.y, boss);
@@ -74,6 +75,7 @@ export const rime = {
             return holdsStill(g, boss, target);
         }
         const hit = charge(g, boss);
+        if (hit === 'snare') { boss.gs.move = null; return true; }
         if (hit === 'object') {
             boss.gs.move = null;
             g.applyStatus(boss, 'stun', PILLAR_STUN);

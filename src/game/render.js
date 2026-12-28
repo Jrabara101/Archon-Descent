@@ -925,7 +925,7 @@ export const renderMethods = {
         const ctx = this.ctx, T = this.tileSize, px = t.x * T + ox, py = t.y * T + oy, m = T / 2;
         const calm = this.settings && this.settings.reduceMotion;
         ctx.save();
-        if (t.dmg > 0) { ctx.fillStyle = `rgba(239, 68, 68, ${(t.turnsLeft > 1 ? 0.18 : 0.32) + (calm ? 0 : Math.sin(Date.now() * 0.012) * 0.08)})`; ctx.fillRect(px + 1, py + 1, T - 2, T - 2); }
+        if (t.dmg > 0 || t.kind === 'pull') { ctx.fillStyle = `rgba(239, 68, 68, ${(t.turnsLeft > 1 ? 0.18 : 0.32) + (calm ? 0 : Math.sin(Date.now() * 0.012) * 0.08)})`; ctx.fillRect(px + 1, py + 1, T - 2, T - 2); }
         const color = { charge: '#e0f2fe', light: '#fde68a', shard: '#a5f3fc', storm: '#facc15', pull: '#fda4af', spore: '#bef264', root: '#a3e635' }[t.kind] || '#fecaca';
         ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 2;
         if (t.dmg > 0 || t.kind === 'pull') { ctx.setLineDash(t.turnsLeft > 1 ? [4, 4] : []); ctx.strokeRect(px + 2, py + 2, T - 4, T - 4); ctx.setLineDash([]); }

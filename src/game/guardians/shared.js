@@ -75,6 +75,16 @@ export function moveTo(g, actor, x, y) {
     g.enterTile(actor);
 }
 
+// A guardian's own move ends on the hero's snare like any step would. True when one sprang.
+export function snared(g, boss) {
+    const before = g.playerTraps.length;
+    g.checkPlayerTrapTrigger(boss);
+    return g.playerTraps.length < before;
+}
+
+export const HEAL_CAP = 0.3; // share of max HP a guardian can heal over a whole fight
+export const healRoom = boss => Math.max(0, Math.min(boss.maxHp - boss.hp, Math.floor(boss.maxHp * HEAL_CAP) - (boss.gs.healed || 0)));
+
 // Drag an actor along the line to `by`, up to `max` tiles. It stops before anything solid, a chasm or someone else.
 // Returns the tiles it passed over.
 export function dragTo(g, by, actor, max) {
