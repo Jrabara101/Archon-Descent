@@ -95,7 +95,6 @@ export const terrainNewMethods = {
 
     // General terrain: 1-3 patches of random kinds on a standard floor, in any biome.
     scatterTerrain() {
-        if (!this.newBiomesOn()) return;
         const kinds = [TILE.GRASS, TILE.SHALLOW, TILE.OIL, TILE.RUBBLE, TILE.PLATE];
         for (let n = rnd([1, 3]), tries = 0; n > 0 && tries < 60; tries++) {
             const at = this.randomOpenGround();

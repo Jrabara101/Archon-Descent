@@ -16,7 +16,7 @@ import {
     GUIDE_POTIONS,
     GUIDE_ENEMIES,
     GUIDE_INVENTORY,
-    guideWin,
+    GUIDE_WIN,
 } from '../game/guideData.js';
 
 const TAB_ICONS = {
@@ -175,15 +175,15 @@ function CardGrid({ cards, footer }) {
     );
 }
 
-function WinTab({ newBiomes }) {
-    const win = guideWin(newBiomes);
+function WinTab() {
+    const win = GUIDE_WIN;
     return (
         <div className="guide__section">
             <p className="guide__summary">{win.summary}</p>
-            <ol className={`guide__biomes${newBiomes ? ' guide__biomes--tiers' : ''}`} aria-label={newBiomes ? 'Biomes by tier and their floor guardians' : 'Four biomes and floor guardians'}>
-                {win.biomes.map((b, i) => (
+            <ol className="guide__biomes guide__biomes--tiers" aria-label="Biomes by tier and their floor guardians">
+                {win.biomes.map(b => (
                     <li key={b.id} className={`guide__biome guide__biome--${b.id}`}>
-                        <span className="guide__biome-step num">{b.step || i + 1}</span>
+                        <span className="guide__biome-step num">{b.step}</span>
                         <div>
                             <strong className="guide__biome-name">{b.name}</strong>
                             <span className="guide__biome-depths num">{b.depths}</span>
@@ -312,7 +312,7 @@ export default function HowToPlayModal({ preRun = false, classType = 'warrior', 
                 )}
                 {tab === 'enemies' && <CardGrid cards={GUIDE_ENEMIES} />}
                 {tab === 'inventory' && <CardGrid cards={GUIDE_INVENTORY} footer={rarityStrip} />}
-                {tab === 'win' && <WinTab newBiomes={!!(engine && engine.newBiomesOn && engine.newBiomesOn())} />}
+                {tab === 'win' && <WinTab />}
             </div>
         </Modal>
     );

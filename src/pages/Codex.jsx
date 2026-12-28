@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { ui } from '../bridge/store.js';
 import { useMeta } from '../bridge/engine.js';
 import { PageShell, GameIcon, Pips, ROMAN, artUrl, FOE_ART, formatTime, depthCode } from '../components/ui.jsx';
-import { BESTIARY_DB, bestiaryKeys, LORE_DB, LORE_CHAPTER_NAMES, LORE_CHAPTER_OF, CLASS_INFO, ALL_CLASSES } from '../game/data.js';
+import { BESTIARY_DB, LORE_DB, LORE_CHAPTER_NAMES, LORE_CHAPTER_OF, CLASS_INFO, ALL_CLASSES } from '../game/data.js';
 import { COMPANION_DB, FOOD_DB, bondHearts, bondPerkFor, isEvolved, COMPANION_LEVEL_CAP } from '../game/companionData.js';
 import { gearFor } from '../game/companionGearData.js';
 import { arsenalFor, ARSENAL_DB } from '../game/arsenalData.js';
@@ -44,9 +44,8 @@ const NEW_TERRAIN_REACTIONS = [
 ];
 
 function TerrainCodex({ meta, engine }) {
-    const fresh = !!(engine && engine.newBiomesOn && engine.newBiomesOn());
-    const tiles = codexTerrain(fresh);
-    const reactions = fresh ? [...TERRAIN_REACTIONS, ...NEW_TERRAIN_REACTIONS] : TERRAIN_REACTIONS;
+    const tiles = codexTerrain();
+    const reactions = [...TERRAIN_REACTIONS, ...NEW_TERRAIN_REACTIONS];
     const floors = engine && engine.floorRegistry ? engine.floorRegistry() : [];
     const seen = (meta && meta.floorsSeen) || [];
     return (
@@ -90,8 +89,8 @@ function TerrainCodex({ meta, engine }) {
     );
 }
 
-function Bestiary({ meta, engine }) {
-    const keys = bestiaryKeys(!!(engine && engine.newBiomesOn && engine.newBiomesOn()), meta.bestiary);
+function Bestiary({ meta }) {
+    const keys = Object.keys(BESTIARY_DB);
     const known = keys.filter(k => (meta.bestiary || {})[k] > 0).length;
     return (
         <>

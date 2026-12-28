@@ -76,7 +76,7 @@ export async function openGame(url) {
         // A generated floor on a path through `id`
         window.__floorIn = (id, level, floorType = null) => {
             const { BIOMES, TIERS } = window.__b;
-            delete g.updateFOV; g.meta.devNewBiomes = true; g.startGame('warrior'); g.ui.closeAllModals(); g.transition = null;
+            delete g.updateFOV; g.startGame('warrior'); g.ui.closeAllModals(); g.transition = null;
             g.biomePath = TIERS.map((t, i) => (i === BIOMES[id].tier ? id : t[0]));
             g.pendingFloorType = floorType; g.level = level; g.generateLevel(); g.ui.closeAllModals(); return g;
         };

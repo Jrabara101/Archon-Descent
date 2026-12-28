@@ -108,7 +108,7 @@ check('a plate cooldown survives a reload', r.saved && r.saved.cd === 3 && r.sav
 
 // ---- placement
 r = await page.evaluate(() => {
-    const out = { on: { n: 0, with: 0, kinds: {}, bad: [] }, off: { n: 0, codes: 0 }, special: 0 };
+    const out = { on: { n: 0, with: 0, kinds: {}, bad: [] }  };
     for (let i = 0; i < 40; i++) {
         const g = window.__floorIn(['forges', 'drowned', 'void'][i % 3], [6, 11, 26][i % 3]); if (g.floorType || g.isGauntlet) { continue; }
         const o = out.on; o.n++; const seen = new Set(); g.map.forEach(row => row.forEach(t => { if ([20, 21, 22, 23, 24].includes(t)) seen.add(t); })); if (seen.size) o.with++; seen.forEach(t => { o.kinds[t] = (o.kinds[t] || 0) + 1; });
@@ -117,12 +117,9 @@ r = await page.evaluate(() => {
         const plates = Object.keys(g.terrainPlates); g.map.forEach((row, y) => row.forEach((t, x) => { if ((t === 24) !== plates.includes(`${x},${y}`)) o.bad.push('plate state'); }));
         for (const [k, p] of Object.entries(g.terrainPlates)) { const [x, y] = k.split(',').map(Number); let cx = p.lx, cy = p.ly, ok = g.map[cy][cx] === 0; do { cx += p.dx; cy += p.dy; if (g.blocksLine(cx, cy)) ok = false; } while (ok && (cx !== x || cy !== y)); if (!ok) o.bad.push('launcher'); }
     }
-    const g = window.game; g.meta.devNewBiomes = false; g.startGame('warrior'); g.ui.closeAllModals();
-    for (let i = 0; i < 100; i++) { g.transition = null; g.level = 1 + (i % 30); g.generateLevel(); g.ui.closeAllModals(); out.off.n++; g.map.forEach(row => row.forEach(t => { if (t >= 19) out.off.codes++; })); if (Object.keys(g.terrainPlates).length || g.destructibles.some(d => d.type === 'crystal')) out.off.codes++; }
     return out;
 });
-check('switch on: general terrain on every standard floor, sound and clear of the start and stairs', r.on.n > 5 && r.on.with === r.on.n && r.on.bad.length === 0, r.on);
+check('general terrain on every standard floor, sound and clear of the start and stairs', r.on.n > 5 && r.on.with === r.on.n && r.on.bad.length === 0, r.on);
 check('every kind turns up', Object.keys(r.on.kinds).length === 5, r.on.kinds);
-check('switch off: 100 floors with no new tile', r.off.n === 100 && r.off.codes === 0, r.off);
 
 await done();

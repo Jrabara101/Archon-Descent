@@ -1,24 +1,24 @@
-// Fingerprints of Daily floors with the ten-biome switch off, recorded before the biome path existed
-// (commit df5a671). Any change here means today's Dailies changed. Used by biomePath.mjs.
+// Fingerprints of Daily floors on their seeded ten-biome path, recorded when the ten biomes went live (stage 4C).
+// Any change here means today's Dailies changed. Used by biomePath.mjs.
 // Re-record on purpose only: node tests/dailyFingerprint.mjs [url]
 import { launchBrowser } from './browser.mjs';
 import { pathToFileURL } from 'node:url';
 
 export const DAILY_SEEDS = [12345, 987654321];
-export const DAILY_FINGERPRINTS = {"12345":["5dc7bf81","ee7dca5a","9fc106ef","5d4085c4","7d41c134","dd266d67","4101ce36","26fb5b0b","6cfb922c","2d73ef7e","5656ce6","8993ce80","4ec693a4","da7d1a10","58375937","35e76681","7b99052d","8211af51","43543d39","6235f3ca"],"987654321":["b2c51703","855f3b1b","42d2e785","5d4085c4","dcc6ce1f","dfd0c8d5","6ee9d70","26fb5b0b","ffb9cd7a","95ae176","fd67d7fd","8993ce80","5dd8a4a2","c29d092d","77953be1","35e76681","8dfde543","402c80e4","f5e4a380","af451812"]};
+export const DAILY_FINGERPRINTS = {"12345":["67a35427","a9c372e6","9072cdd0","5d4085c4","7d41c134","8d7c5a3b","dce86502","e5c14ca5","67408f9c","4ba14eeb","f9c20866","f837feac","c7660b30","836c7f5b","68499426","8fe686cb","50da7da9","58ca744f","ce849c91","d881482b","964a80e4","8755c836","df7e038b","10b0fc71","82827a65","fb1c187b","3c7e0cbd","35e76681","21bf8456","6fdcd75"],"987654321":["3107ee3d","bb9d13eb","af96b60","5d4085c4","f4afcddb","4358de99","d94ea404","26fb5b0b","98562fe8","5889e4aa","5576f6e8","f837feac","2d5448c1","3fef2c02","6212281d","d4858c5e","aab249d1","6a231b69","4c7c779d","5e74035f","57768e2","64f756a3","aa02ec46","780d386e","b9ff7cc3","392d9f58","c92a7f16","35e76681","f2e59ae6","d9d080c6"]};
 
 // Runs in the page. Favourite floor weights are emptied so the roll matches the recorded one.
-export async function dailyFingerprints(page, seeds = DAILY_SEEDS, levels = 20) {
+export async function dailyFingerprints(page, seeds = DAILY_SEEDS, levels = 30) {
     return page.evaluate(async ({ seeds, levels }) => {
         const g = window.game;
-        const { BIOMES } = await import('/src/game/biomes.js');
+        const { BIOMES, seededPath } = await import('/src/game/biomes.js');
         const saved = Object.fromEntries(Object.entries(BIOMES).map(([k, b]) => [k, b.favours]));
         for (const b of Object.values(BIOMES)) b.favours = [];
         const out = {};
         const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16); };
         for (const seed of seeds) {
             g.startGame('warrior'); g.ui.closeAllModals(); g.transition = null;
-            g.dailyMode = true; g.dailySeed = seed; g.recentFloors = []; g.floorLog = []; g.runSeed = seed;
+            g.dailyMode = true; g.dailySeed = seed; g.recentFloors = []; g.floorLog = []; g.runSeed = seed; g.biomePath = seededPath(seed);
             out[seed] = [];
             for (let L = 1; L <= levels; L++) {
                 g.level = L; g.generateLevel(); g.ui.closeAllModals();

@@ -58,18 +58,18 @@ check('stun, reload and death leave nothing behind', r.breaks.length === 0, r.br
 
 const s = await page.evaluate(async () => {
     const g = window.game, out = {}; const { pickGuardian } = await import('/src/game/guardians/index.js'); g.updateSettings({ storyMode: true, showHowToPlay: false });
-    const meet = (on, biome, seed) => { g.meta.devNewBiomes = on; g.startGame('warrior'); g.ui.closeAllModals(); g.transition = null; if (on) g.biomePath = ['catacombs', 'forges', 'drowned', 'prism', 'storm', 'void']; const L = on ? { catacombs: 5, forges: 10, drowned: 15, void: 30, prism: 20 }[biome] : 5; if (seed) { g.dailyMode = true; g.dailySeed = seed; } g.level = L; g.generateLevel(); g.ui.closeAllModals(); return g.enemies.find(e => e.isBoss); };
-    out.met = {}; for (const b of ['catacombs', 'forges', 'drowned', 'void', 'prism']) { const n = {}; for (let i = 0; i < 24; i++) { const k = meet(true, b).codexKey; n[k] = (n[k] || 0) + 1; } out.met[b] = Object.keys(n).length; }
-    out.off = [...new Set(Array.from({ length: 12 }, () => meet(false, 'catacombs').codexKey))]; out.daily = [11, 12, 13, 14, 15].every(s2 => meet(true, 'void', s2).codexKey === meet(true, 'void', s2).codexKey);
+    const meet = (biome, seed) => { g.startGame('warrior'); g.ui.closeAllModals(); g.transition = null; g.biomePath = ['catacombs', 'forges', 'drowned', 'prism', 'storm', 'void']; const L = { catacombs: 5, forges: 10, drowned: 15, void: 30, prism: 20 }[biome]; if (seed) { g.dailyMode = true; g.dailySeed = seed; } g.level = L; g.generateLevel(); g.ui.closeAllModals(); return g.enemies.find(e => e.isBoss); };
+    out.met = {}; for (const b of ['catacombs', 'forges', 'drowned', 'void', 'prism']) { const n = {}; for (let i = 0; i < 24; i++) { const k = meet(b).codexKey; n[k] = (n[k] || 0) + 1; } out.met[b] = Object.keys(n).length; }
+    out.daily = [11, 12, 13, 14, 15].every(s2 => meet('void', s2).codexKey === meet('void', s2).codexKey);
     out.pick = [pickGuardian('catacombs', 0.2)?.id, pickGuardian('catacombs', 0.8), pickGuardian('prism', 0.2)?.id];
     // Story: either Void guardian ends it, once
-    const opened = []; g.openEpilogue = () => opened.push(1); const real = window.setTimeout; window.setTimeout = (f, ms, ...a) => (ms === 2400 ? f() : real(f, ms, ...a)); meet(true, 'void'); g.dailyMode = false; g.meta.stats.bossesDefeated = []; g.recordBossKill('hollow_king'); out.first = opened.length; g.recordBossKill('void_archon_prime'); out.again = opened.length; window.setTimeout = real; delete g.openEpilogue;
+    const opened = []; g.openEpilogue = () => opened.push(1); const real = window.setTimeout; window.setTimeout = (f, ms, ...a) => (ms === 2400 ? f() : real(f, ms, ...a)); meet('void'); g.dailyMode = false; g.meta.stats.bossesDefeated = []; g.recordBossKill('hollow_king'); out.first = opened.length; g.recordBossKill('void_archon_prime'); out.again = opened.length; window.setTimeout = real; delete g.openEpilogue;
     g.meta.achievements = {}; g.meta.stats.bossesDefeated = ['bone_bishop', 'molten_behemoth', 'leviathan', 'hollow_king']; g.checkAchievements(); out.ach = ['triple_threat', 'warden_breaker'].every(k => g.meta.achievements[k]);
     g.startGame('mage'); g.ui.closeAllModals(); g.player.lastSkill = null; g.enemies = []; g.player.mp = 999; g.setStartingLevel && g.setStartingLevel(8); g.player.mp = 999; for (const id of [0, 1, 2]) if (g.useSlot(id)) break; out.last = g.player.lastSkill;
     return out;
 });
 check('each old biome has two guardians, a new one keeps its own', ['catacombs', 'forges', 'drowned', 'void'].every(b => s.met[b] === 2) && s.met.prism === 1 && s.pick[0] === 'bone_bishop' && s.pick[1] === null && s.pick[2] === 'prism_tyrant', s);
-check('without the switch only the old guardian; a Daily always picks the same one', s.off.join() === 'bone_colossus' && s.daily, s);
+check('a Daily always picks the same guardian', s.daily, s);
 check('either Void guardian ends the story, once; achievements take either', s.first === 1 && s.again === 1 && s.ach, s);
 check('a cast skill is remembered', typeof s.last === 'string' && s.last.length > 0, s.last);
 await done();

@@ -19,7 +19,7 @@ await page.evaluate(async () => {
     // A path that passes through `id`, at a level inside its tier
     window.__in = (id, offset) => {
         const g = window.game, { BIOMES, TIERS } = window.__b, tier = BIOMES[id].tier;
-        g.meta.devNewBiomes = true; g.startGame('warrior'); g.ui.closeAllModals(); g.transition = null;
+        g.startGame('warrior'); g.ui.closeAllModals(); g.transition = null;
         g.biomePath = TIERS.map((t, i) => (i === tier ? id : t[0]));
         g.level = tier * 5 + offset; g.generateLevel(); g.ui.closeAllModals(); return g;
     };

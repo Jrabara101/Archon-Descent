@@ -7,9 +7,11 @@ const J = JSON.stringify;
 // The four old guardians fight exactly as they did before this stage (recorded on b3bb830)
 const OLD = { 5: ['bone_colossus', '723a7654'], 10: ['molten_behemoth', '9318f5ba'], 15: ['tidemother', 'e4e0f46a'], 20: ['void_archon_prime', 'df5fe145'] };
 const old = await page.evaluate(() => {
-    const g = window.game, out = {}; g.meta.devNewBiomes = false;
+    const g = window.game, out = {};
+    // Set the alternates aside, so nothing rolls for them and the recorded dice still line up
+    const alts = g.guardianRegistry().filter(m => m.alt).map(m => [m, m.biome]); for (const [m] of alts) m.biome = null;
     for (const lv of [5, 10, 15, 20]) {
-        g.startGame('warrior'); g.ui.closeAllModals(); g.transition = null; g.level = lv;
+        g.startGame('warrior'); g.ui.closeAllModals(); g.transition = null; g.biomePath = null; g.level = lv;
         let s = 12345 + lv; const R = Math.random; Math.random = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
         let h = 5381; const mix = v => { for (const c of String(v)) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; };
         try {
@@ -21,6 +23,7 @@ const old = await page.evaluate(() => {
             out[lv] = [b.codexKey, h.toString(16)];
         } finally { Math.random = R; }
     }
+    for (const [m, b] of alts) m.biome = b;
     return out;
 });
 check('the four old guardians fight exactly as before', J(old) === J(OLD), old);
@@ -38,7 +41,7 @@ await page.evaluate(() => {
             onHalf() { window.__calls.push('half'); }, onDeath() { window.__calls.push('death'); }, arena: undefined,
         });
         window.__calls = [];
-        window.__map(Array.from({ length: 21 }, () => '.'.repeat(21))); g.isBossArena = true; g.meta.devNewBiomes = true;
+        window.__map(Array.from({ length: 21 }, () => '.'.repeat(21))); g.isBossArena = true;
         g.player.x = 15; g.player.y = 15; g.textures.setBiome?.(m.biome); g.enemies = [];
         const b = window.__foe(25, 15, { isBoss: true, phase: 1, ai: 'telegraph', codexKey: m.id, name: m.name, hp: 10000, maxHp: 10000, gs: { cd: 3, healed: 0, n: 0 } });
         return { g, b, m };

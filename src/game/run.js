@@ -3,7 +3,7 @@
 // ============================================================================
 import { guardianOf } from './guardians/index.js';
 import { buildRouteOffer } from './floors/index.js';
-import { CLASSIC_ORDER, seededPath, tierOf } from './biomes.js';
+import { seededPath, tierOf } from './biomes.js';
 import { sfx, music } from './audio.js';
 import {
     ALL_CLASSES, MUTATOR_POOL, TRIALS_DB, todayKey, hashStr
@@ -179,7 +179,7 @@ export const runMethods = {
         this.stagedMutators = [];
         this.level = 1;
         this.initNewPlayer(playerClass);
-        if (this.newBiomesOn()) this.biomePath = daily ? seededPath(this.dailySeed) : ['catacombs'];
+        this.biomePath = daily ? seededPath(this.dailySeed) : ['catacombs'];
         if (mutatorsToApply.length > 0) {
             this.activeMutators = mutatorsToApply;
             this.applyMutatorEffects();
@@ -218,7 +218,7 @@ export const runMethods = {
         this.endlessMode = false;
         this.trialMode = false; this.trialId = null;
         this.bossRushIndex = 0;
-        this.bossRushOrder = this.newBiomesOn() ? seededPath(Math.floor(Math.random() * 0x7fffffff)) : CLASSIC_ORDER.slice();
+        this.bossRushOrder = seededPath(Math.floor(Math.random() * 0x7fffffff));
         this.ascensionTier = 0;
         this.level = 10;
         this.initNewPlayer(playerClass);
@@ -562,9 +562,9 @@ export const runMethods = {
         });
     },
 
-    openEpilogue() {
+    openEpilogue(guardian) {
         this.endRunCompanions();
-        this.ui.openModal('epilogue', { classType: this.player ? this.player.classType : null });
+        this.ui.openModal('epilogue', { classType: this.player ? this.player.classType : null, guardian });
     },
 
     // --- Mid-run autosave/resume: normal/daily descents only ---

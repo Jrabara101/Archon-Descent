@@ -3,18 +3,18 @@
 import { openDuel } from './guardianArena.mjs';
 const { page, check, done } = await openDuel(process.argv[2]);
 
-const count = async on => {
-    await page.evaluate(v => { const g = window.game; g.meta.devNewBiomes = v; g.meta.bestiary = {}; g.saveMeta(); g.ui.closeAllModals(); g.ui.navigate('title'); }, on);
+const count = async () => {
+    await page.evaluate(() => { const g = window.game; g.meta.bestiary = {}; g.saveMeta(); g.ui.closeAllModals(); g.ui.navigate('title'); });
     await page.evaluate(() => window.game.ui.navigate('codex', { tab: 'bestiary' }));
     await page.waitForSelector('.codex__progress');
     return { text: await page.locator('.codex__progress').first().innerText(), cards: await page.locator('.beast').count() };
 };
-const off = await count(false), on = await count(true);
-check('the Codex shows 40 more creatures with the switch on, and today\'s count with it off', off.cards === 21 && on.cards === 61 && off.text.includes('0 of 21') && on.text.includes('0 of 61'), { off, on });
+const codex = await count();
+check('the Codex lists all 61 creatures', codex.cards === 61 && codex.text.includes('0 of 61'), codex);
 await page.evaluate(() => window.game.ui.navigate('title'));
 
 const rush = await page.evaluate(() => {
-    const g = window.game, out = []; g.meta.devNewBiomes = true; g.checkLevelUp = () => {};
+    const g = window.game, out = []; g.checkLevelUp = () => {};
     for (const pick of [0, 1]) {
         g.meta.stats = { ...g.meta.stats, bossRushUnlocked: true }; const un = g.isBossRushUnlocked; g.isBossRushUnlocked = () => true; g.startBossRush('warrior'); g.isBossRushUnlocked = un; g.ui.closeAllModals();
         g.bossRushOrder = window.__b.TIERS.map(t => t[pick] || t[0]); g.transition = null; g.bossRushIndex = 0; g.generateLevel(); let finished = 0; const fin = g.finishBossRush; g.finishBossRush = () => { finished++; };

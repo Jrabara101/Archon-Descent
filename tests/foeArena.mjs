@@ -7,7 +7,7 @@ export async function openFoes(url) {
         const g = window.game;
         window.__open = Array.from({ length: 21 }, () => '.'.repeat(21));
         window.__room = ({ hero = [20, 20], rows = window.__open, cls = 'warrior', biome = 'storm' } = {}) => {
-            delete g.pickEnemyTarget; g.meta.devNewBiomes = true; window.__map(rows, { cls }); g.textures.currentBiome = biome;
+            delete g.pickEnemyTarget; window.__map(rows, { cls }); g.textures.currentBiome = biome;
             g.flyShot = (a, b, via, color, cb) => cb(); // shots land at once
             window.__put(g.player, ...hero); g.player.turnNo = 0;
             return g;

@@ -57,10 +57,9 @@ export const TERRAIN_INFO = {
     27: { name: 'Living flesh', desc: 'Heals the foes standing on it. Fire burns it away.' },
 };
 
-// The Codex terrain page: [key, info] pairs. The stage 3 terrain shows only while the switch is on.
-export function codexTerrain(newTerrain = false) {
-    const list = Object.entries(TERRAIN_INFO).filter(([t]) => newTerrain || Number(t) < TILE.ICE);
-    return newTerrain ? [...list, ['crystal', OBJECT_INFO.crystal]] : list;
+// The Codex terrain page: [key, info] pairs.
+export function codexTerrain() {
+    return [...Object.entries(TERRAIN_INFO), ['crystal', OBJECT_INFO.crystal]];
 }
 
 // Extra path cost, in tiles, for stepping onto a hazard. Currents cost nothing.

@@ -42,16 +42,14 @@ test('tables: hazard costs, flammables, blast-breakables and info entries', () =
     for (const t of [0, 1, 9, 10]) assert.equal(TERRAIN_INFO[t], undefined, `no info for ${t}`);
 });
 
-test('every new tile and the crystal have a name and one sentence; the Codex lists them only with the switch on', () => {
+test('every new tile and the crystal have a name and one sentence; the Codex lists them all', () => {
     for (let t = TILE.ICE; t <= TILE.FLESH; t++) {
         assert.ok(TERRAIN_INFO[t]?.name, `name for ${t}`);
         assert.match(TERRAIN_INFO[t].desc, /^[^.]+\.( [^.]+\.)?$/, `short effect for ${t}`);
     }
     assert.ok(OBJECT_INFO.crystal.name && OBJECT_INFO.crystal.desc);
-    const names = on => codexTerrain(on).map(([, i]) => i.name);
-    assert.equal(names(true).length, names(false).length + 10);
-    assert.ok(!names(false).includes('Slick ice') && !names(false).includes('Crystal'));
-    assert.ok(names(true).includes('Slick ice') && names(true).includes('Crystal'));
+    const names = codexTerrain().map(([, i]) => i.name);
+    assert.ok(['Spike trap', 'Slick ice', 'Living flesh', 'Crystal'].every(n => names.includes(n)), names.join());
 });
 
 test('turnsUntilOn counts down through the warning', () => {

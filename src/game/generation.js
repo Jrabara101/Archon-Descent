@@ -1,7 +1,7 @@
 import { FLOORS, floorById, rollRandomFloor, RECENT_LIMIT } from './floors/index.js';
 import { TRIALS_DB, BOUNTY_POOL, AFFIX_POOL, AFFIX_NAMES, BOSS_ACT_LORE, LORE_DB, mulberry32, shuffled, GUARDIAN_INTERVAL } from './data.js';
 import { TILE } from './terrain.js';
-import { BIOMES, ALL_BIOMES, BIOME_ORDER, biomeOnPath, tierOf } from './biomes.js';
+import { BIOMES, ALL_BIOMES, biomeOnPath, tierOf } from './biomes.js';
 import { altGuardianFor, guardianFor, newGuardianState, pickGuardian } from './guardians/index.js';
 import { championFor, championOf, pickFoe, FOES } from './foes/index.js';
 import { sfx, music } from './audio.js';
@@ -68,10 +68,9 @@ export const generationMethods = {
         return BIOMES[this.biomeAt(level)].favours;
     },
 
-    // Endless arena biome for a wave: ten biomes in turn with the new biomes on, else the four old ones.
+    // Endless arena biome for a wave: all ten biomes in turn, five waves each.
     endlessBiome(wave) {
-        const step = Math.floor(wave / 5);
-        return this.newBiomesOn() ? ALL_BIOMES[step % ALL_BIOMES.length] : BIOME_ORDER[Math.min(BIOME_ORDER.length - 1, step)];
+        return ALL_BIOMES[Math.floor(wave / 5) % ALL_BIOMES.length];
     },
 
     // Floor types ruled out at this depth: once-per-biome floors (The Hunt) already met in its biome.
@@ -896,7 +895,7 @@ export const generationMethods = {
         }
 
         const here = this.textures.currentBiome;
-        const kit = this.newBiomesOn() && altGuardianFor(here) ? pickGuardian(here, Math.random()) : guardianFor(here);
+        const kit = altGuardianFor(here) ? pickGuardian(here, Math.random()) : guardianFor(here);
         if (kit && kit.arena) kit.arena(this, cx, cy);
 
         // No standard enemies or chests here - just the boss guarding the exit
@@ -983,10 +982,8 @@ export const generationMethods = {
     // [old] 
     spawnNextEndlessWave() {
         this.endlessWave++;
-        if (this.newBiomesOn()) {
-            this.textures.setBiome(this.endlessBiome(this.endlessWave));
-            music.setBiome(this.textures.currentBiome);
-        }
+        this.textures.setBiome(this.endlessBiome(this.endlessWave));
+        music.setBiome(this.textures.currentBiome);
         const cx = Math.floor(this.mapWidth / 2);
         const cy = Math.floor(this.mapHeight / 2);
         const radius = 16;
@@ -1058,9 +1055,9 @@ export const generationMethods = {
         const b = (BIOMES[this.textures.currentBiome] || BIOMES.catacombs).roster;
         let key = 'goblin_scout';
         let roll = Math.random();
-        // A new biome's own enemies; the Forges gain two while the new biomes are on
-        const biome = this.textures.currentBiome, fresh = biome !== 'forges' || this.newBiomesOn() ? pickFoe(biome, roll) : null;
-        if (biome === 'forges' && this.newBiomesOn() && !fresh) roll = (roll - FORGE_SHARE) / (1 - FORGE_SHARE);
+        // A new biome's own enemies; the Forges have two among the old ones
+        const biome = this.textures.currentBiome, fresh = pickFoe(biome, roll);
+        if (biome === 'forges' && !fresh) roll = (roll - FORGE_SHARE) / (1 - FORGE_SHARE);
 
         if (b === 'catacombs') {
             if (roll > 0.8) key = 'skeleton_archer';
@@ -1118,7 +1115,7 @@ export const generationMethods = {
     // [new] 
     spawnChampion(x, y) {
         // The first on a floor is the biome's own; it is built from the biome's average enemy
-        const named = this.newBiomesOn() && !this.enemies.some(championOf) ? championFor(this.textures.currentBiome) : null;
+        const named = !this.enemies.some(championOf) ? championFor(this.textures.currentBiome) : null;
         this.spawnEnemy(x, y);
         const champ = this.enemies[this.enemies.length - 1];
         if (!champ) return;

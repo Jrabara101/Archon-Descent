@@ -3,7 +3,8 @@ import { CalendarDays, Skull, Infinity as InfinityIcon, Award, Lock, Check, Shar
 import { ui } from '../bridge/store.js';
 import { useMeta } from '../bridge/engine.js';
 import { PageShell, depthCode } from '../components/ui.jsx';
-import { CLASS_INFO, MUTATOR_POOL, TRIALS_DB, BIOME_INFO } from '../game/data.js';
+import { CLASS_INFO, MUTATOR_POOL, TRIALS_DB } from '../game/data.js';
+import { BIOMES } from '../game/biomes.js';
 import { formatDailyShare, copyShareText } from '../game/dailyShare.js';
 
 export default function Modes() {
@@ -84,7 +85,7 @@ export default function Modes() {
                         return (
                             <button key={t.id} className={`trial${earned ? ' trial--earned' : ''}`} onClick={() => engine.startTrial(t.id)}>
                                 <span className="trial__name">{t.name}</span>
-                                <span className="trial__meta">{CLASS_INFO[t.cls].name} · {BIOME_INFO[t.biome].name} · {depthCode(t.level)}{muts.length ? ` · ${muts.join(', ')}` : ''}</span>
+                                <span className="trial__meta">{CLASS_INFO[t.cls].name} · {BIOMES[t.biome].name} · {depthCode(t.level)}{muts.length ? ` · ${muts.join(', ')}` : ''}</span>
                                 <span className="trial__reward">{earned ? <><Check size={14} aria-hidden="true" /> “{t.title}” earned</> : `Earns “${t.title}”`}</span>
                             </button>
                         );

@@ -69,7 +69,7 @@ export default function Title() {
             <div className="title-page__inner">
                 <Wordmark />
                 <p className="title-page__tag">
-                    Six classes, four biomes, one way down. Nothing you carry survives the trip, except what the Archon Hub remembers.
+                    Six classes, ten biomes, one way down. Nothing you carry survives the trip, except what the Archon Hub remembers.
                     <span className="title-page__pitch">{FAIR_PLAY_PITCH}</span>
                 </p>
 

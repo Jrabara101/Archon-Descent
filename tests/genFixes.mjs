@@ -10,7 +10,7 @@ check('no shuffle by random comparator is left', bad.length === 0, bad);
 
 const setup = kit => kit.page.evaluate(() => {
     const g = window.game; for (const k of ['drawMinimap', 'saveMeta', 'updateStatsUI', 'updateInventoryUI']) g[k] = () => {};
-    window.__build = (seed, L) => { g.meta.devNewBiomes = true; g.startGame('warrior'); g.ui.closeAllModals(); g.transition = null; g.dailyMode = true; g.dailySeed = seed; g.runSeed = seed; g.recentFloors = []; g.floorLog = []; g.level = L; g.allies = [{ type: 'companion', id: 'x', x: 30, y: 30, visualX: 30, visualY: 30, hp: 9, maxHp: 9, statuses: [], down: false }]; g.companionFloorStart = () => {}; if (window.__away) for (const a of [g.player, ...g.allies]) [a.x, a.y] = window.__away; g.generateLevel(); g.ui.closeAllModals(); return g; };
+    window.__build = (seed, L) => { g.startGame('warrior'); g.ui.closeAllModals(); g.transition = null; g.dailyMode = true; g.dailySeed = seed; g.runSeed = seed; g.recentFloors = []; g.floorLog = []; g.level = L; g.allies = [{ type: 'companion', id: 'x', x: 30, y: 30, visualX: 30, visualY: 30, hp: 9, maxHp: 9, statuses: [], down: false }]; g.companionFloorStart = () => {}; if (window.__away) for (const a of [g.player, ...g.allies]) [a.x, a.y] = window.__away; g.generateLevel(); g.ui.closeAllModals(); return g; };
     window.__sig = g => JSON.stringify([g.map, g.stairs, g.enemies.map(e => [e.x, e.y, e.name, e.maxHp]), g.destructibles.map(d => [d.x, d.y, d.type]), g.chests, g.shrines, g.trapStates]);
 });
 await Promise.all(kits.map(setup));

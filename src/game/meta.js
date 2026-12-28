@@ -42,6 +42,7 @@ function metaDefaults() {
 // Fold the August build's shape into the canonical one so no progress is lost.
 function migrateMeta(raw) {
     const meta = Object.assign(metaDefaults(), raw);
+    delete meta.devNewBiomes; // the switch that hid the ten biomes while they were being built
     if (Array.isArray(raw.unlockedLore)) {
         meta.lore = [...new Set([...(meta.lore || []), ...raw.unlockedLore])];
         delete meta.unlockedLore;
@@ -71,22 +72,7 @@ function migrateMeta(raw) {
     return meta;
 }
 
-// Developer switches work in dev builds only: a production build always reads them as off.
-const IS_DEV = !!(typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.DEV);
-
 export const metaMethods = {
-    // The ten-biome branching path and the new terrain (stage 3), hidden until stage 4.
-    newBiomesOn() {
-        return IS_DEV && !!this.meta && this.meta.devNewBiomes === true;
-    },
-
-    toggleDevFlag(key) {
-        if (!IS_DEV) return false;
-        this.meta[key] = this.meta[key] !== true;
-        this.saveMeta();
-        return this.meta[key];
-    },
-
     loadMeta() {
         try {
             const raw = localStorage.getItem(META_KEY);
@@ -481,7 +467,7 @@ export const metaMethods = {
             const act = BOSS_ACT_LORE[codexKey];
             if (VOID_GUARDIANS.includes(codexKey)) {
                 if (ended) return; // the other one has told it already
-                setTimeout(() => this.openEpilogue(), 2400); // after the boss bomb death plays out
+                setTimeout(() => this.openEpilogue(BESTIARY_DB[codexKey].name), 2400); // after the boss bomb death plays out
             } else if (act && act.post) {
                 this.showLoreToast(act.post);
             }
@@ -515,7 +501,7 @@ export const metaMethods = {
         if (beatGuardians(s, ['catacombs', 'forges', 'void'])) this.unlockAchievement('triple_threat');
         if ((s.bossesDefeated || []).includes('tidemother')) this.unlockAchievement('tide_turner');
         if (beatGuardians(s, ['catacombs', 'forges', 'drowned', 'void'])) this.unlockAchievement('warden_breaker');
-        if (bestiaryComplete(this.newBiomesOn(), this.meta.bestiary)) this.unlockAchievement('bestiary_complete');
+        if (bestiaryComplete(this.meta.bestiary)) this.unlockAchievement('bestiary_complete');
         if ((this.meta.lore || []).length >= LORE_DB.length) this.unlockAchievement('lore_keeper');
         if (this.relics && this.relics.length >= 5) this.unlockAchievement('relic_hoarder');
         if (this.talents && this.talents.length >= 5) this.unlockAchievement('talented');

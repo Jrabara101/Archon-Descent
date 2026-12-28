@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    BIOMES, CLASSIC_ORDER, ALL_BIOMES, TIERS, tierOf, biomeOnPath, biomeChoices, seededPath, biomeForDepth, BIOME_INFO, BIOME_ORDER,
+    BIOMES, CLASSIC_ORDER, ALL_BIOMES, TIERS, tierOf, biomeOnPath, biomeChoices, seededPath, guardianNames,
 } from '../src/game/biomes.js';
 import { resolveAccessCode } from '../src/game/accessCodes.js';
 import { FLOORS } from '../src/game/floors/index.js';
@@ -10,11 +10,8 @@ test('a run with no path keeps the classic order at every depth', () => {
     for (let L = 1; L <= 40; L++) {
         const want = L <= 5 ? 'catacombs' : L <= 10 ? 'forges' : L <= 15 ? 'drowned' : 'void';
         assert.equal(biomeOnPath(null, L), want, `B${L}`);
-        assert.equal(biomeForDepth(L), want, `B${L}`);
     }
     assert.deepEqual(CLASSIC_ORDER, ['catacombs', 'forges', 'drowned', 'void']);
-    assert.deepEqual(BIOME_ORDER, CLASSIC_ORDER);
-    assert.deepEqual(Object.keys(BIOME_INFO), CLASSIC_ORDER);
 });
 
 test('tiers change every five floors and stop at the sixth', () => {
@@ -62,6 +59,11 @@ test('the choice is offered only on a branching path with an open tier', () => {
     assert.deepEqual(biomeChoices(['catacombs', 'forges', 'drowned', 'prism', 'storm'], 26), []);
 });
 
-test('the ten-biome access code is a toggle in any case', () => {
-    for (const s of ['tenbiomes', 'TenBiomes', ' TENBIOMES ']) assert.equal(resolveAccessCode(s)?.toggle, 'devNewBiomes', s);
+test('the ten-biome access code is gone', () => {
+    assert.equal(resolveAccessCode('tenbiomes'), null);
+});
+
+test('a biome names every guardian that may hold its gate', () => {
+    assert.equal(guardianNames('forges'), 'Molten Behemoth or Anvil King');
+    assert.equal(guardianNames('prism'), 'Prism Tyrant');
 });

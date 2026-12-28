@@ -46,15 +46,12 @@ const s = await page.evaluate(() => {
     const g = window.game, out = {}; delete g.updateFOV;
     const roll = biome => { g.textures.currentBiome = biome; g.enemies = []; for (let i = 0; i < 600; i++) g.spawnEnemy(1, 1); return g.enemies; };
     for (const id of ['frostbound', 'fungal', 'hallowed', 'prism', 'storm', 'flesh', 'forges']) out[id] = Object.fromEntries([...new Set(roll(id).map(e => e.nativeKey))].map(k => [k, g.enemies.filter(e => e.nativeKey === k).length / 600]));
-    // Switched off, the Forges draw exactly what they always did
-    g.meta.devNewBiomes = false; out.off = [...new Set(roll('forges').map(e => e.nativeKey))].sort();
-    const draws = on => { g.meta.devNewBiomes = on; g.textures.currentBiome = 'catacombs'; g.enemies = []; let s = 7, n = 0; const r = Math.random; Math.random = () => { n++; s = (s * 16807) % 2147483647; return s / 2147483647; }; try { for (let i = 0; i < 50; i++) g.spawnEnemy(1, 1); } finally { Math.random = r; } return JSON.stringify([n, g.enemies.map(e => [e.name, e.hp])]); };
-    out.same = draws(false) === draws(true); g.meta.devNewBiomes = true;
+    out.classic = Object.fromEntries(['catacombs', 'drowned', 'void'].map(id => [id, [...new Set(roll(id).map(e => e.nativeKey))]]));
     out.shares = Object.fromEntries(g.foeRegistry().map(m => [m.id, m.weight / 100]));
     return out;
 });
 const six = ['frostbound', 'fungal', 'hallowed', 'prism', 'storm', 'flesh'];
 check('each new biome spawns only its own three, near their shares', six.every(b => Object.keys(s[b]).length === 3 && Object.entries(s[b]).every(([k, v]) => Math.abs(v - s.shares[k]) < 0.08)), s);
 check('the Forges gain their two and keep the old ones', Object.keys(s.forges).length === 4 && Math.abs(s.forges.cinder_imp - 0.2) < 0.08, s.forges);
-check('switched off, nothing changes', J(s.off) === J(['fire_elemental', 'lava_orc']) && s.same, s.off);
+check('the other three old biomes keep their own enemies', Object.values(s.classic).every(ks => ks.length >= 2 && ks.every(k => !(k in s.shares))), s.classic);
 await done();

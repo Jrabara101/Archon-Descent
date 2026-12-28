@@ -9,7 +9,7 @@ export async function openDuel(url) {
         // hero/boss are [x, y]; hp is out of 10000; cd 1 opens the signature on the first turn
         window.__duel = (id, { hero = [18, 20], boss = [28, 20], hp = 10000, phase = 1, cd = 1, rows = window.__open, cls = 'warrior', crates = [] } = {}) => {
             const m = g.guardianRegistry().find(k => k.id === id);
-            g.meta.devNewBiomes = true; window.__map(rows, { cls }); g.isBossArena = true; g.level = 10; g.textures.setBiome?.(m.biome); g.textures.currentBiome = m.biome;
+            window.__map(rows, { cls }); g.isBossArena = true; g.level = 10; g.textures.setBiome?.(m.biome); g.textures.currentBiome = m.biome;
             g.player.x = g.player.visualX = hero[0]; g.player.y = g.player.visualY = hero[1];
             for (const [x, y, type] of crates) g.placeDestructible(x, y, type || 'crate');
             const b = window.__foe(boss[0], boss[1], { isBoss: true, phase, ai: 'telegraph', codexKey: id, name: m.name, hp, maxHp: 10000, atk: 100, gs: { cd, healed: 0, n: 0 } });

@@ -243,56 +243,49 @@ export const BESTIARY_DB = {
     brine_spawn: { name: 'Brine Spawn', icon: '🦐', lore: 'Small, salted things that boil out of the Tidemother when she is hurt. Alone they are nothing.' },
     tidemother: { name: 'Tidemother', icon: '🐙', lore: 'The flood has a heart and the heart has arms. She guards the last dry stair above the Void, and she does not want you to reach it.' },
     void_archon_prime: { name: 'Void Archon Prime', icon: '🐲', lore: "The deepest warden — a crowned fragment of the power that dug the Descent in the first place. It does not intend to let you leave with what you've learned." },
-    // Guardians of the new biomes: hidden with the biomes until they go live
-    rime_warden: { name: 'Rime Warden', icon: '🧊', newBiome: true, lore: 'It polishes its own floor so that nothing can stand against it, itself included. Put something solid behind you when it lowers its head.' },
-    mother_mycelia: { name: 'Mother Mycelia', icon: '🍄', newBiome: true, lore: 'Every cap in the Hollows is a mouth of hers. Tread on them before she calls them home, and she goes hungry.' },
-    fallen_saint: { name: 'The Fallen Saint', icon: '😇', newBiome: true, lore: 'It still gives the evening blessing, though the light it raises now burns the faithful. The arms of the light turn, and there is always room between them.' },
-    prism_tyrant: { name: 'Prism Tyrant', icon: '💎', newBiome: true, lore: 'It has never looked at anything directly. Break the crystals it sees through and it is nearly blind.' },
-    storm_herald: { name: 'Storm Herald', icon: '🌩️', newBiome: true, lore: 'It writes its message on the floor before it speaks. When it has finished shouting, it has no breath left to defend itself.' },
-    the_maw: { name: 'The Maw', icon: '👄', newBiome: true, lore: 'The Pits have one appetite, and this is where it opens. It feeds through the floor, and the floor burns.' },
-    ice_runner: { name: 'Ice Runner', icon: '🐺', newBiome: true, lore: 'It learned to hunt where nothing can stop. It lines you up, lowers its head and lets the floor do the rest. Be somewhere else when it arrives.' },
-    hail_slinger: { name: 'Hail Slinger', icon: '🌨️', newBiome: true, lore: 'It keeps a pouch of the coldest stones in the Vaults. A hit steals the warmth from your legs, so put a wall between you.' },
-    shiver_wisp: { name: 'Shiver Wisp', icon: '❄️', newBiome: true, lore: 'A breath that froze before it was finished. End it at arm\'s length and you will wear the rest of it.' },
-    spore_shambler: { name: 'Spore Shambler', icon: '🍄', newBiome: true, lore: 'Whatever it was, the Hollows have been wearing it for years. When it falls, something fatter grows in its place.' },
-    myconid_mender: { name: 'Myconid Mender', icon: '🌿', newBiome: true, lore: 'It stitches the others back together with thread as thin as breath. Nothing here stays dead while it is busy.' },
-    rootsnare: { name: 'Rootsnare', icon: '🌱', newBiome: true, lore: 'It listens through the soil for a footstep, then closes. The ground stirs first. Move when it does.' },
-    lantern_acolyte: { name: 'Lantern Acolyte', icon: '🏮', newBiome: true, lore: 'It carries the last light of the cathedral and lends it to the unworthy. One blow puts out the glow; the next one counts.' },
-    penitent: { name: 'Penitent', icon: '🙏', newBiome: true, lore: 'It believes every wound is owed. The more it has been given, the more it gives back.' },
-    censer_knight: { name: 'Censer Knight', icon: '⚱️', newBiome: true, lore: 'The censer swings wide and burning, and it has never once looked behind itself.' },
-    shardling: { name: 'Shardling', icon: '🔷', newBiome: true, lore: 'Break it and there are two. They are smaller, and they are not grateful.' },
-    mirror_wraith: { name: 'Mirror Wraith', icon: '🪞', newBiome: true, lore: 'When its surface catches the light, it shows you your own attack coming back. Come close, or wait for it to dim.' },
-    facet_archer: { name: 'Facet Archer', icon: '🏹', newBiome: true, lore: 'It does not aim at you. It aims at the crystal that is aiming at you.' },
-    spark_hound: { name: 'Spark Hound', icon: '🐕', newBiome: true, lore: 'It runs through things. The line it means to take crackles a moment before it does.' },
-    stormcaller: { name: 'Stormcaller', icon: '🌩️', newBiome: true, lore: 'It calls the bolt to where you are standing, and it is always a little late. Keep it that way.' },
-    rod_golem: { name: 'Rod Golem', icon: '🗼', newBiome: true, lore: 'The Spire built it to be struck so that nothing else would be. It hums when it is full.' },
-    gorger: { name: 'Gorger', icon: '🐗', newBiome: true, lore: 'It eats where it stands, and where it stands is alive. Lead it onto bare stone and it starves like anything else.' },
-    tendril: { name: 'Tendril', icon: '🦑', newBiome: true, lore: 'It cannot come to you. It has made its peace with that, and it has a very long reach.' },
-    bile_spitter: { name: 'Bile Spitter', icon: '🤮', newBiome: true, lore: 'The Pits taught it to soften its food first. Do not stand in what it leaves.' },
-    cinder_imp: { name: 'Cinder Imp', icon: '😈', newBiome: true, lore: 'It has burned everything it was given and is delighted to find you standing in oil.' },
-    bellows_smith: { name: 'Bellows Smith', icon: '⚒️', newBiome: true, lore: 'It works the air as others work iron, and everything near it burns hotter. Quiet the bellows first.' },
-    captain_osric: { name: 'Captain Osric', icon: '🪖', newBiome: true, champion: true, lore: 'He led the First Expedition down and never gave the order to turn back. The floor still obeys him.' },
-    gorrund: { name: 'Gorrund the Slagmaster', icon: '🧌', newBiome: true, champion: true, lore: 'He runs the last crucible that has never gone cold. What he cannot cast, he throws.' },
-    hrima: { name: 'Hrima Twice-Running', icon: '🦌', newBiome: true, champion: true, lore: 'She misses once on purpose, to see which way you jump.' },
-    old_undertow: { name: 'Old Undertow', icon: '🦑', newBiome: true, champion: true, lore: 'Older than the water it lies in. It does not chase. It waits for the room to come to it.' },
-    bramblewife: { name: 'Bramblewife', icon: '🥀', newBiome: true, champion: true, lore: 'She is patient with those who keep still. Nothing in the Hollows grows toward a stone.' },
-    sister_vesper: { name: 'Sister Vesper', icon: '🕯️', newBiome: true, champion: true, lore: 'She lit the candles every night until the roof came down, and every night since.' },
-    shattered_twin: { name: 'The Shattered Twin', icon: '🪩', newBiome: true, champion: true, lore: 'There were two of them once. Whichever one broke, the other has been standing behind people ever since.' },
-    thunderjaw: { name: 'Thunderjaw', icon: '🐊', newBiome: true, champion: true, lore: 'The Spire fed it lightning to keep it quiet. It took three helpings and learned to ask.' },
-    glutton_prince: { name: 'The Glutton Prince', icon: '🐽', newBiome: true, champion: true, lore: 'Heir to a table that eats its guests. Its manners are terrible from the front.' },
-    herald_nothing: { name: 'Herald of Nothing', icon: '🕳️', newBiome: true, champion: true, lore: 'It announces what is left when everything else has finished. The announcement is a circle.' },
-    bone_bishop: { name: 'Bone Bishop', icon: '☠️', newBiome: true, lore: 'It buries no one. Every grave it digs is only somewhere to keep them until it needs them.' },
-    anvil_king: { name: 'Anvil King', icon: '🔨', newBiome: true, lore: 'He rules the lanes between the crucibles, and he knows which ones stay cold. Watch where he does not pour.' },
-    leviathan: { name: 'Leviathan', icon: '🐋', newBiome: true, lore: 'The water is too shallow for it, and it dives anyway. The ripples arrive a moment before it does.' },
-    hollow_king: { name: 'Hollow King', icon: '👑', newBiome: true, lore: 'There is nothing under the crown, so it borrows. Whatever you showed it last is what it will be.' }
+    rime_warden: { name: 'Rime Warden', icon: '🧊', lore: 'It polishes its own floor so that nothing can stand against it, itself included. Put something solid behind you when it lowers its head.' },
+    mother_mycelia: { name: 'Mother Mycelia', icon: '🍄', lore: 'Every cap in the Hollows is a mouth of hers. Tread on them before she calls them home, and she goes hungry.' },
+    fallen_saint: { name: 'The Fallen Saint', icon: '😇', lore: 'It still gives the evening blessing, though the light it raises now burns the faithful. The arms of the light turn, and there is always room between them.' },
+    prism_tyrant: { name: 'Prism Tyrant', icon: '💎', lore: 'It has never looked at anything directly. Break the crystals it sees through and it is nearly blind.' },
+    storm_herald: { name: 'Storm Herald', icon: '🌩️', lore: 'It writes its message on the floor before it speaks. When it has finished shouting, it has no breath left to defend itself.' },
+    the_maw: { name: 'The Maw', icon: '👄', lore: 'The Pits have one appetite, and this is where it opens. It feeds through the floor, and the floor burns.' },
+    ice_runner: { name: 'Ice Runner', icon: '🐺', lore: 'It learned to hunt where nothing can stop. It lines you up, lowers its head and lets the floor do the rest. Be somewhere else when it arrives.' },
+    hail_slinger: { name: 'Hail Slinger', icon: '🌨️', lore: 'It keeps a pouch of the coldest stones in the Vaults. A hit steals the warmth from your legs, so put a wall between you.' },
+    shiver_wisp: { name: 'Shiver Wisp', icon: '❄️', lore: 'A breath that froze before it was finished. End it at arm\'s length and you will wear the rest of it.' },
+    spore_shambler: { name: 'Spore Shambler', icon: '🍄', lore: 'Whatever it was, the Hollows have been wearing it for years. When it falls, something fatter grows in its place.' },
+    myconid_mender: { name: 'Myconid Mender', icon: '🌿', lore: 'It stitches the others back together with thread as thin as breath. Nothing here stays dead while it is busy.' },
+    rootsnare: { name: 'Rootsnare', icon: '🌱', lore: 'It listens through the soil for a footstep, then closes. The ground stirs first. Move when it does.' },
+    lantern_acolyte: { name: 'Lantern Acolyte', icon: '🏮', lore: 'It carries the last light of the cathedral and lends it to the unworthy. One blow puts out the glow; the next one counts.' },
+    penitent: { name: 'Penitent', icon: '🙏', lore: 'It believes every wound is owed. The more it has been given, the more it gives back.' },
+    censer_knight: { name: 'Censer Knight', icon: '⚱️', lore: 'The censer swings wide and burning, and it has never once looked behind itself.' },
+    shardling: { name: 'Shardling', icon: '🔷', lore: 'Break it and there are two. They are smaller, and they are not grateful.' },
+    mirror_wraith: { name: 'Mirror Wraith', icon: '🪞', lore: 'When its surface catches the light, it shows you your own attack coming back. Come close, or wait for it to dim.' },
+    facet_archer: { name: 'Facet Archer', icon: '🏹', lore: 'It does not aim at you. It aims at the crystal that is aiming at you.' },
+    spark_hound: { name: 'Spark Hound', icon: '🐕', lore: 'It runs through things. The line it means to take crackles a moment before it does.' },
+    stormcaller: { name: 'Stormcaller', icon: '🌩️', lore: 'It calls the bolt to where you are standing, and it is always a little late. Keep it that way.' },
+    rod_golem: { name: 'Rod Golem', icon: '🗼', lore: 'The Spire built it to be struck so that nothing else would be. It hums when it is full.' },
+    gorger: { name: 'Gorger', icon: '🐗', lore: 'It eats where it stands, and where it stands is alive. Lead it onto bare stone and it starves like anything else.' },
+    tendril: { name: 'Tendril', icon: '🦑', lore: 'It cannot come to you. It has made its peace with that, and it has a very long reach.' },
+    bile_spitter: { name: 'Bile Spitter', icon: '🤮', lore: 'The Pits taught it to soften its food first. Do not stand in what it leaves.' },
+    cinder_imp: { name: 'Cinder Imp', icon: '😈', lore: 'It has burned everything it was given and is delighted to find you standing in oil.' },
+    bellows_smith: { name: 'Bellows Smith', icon: '⚒️', lore: 'It works the air as others work iron, and everything near it burns hotter. Quiet the bellows first.' },
+    captain_osric: { name: 'Captain Osric', icon: '🪖', lore: 'He led the First Expedition down and never gave the order to turn back. The floor still obeys him.' },
+    gorrund: { name: 'Gorrund the Slagmaster', icon: '🧌', lore: 'He runs the last crucible that has never gone cold. What he cannot cast, he throws.' },
+    hrima: { name: 'Hrima Twice-Running', icon: '🦌', lore: 'She misses once on purpose, to see which way you jump.' },
+    old_undertow: { name: 'Old Undertow', icon: '🦑', lore: 'Older than the water it lies in. It does not chase. It waits for the room to come to it.' },
+    bramblewife: { name: 'Bramblewife', icon: '🥀', lore: 'She is patient with those who keep still. Nothing in the Hollows grows toward a stone.' },
+    sister_vesper: { name: 'Sister Vesper', icon: '🕯️', lore: 'She lit the candles every night until the roof came down, and every night since.' },
+    shattered_twin: { name: 'The Shattered Twin', icon: '🪩', lore: 'There were two of them once. Whichever one broke, the other has been standing behind people ever since.' },
+    thunderjaw: { name: 'Thunderjaw', icon: '🐊', lore: 'The Spire fed it lightning to keep it quiet. It took three helpings and learned to ask.' },
+    glutton_prince: { name: 'The Glutton Prince', icon: '🐽', lore: 'Heir to a table that eats its guests. Its manners are terrible from the front.' },
+    herald_nothing: { name: 'Herald of Nothing', icon: '🕳️', lore: 'It announces what is left when everything else has finished. The announcement is a circle.' },
+    bone_bishop: { name: 'Bone Bishop', icon: '☠️', lore: 'It buries no one. Every grave it digs is only somewhere to keep them until it needs them.' },
+    anvil_king: { name: 'Anvil King', icon: '🔨', lore: 'He rules the lanes between the crucibles, and he knows which ones stay cold. Watch where he does not pour.' },
+    leviathan: { name: 'Leviathan', icon: '🐋', lore: 'The water is too shallow for it, and it dives anyway. The ripples arrive a moment before it does.' },
+    hollow_king: { name: 'Hollow King', icon: '👑', lore: 'There is nothing under the crown, so it borrows. Whatever you showed it last is what it will be.' }
 };
 
-// Bestiary keys to show: entries of the new biomes stay out while the biomes are hidden, unless already met.
-export const bestiaryKeys = (newBiomes, met) => Object.keys(BESTIARY_DB).filter(k => newBiomes || !BESTIARY_DB[k].newBiome || ((met || {})[k] || 0) > 0);
-
-export function bestiaryComplete(newBiomes, met) {
-    const counts = k => newBiomes || !(BESTIARY_DB[k] && BESTIARY_DB[k].newBiome);
-    return Object.keys(met || {}).filter(counts).length >= Object.keys(BESTIARY_DB).filter(counts).length;
-}
+export const bestiaryComplete = met => Object.keys(BESTIARY_DB).every(k => ((met || {})[k] || 0) > 0);
 
 export const BOSS_ACT_LORE = {
     bone_colossus: {
@@ -390,12 +383,12 @@ export const beatGuardians = (stats, biomes) => biomes.every(b => GATEKEEPERS[b]
 export const ACHIEVEMENTS_DB = [
     { id: 'first_descent', name: 'First Descent', icon: '🪜', desc: 'Reach Depth 5.', check: (stats, meta) => (meta.stats && meta.stats.maxDepthReached || 0) >= 5 },
     { id: 'deep_delver', name: 'Deep Delver', icon: '⛏️', desc: 'Reach Depth 10.', check: (stats, meta) => (meta.stats && meta.stats.maxDepthReached || 0) >= 10 },
-    { id: 'into_the_void', name: 'Into the Void', icon: '🌌', desc: 'Reach Depth 20.', check: (stats, meta) => (meta.stats && meta.stats.maxDepthReached || 0) >= 20 },
+    { id: 'into_the_void', name: 'Into the Void', icon: '🌌', desc: 'Reach the Void.', check: (stats, meta) => (meta.stats && meta.stats.maxDepthReached || 0) >= 20 },
     { id: 'archon_slayer', name: 'Archon Slayer', icon: '💀', desc: 'Defeat a floor guardian.', check: (stats) => !!(stats.bossesDefeated && stats.bossesDefeated.length > 0) },
     { id: 'triple_threat', name: 'Triple Threat', icon: '👑', desc: 'Defeat all three floor guardians (across any runs).', check: (stats) => beatGuardians(stats, ['catacombs', 'forges', 'void']) },
     { id: 'tide_turner', name: 'Tide Turner', icon: '🌊', desc: 'Defeat the Tidemother.', check: (stats) => !!(stats.bossesDefeated && stats.bossesDefeated.includes('tidemother')) },
     { id: 'warden_breaker', name: 'Warden Breaker', icon: '🗝️', desc: 'Defeat all four floor guardians (across any runs).', check: (stats) => beatGuardians(stats, ['catacombs', 'forges', 'drowned', 'void']) },
-    { id: 'bestiary_complete', name: 'Cartographer of Horrors', icon: '📖', desc: 'Record every creature in the Bestiary.', check: (stats, meta) => bestiaryComplete(false, meta.bestiary) },
+    { id: 'bestiary_complete', name: 'Cartographer of Horrors', icon: '📖', desc: 'Record every creature in the Bestiary.', check: (stats, meta) => bestiaryComplete(meta.bestiary) },
     { id: 'lore_keeper', name: 'Lore Keeper', icon: '📜', desc: 'Recover every lore scrap.', check: (stats, meta) => (meta.lore || meta.unlockedLore || []).length >= LORE_DB.length },
     { id: 'relic_hoarder', name: 'Relic Hoarder', icon: '🎒', desc: 'Hold 5 relics at once in a single run.', check: (stats) => (stats.maxRelicsHeld || 0) >= 5 },
     { id: 'talented', name: 'Talented', icon: '🧠', desc: 'Unlock 5 talents in a single run.', check: (stats) => (stats.maxTalentsUnlocked || 0) >= 5 },
@@ -511,6 +504,5 @@ export const CLASS_INFO = {
     ranger: { name: 'Ranger', role: 'Marksman', blurb: 'Shoots from 4 tiles away. Sees furthest in the dark and pins whole corridors with a single arrow.', hp: 100, mp: 50, atk: 13, def: 0, abilities: ['Piercing Shot', 'Snare Trap', 'Rain of Arrows'], difficulty: 2 }
 };
 
-export { BIOME_INFO, BIOME_ORDER, biomeForDepth } from './biomes.js';
 export const GUARDIAN_INTERVAL = 5; // a guardian waits at the end of every biome
 

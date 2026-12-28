@@ -24,9 +24,11 @@ const sim = ({ page }, classes) => page.evaluate(async ({ classes, N, MISS, CHAM
         const got = {}; seeded(i + 1, () => { for (let k = 0; k < 200 && Object.keys(got).length < 3; k++) { const it = g.generateProceduralItem('rare'); if (['weapon', 'shield', 'armor', 'accessory'].includes(it.type) && !got[it.type]) got[it.type] = { ...it, uniqueEffect: null, arsenalOnKill: null, weaponTrait: null, enchant: null }; } });
         Object.assign(g.equipped, got); g.refreshPlayerStats(); g.player.hp = g.player.maxHp;
         const t = GROUND[biome]; if (t) for (const [x, y] of [[13, 13], [14, 14], [17, 15], [12, 17], [18, 18], [17, 13]]) { if (t === 'K') { g.placeDestructible(x, y, 'crystal'); g.destructibles[g.destructibles.length - 1].hp = 2; } else if (t === 'U') { g.placeDestructible(x, y, 'puffcap'); g.destructibles[g.destructibles.length - 1].flammable = true; } else g.map[y][x] = t; }
-        g.textures.currentBiome = old ? OLD[biome] : biome; g.meta.devNewBiomes = !old; g.enemies = [];
-        if (CHAMPS) { g.spawnChampion(14, 13); const e = g.enemies[0]; e.aware = true; e.xpReward = 0; if (e.ai === 'summoner') e.ai = 'melee'; }
-        else for (const [x, y] of at) { do { if (g.enemies.length && g.enemies[g.enemies.length - 1].elite) g.enemies.pop(); g.spawnEnemy(x, y); } while (g.enemies[g.enemies.length - 1].elite); const e = g.enemies[g.enemies.length - 1]; e.aware = true; e.xpReward = 0; if (e.ai === 'summoner') e.ai = 'melee'; } // three against three: no reinforcements
+        g.textures.currentBiome = old ? OLD[biome] : biome; g.enemies = [];
+        // The old side wants old enemies: no named champion (one is already 'here'), and none of the Forges' new two
+        const fresh = e => old && g.foeRegistry().some(m => m.id === e.codexKey);
+        if (CHAMPS) { do { g.enemies = old ? [{ isChampion: true, codexKey: 'hrima' }] : []; g.spawnChampion(14, 13); g.enemies = g.enemies.slice(-1); } while (g.foeRegistry().some(m => m.id === g.enemies[0].nativeKey) && old); const e = g.enemies[0]; e.aware = true; e.xpReward = 0; if (e.ai === 'summoner') e.ai = 'melee'; }
+        else for (const [x, y] of at) { do { const last = g.enemies[g.enemies.length - 1]; if (last && (last.elite || fresh(last))) g.enemies.pop(); g.spawnEnemy(x, y); } while (g.enemies[g.enemies.length - 1].elite || fresh(g.enemies[g.enemies.length - 1])); const e = g.enemies[g.enemies.length - 1]; e.aware = true; e.xpReward = 0; if (e.ai === 'summoner') e.ai = 'melee'; } // three against three: no reinforcements
         g.textures.currentBiome = biome;
     };
     const solid = (x, y) => { const t = g.map[y] && g.map[y][x]; return t === undefined || [0, 3, 4, 6, 9, 10].includes(t); };

@@ -9,7 +9,7 @@ import HowToPlayModal from './HowToPlayModal.jsx';
 import SupportPrompt from './SupportPrompt.jsx';
 import { SettingsBody } from '../pages/Settings.jsx';
 import { CLASS_INFO, LORE_DB } from '../game/data.js';
-import { BIOMES } from '../game/biomes.js';
+import { BIOMES, guardianNames } from '../game/biomes.js';
 import { BIOME_TEXTURES } from '../game/sprites.js';
 import { ENCHANT_MAP } from '../game/anvilData.js';
 import { formatDailyShare, copyShareText } from '../game/dailyShare.js';
@@ -811,7 +811,7 @@ function BiomeStep({ biomes }) {
                             <span className="route__name">{b.name}</span>
                             <span className="route__desc">{b.look}.</span>
                             <span className="route__desc">{b.hazardText}</span>
-                            <span className="route__guardian">Guardian: {b.guardian}</span>
+                            <span className="route__guardian">Guardian: {guardianNames(id)}</span>
                         </button>
                     );
                 })}
@@ -981,7 +981,7 @@ function TrialVictory({ name, title, newTitle, timeMs }) {
     );
 }
 
-function Epilogue() {
+function Epilogue({ guardian = 'Void Archon Prime' }) {
     const engine = getEngine();
     const close = () => ui.closeModal('epilogue');
     return (
@@ -991,7 +991,7 @@ function Epilogue() {
                 <button className="btn" onClick={() => { close(); engine.exportBuildCard(); }}><Camera size={16} aria-hidden="true" /> Save build card</button>
             </>}>
             <div className="epilogue">
-                <p>The Void Archon Prime comes apart like a held breath finally let go. Beneath it there is no throne and no master. Only more stairs, and the sound of something very large deciding whether you are worth noticing.</p>
+                <p>The {guardian} comes apart like a held breath finally let go. Beneath it there is no throne and no master. Only more stairs, and the sound of something very large deciding whether you are worth noticing.</p>
                 <p>{LORE_DB[LORE_DB.length - 1]}</p>
                 <p>You could climb now. Nobody would blame you. The Descent keeps going either way.</p>
             </div>

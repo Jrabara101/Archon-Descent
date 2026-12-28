@@ -7,7 +7,7 @@ const { check, done } = kits[0];
 
 async function run({ page }, pick) {
     await page.evaluate(() => {
-        const g = window.game; g.meta.devNewBiomes = true; g.updateSettings({ storyMode: false, showHowToPlay: false }); g.startGame('ranger'); g.ui.closeAllModals(); g.transition = null;
+        const g = window.game; g.updateSettings({ storyMode: false, showHowToPlay: false }); g.startGame('ranger'); g.ui.closeAllModals(); g.transition = null;
         // No level-ups: they would reset the huge HP mid-turn and open the talent picker over the route choice
         g.checkLevelUp = () => {};
         const refresh = g.refreshPlayerStats; g.refreshPlayerStats = function (...a) { const r = refresh.apply(this, a); this.player.hp = this.player.maxHp = 1e6; return r; };

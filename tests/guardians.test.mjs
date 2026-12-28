@@ -32,12 +32,12 @@ test('guardian modules are complete, and faster in their second phase', () => {
     assert.equal(guardianOf(null), null);
 });
 
-const { BESTIARY_DB, BOSS_ACT_LORE, bestiaryKeys, bestiaryComplete } = await import('../src/game/data.js');
+const { BESTIARY_DB, BOSS_ACT_LORE, bestiaryComplete } = await import('../src/game/data.js');
 
 test('each new guardian has a Bestiary entry and story lines', () => {
     for (const m of GUARDIANS) {
         const e = BESTIARY_DB[m.id];
-        assert.ok(e && e.newBiome, m.id);
+        assert.ok(e, m.id);
         assert.equal(e.name, m.name);
         assert.equal(e.icon, m.icon);
         assert.equal(e.lore.match(/[.!?](\s|$)/g).length, 2, `${m.id}: two sentences`);
@@ -46,16 +46,11 @@ test('each new guardian has a Bestiary entry and story lines', () => {
     }
 });
 
-test('new Bestiary entries stay hidden while the biomes are, unless already met', () => {
-    const old = Object.keys(BESTIARY_DB).filter(k => !BESTIARY_DB[k].newBiome);
-    assert.deepEqual(bestiaryKeys(false, {}), old);
-    assert.equal(bestiaryKeys(true, {}).length, old.length + 10 + 20 + 10); // ten guardians, twenty enemies, ten champions
-    assert.deepEqual(bestiaryKeys(false, { the_maw: 1 }), [...old, 'the_maw'].sort((a, b) => Object.keys(BESTIARY_DB).indexOf(a) - Object.keys(BESTIARY_DB).indexOf(b)));
-    const met = keys => Object.fromEntries(keys.map(k => [k, 1]));
-    assert.equal(bestiaryComplete(false, met(old)), true);
-    assert.equal(bestiaryComplete(false, met(old.slice(1))), false);
-    assert.equal(bestiaryComplete(false, met([...old.slice(1), 'the_maw'])), false, 'a new creature never stands in for an old one');
-    assert.equal(bestiaryComplete(true, met(old)), false);
-    assert.equal(bestiaryComplete(true, met(Object.keys(BESTIARY_DB))), true);
-    assert.equal(bestiaryComplete(false, undefined), false);
+test('the Bestiary is complete only when every creature has been met', () => {
+    const all = Object.keys(BESTIARY_DB), met = keys => Object.fromEntries(keys.map(k => [k, 1]));
+    assert.equal(all.length, 61); // 21 old, ten guardians, twenty enemies, ten champions
+    assert.equal(bestiaryComplete(met(all)), true);
+    assert.equal(bestiaryComplete(met(all.slice(1))), false);
+    assert.equal(bestiaryComplete({ ...met(all.slice(1)), stranger: 1 }), false, 'an unknown creature never stands in for a missing one');
+    assert.equal(bestiaryComplete(undefined), false);
 });

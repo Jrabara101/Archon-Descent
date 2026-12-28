@@ -14,12 +14,8 @@ export default function HubAccessCode({ engine }) {
             setStatus({ ok: false, text: 'Unknown code. Check the spelling and try again.' });
             return;
         }
-        if (reward.toggle) {
-            setStatus({ ok: true, text: `${reward.message}: ${engine.toggleDevFlag(reward.toggle) ? 'on' : 'off'}` });
-        } else {
-            engine.grantSouls(reward.souls);
-            setStatus({ ok: true, text: reward.message });
-        }
+        engine.grantSouls(reward.souls);
+        setStatus({ ok: true, text: reward.message });
         setCode('');
     };
 

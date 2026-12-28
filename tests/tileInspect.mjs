@@ -130,24 +130,23 @@ const i5 = await page.evaluate(async () => {
     return {
         tab: !!document.querySelector('[data-codex-tab="terrain"]'),
         cards: document.querySelectorAll('[data-codex-terrain]').length,
-        expected: Object.keys((await import('/src/game/terrain.js')).TERRAIN_INFO).filter(t => t < 19).length, // the switch is off
+        expected: Object.keys((await import('/src/game/terrain.js')).TERRAIN_INFO).length + 1, // and the crystal
         ice: text.includes('Slick ice'),
         guardians: text.includes('Bosses ignore all hazards.') && text.includes('Drowned foes are not carried by currents.') && !text.includes('ride currents freely'),
         fire: text.includes('Fire spreads along webs, one tile further each turn.'),
     };
 });
 check('the Codex has a Terrain tab', i5.tab, JSON.stringify(i5));
-check('the Terrain page lists every terrain of today and none of the new', !i5.ice && i5.cards >= 11 && i5.cards === i5.expected, JSON.stringify(i5));
+check('the Terrain page lists every terrain, old and new', i5.ice && i5.cards >= 21 && i5.cards === i5.expected, JSON.stringify(i5));
 check('the Terrain page explains reactions and resistances', i5.guardians && i5.fire, JSON.stringify(i5));
 
-// 6. With the switch on it lists the new terrain too, and inspecting a timed tile says when it strikes.
+// 6. It names the newer terrain too, and inspecting a timed tile says when it strikes.
 const i6 = await page.evaluate(async () => {
-    const g = window.game; g.meta.devNewBiomes = true;
+    const g = window.game;
     window.game.ui.navigate('title'); await new Promise(r => setTimeout(r, 200));
     window.game.ui.navigate('codex', { tab: 'terrain' }); await new Promise(r => setTimeout(r, 600));
     const text = document.body.innerText;
     const out = { cards: document.querySelectorAll('[data-codex-terrain]').length, names: ['Slick ice', 'Crystal', 'Arrow plate', 'Light beam'].every(n => text.includes(n)) };
-    g.meta.devNewBiomes = false;
     const { px, py } = window.__room(); const x = px + 2, y = py; g.fog[y][x] = 2;
     const say = (tile, clock) => { g.map[y][x] = tile; g.terrainClock = clock; const i = g.tileInfoAt(x, y); return i && i.desc; };
     out.beam = [0, 3, 4, 5].map(c => say(25, c)); out.charged = [0, 4, 6].map(c => say(26, c));
@@ -157,7 +156,7 @@ const i6 = await page.evaluate(async () => {
     g.map[y][x] = 4; g.destructibles.push({ x, y, type: 'crystal', hp: 2 }); out.crystal = g.tileInfoAt(x, y)?.name;
     return out;
 });
-check('with the switch on, the Codex lists the new terrain', i6.cards === i5.cards + 10 && i6.names, JSON.stringify(i6));
+check('the Codex names the newer terrain', i6.cards === i5.cards && i6.names, JSON.stringify(i6));
 check('a beam says when it lights', / Dark now\.$/.test(i6.beam[0]) && / Lights in 2 turns\.$/.test(i6.beam[1]) && / Lights in 1 turn\.$/.test(i6.beam[2]) && / Lit now\.$/.test(i6.beam[3]), JSON.stringify(i6.beam));
 check('a charged tile says when it arcs', / Quiet now\.$/.test(i6.charged[0]) && / Arcs in 2 turns\.$/.test(i6.charged[1]) && / Arcing now\.$/.test(i6.charged[2]), JSON.stringify(i6.charged));
 check('an unseen plate passes for floor; a known one says if it is ready', !i6.hiddenPlate && !i6.unseen && / Ready now\.$/.test(i6.ready) && / Ready in 3 turns\.$/.test(i6.spent), JSON.stringify(i6));

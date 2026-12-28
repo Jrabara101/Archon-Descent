@@ -14,8 +14,8 @@ const J = JSON.stringify;
 
 const helpers = () => page.evaluate(() => {
     // Stand beside the stairs of a cleared guardian floor
-    window.__gate = (level, path, { on = true, daily = false } = {}) => {
-        const g = window.game; g.meta.devNewBiomes = on;
+    window.__gate = (level, path, { daily = false } = {}) => {
+        const g = window.game;
         if (daily) g.startDailyChallenge(); else g.startGame('warrior');
         g.ui.closeAllModals(); g.transition = null;
         if (path !== undefined) g.biomePath = path;
@@ -35,7 +35,7 @@ await page.evaluate(() => { window.__gate(5, ['catacombs']); window.__stairs(); 
 await page.waitForSelector('.route[data-biome]', { timeout: 5000 });
 const step1 = await page.evaluate(() => ({ cards: window.__cards(), title: document.querySelector('.modal').textContent, focus: document.activeElement.dataset.biome, n: window.game.ui.topModal().type }));
 check('B05 stairs offer the two tier-2 biomes', J(step1.cards.map(c => c.biome)) === J(['forges', 'frostbound']), J(step1));
-check('the title and each card\'s look, hazard and guardian are shown', /Choose the road below/.test(step1.title) && /Lava burns/.test(step1.cards[0].text) && /Guardian: Molten Behemoth/.test(step1.cards[0].text)
+check('the title and each card\'s look, hazard and guardian are shown', /Choose the road below/.test(step1.title) && /Lava burns/.test(step1.cards[0].text) && /Guardian: Molten Behemoth or Anvil King/.test(step1.cards[0].text)
     && /Slick ice/.test(step1.cards[1].text) && /Pale ice/.test(step1.cards[1].text) && /Guardian: Rime Warden/.test(step1.cards[1].text), J(step1));
 check('the first card has focus', step1.focus === 'forges', J(step1.focus));
 
@@ -86,18 +86,17 @@ const againCards = await page.evaluate(() => window.__cards().map(c => c.biome))
 check('a reload with the choice open resumes beside the stairs and offers it again', again.at.level === 15 && again.at.path.length === 3 && again.at.beside === 1
     && again.top === 'route' && J(againCards) === J(['hallowed', 'prism']), J({ again, againCards }));
 
-// 5. Never in a Daily, a classic run, or into the Void
+// 5. Never in a Daily, an old save, or into the Void
 const never = await page.evaluate(() => {
     const out = {};
     const props = () => { const t = window.game.ui.topModal(); const r = t && t.type === 'route' ? (t.props.biomes || null) : null; window.game.ui.closeAllModals(); window.game.transition = null; return r; };
     window.__gate(5, undefined, { daily: true }); window.__stairs(); out.daily = props();
-    window.__gate(5, undefined, { on: false }); window.__stairs(); out.classicOff = props();
     window.__gate(5, null); window.__stairs(); out.oldSave = props();
     window.__gate(25, ['catacombs', 'forges', 'drowned', 'prism', 'storm']); window.__stairs(); out.void = props();
     window.__gate(7, ['catacombs']); window.__stairs(); out.midTier = props();
     return out;
 });
-check('no choice in a Daily, a classic run, an old save, mid-tier, or into the Void', Object.values(never).every(v => v === null), J(never));
+check('no choice in a Daily, an old save, mid-tier, or into the Void', Object.values(never).every(v => v === null), J(never));
 
 // 6. Phone
 await page.setViewportSize({ width: 390, height: 844 });
