@@ -18,7 +18,7 @@ const play = ({ page }, biomes) => page.evaluate(async ({ biomes, N }) => {
         g.enemies = g.enemies.filter(sound);
         for (let t = 0; t < 70 && g.level === lv; t++) {
             p.hp = p.maxHp; g.gameOverHandled = false; g.transition = null; if (g.ui.topModal()) g.ui.closeAllModals();
-            if (t % 10 === 0) { const e = g.enemies.filter(k => !k.dying)[0], s = e && g.freeTileBeside(e.x, e.y); if (s) { p.x = s.x; p.y = s.y; g.updateFOV(); } }
+            if (t % 10 === 0) { const e = g.enemies.filter(k => !k.dying)[0], s = e && g.freeTileBeside(e.x, e.y); if (s && (!open || g.reachableTileSet(s.x, s.y).has(`${g.stairs.x},${g.stairs.y}`))) { /* never into a chamber that only a ladder leaves */  p.x = s.x; p.y = s.y; g.updateFOV(); } }
             if (t % 14 === 9) g.serializeRun();
             const foe = g.enemies.find(e => !e.dying && Math.max(Math.abs(e.x - p.x), Math.abs(e.y - p.y)) === 1);
             const [dx, dy] = foe && Math.random() < 0.6 ? [foe.x - p.x, foe.y - p.y] : [Math.floor(Math.random() * 3) - 1, Math.floor(Math.random() * 3) - 1];

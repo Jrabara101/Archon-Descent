@@ -1213,6 +1213,8 @@ export const combatMethods = {
     // [new] 
     recruitRescuedAlly(x, y) {
         const pick = CAPTIVE_BARKS[Math.floor(Math.random() * CAPTIVE_BARKS.length)];
+        // A companion may stand (or lie) on the captive's tile already
+        if (this.allies.some(a => a.x === x && a.y === y)) ({ x, y } = this.freeTileBeside(x, y) || { x, y });
         this.allies.push({ x, y, visualX: x, visualY: y, icon: '🧑‍🤝‍🧑', color: '#facc15', name: pick.name, type: 'rescued', turnsLeft: 40, atk: 6 + this.level, hitFlash: 0, knockX: 0, knockY: 0 });
         this.logMessage(`${pick.name} joins you for the rest of this floor!`, 'log-loot');
 
@@ -1918,6 +1920,11 @@ export const combatMethods = {
             swapAlly.y = prevY;
             this.logMessage(`You swap places with ${swapAlly.name}.`, 'log-system');
             this.enterTile(swapAlly, { from: { x: targetX, y: targetY } });
+            for (const a of this.allies) { // anyone else on that tile steps aside
+                if (a === swapAlly || a.x !== targetX || a.y !== targetY) continue;
+                const spot = this.freeTileBeside(targetX, targetY);
+                if (spot) { a.x = spot.x; a.y = spot.y; }
+            }
         }
         this.playStepFor(this.map[targetY][targetX]);
 
