@@ -137,10 +137,10 @@ export const BIOME_COMPANIONS = {
     stormwing: {
         id: 'stormwing', name: 'Stormwing', evolvedName: 'Tempest Stormwing', icon: '🦅', evolvedIcon: '🦅', color: '#7aa7ff', biome: 'storm',
         role: 'Chain striker', personality: 'aggressive',
-        base: { hp: 50, atk: 8, def: 2, spd: 140, crit: 14 },
+        base: { hp: 50, atk: 7, def: 2, spd: 140, crit: 14 },
         favouriteFood: 'storm_shrimp', unlockCost: 260,
         passive: { id: 'arc_feathers', name: 'Arc Feathers', desc: 'Every 4th basic attack jumps to another foe within 3 tiles for 60% damage (every 3rd at Tier IV).', value: 4, t4Value: 3 },
-        skill: { id: 'chain_bolt', name: 'Chain Bolt', desc: 'Lightning hits a foe within 5 tiles and jumps on, up to 3 foes: 80% damage each.', cooldown: 6 },
+        skill: { id: 'chain_bolt', name: 'Chain Bolt', desc: 'Lightning hits a foe within 5 tiles and jumps on, up to 3 foes: 70% damage each.', cooldown: 6 },
         ultimate: { id: 'thunderhead', name: 'Thunderhead', desc: 'For 5 turns, lightning strikes a foe in view for 120% damage each turn.', t5Desc: 'Two foes are struck each turn.' },
         barks: {
             boss: 'Stormwing screams, and the air hums.',
@@ -213,7 +213,7 @@ export const BIOME_EXTRA_SKILLS = {
         ['curl_up', 'Curl Up', 'For 3 turns it takes half damage and Glass Spines returns twice as much.', 35, 8, 60],
         ['refraction', 'Refraction', 'The next hit on you within 4 turns is blocked, and a shard hits the nearest foe for full damage.', 45, 12, 80]],
     stormwing: [
-        ['static_charge', 'Static Charge', 'For 4 turns its basic attacks deal 40% more damage and always jump to a second foe.', 35, 7, 60],
+        ['static_charge', 'Static Charge', 'For 4 turns its basic attacks deal 30% more damage and always jump to a second foe.', 35, 7, 60],
         ['tailwind', 'Tailwind', 'For 4 turns you dodge a quarter of blows and shots.', 40, 10, 80]],
     sanguine: [
         ['blood_pact', 'Blood Pact', 'Gives up 20% of its max HP to heal you for 12% of yours.', 30, 8, 60],

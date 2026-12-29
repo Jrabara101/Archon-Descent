@@ -193,7 +193,7 @@ export const companionWildMethods = {
         if (!next) return;
         c.arcN = 0;
         if (this.fxBeam) this.fxBeam(enemy.x, enemy.y, next.x, next.y, c.color, 200);
-        this.quietStrike(c, next, 0.6 * (charged ? 1.4 : 1));
+        this.quietStrike(c, next, 0.6 * (charged ? 1.3 : 1));
     },
 
     arcTarget(from, skip) {
@@ -654,7 +654,7 @@ export const companionWildMethods = {
         for (let e = first; e && hit.length < 3 + mods.extra; e = this.arcTarget(from, hit)) {
             if (this.fxBeam) this.fxBeam(from.x, from.y, e.x, e.y, c.color, 240);
             hit.push(e); from = e;
-            this.companionAttack(c, e, 0.8 * mods.mult);
+            this.companionAttack(c, e, 0.7 * mods.mult);
             this.addGearStatuses(c, e, mods);
         }
         return true;

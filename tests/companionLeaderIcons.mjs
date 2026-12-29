@@ -12,7 +12,8 @@ const check = (name, ok, detail = '') => {
     if (!ok) failed++;
 };
 
-const GROUPS = [['wolf', 'drake', 'golem'], ['wisp', 'nyx', 'moth'], ['corvus', 'chompers', 'sporeling']];
+const GROUPS = [['wolf', 'drake', 'golem'], ['wisp', 'nyx', 'moth'], ['corvus', 'chompers', 'sporeling'],
+    ['rattles', 'cogwick', 'owl'], ['turtle', 'toad', 'stag'], ['quill', 'stormwing'], ['sanguine', 'voidling']];
 
 try {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });

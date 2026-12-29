@@ -16,7 +16,10 @@ All notable changes to Archon's Descent are documented in this file.
 
 ### Added
 
-- **Three skills for every companion.** Each of the nine companions has two new skills (18 in all). Buy them with Souls in the Menagerie and choose which two to bring before a run. The second slot opens at companion level 10. Lead with a companion and use its skills with key 1 and key 4, or Y on a gamepad.
+- **Ten new companions, one from every biome.** Rattles gets back up when he falls. Cogwick builds turrets and mines. The Hoarfrost Owl freezes, the Tidehome Turtle shields you, the Bog Toad drags foes in and the Dawn Stag charges through them. Quillstone hurts whoever hits it, Stormwing's lightning jumps from foe to foe, Sanguine shares the life it drinks and Null sends foes elsewhere. Each has three skills, an ultimate and an evolved form. Unlock them with Souls in the Menagerie.
+- **40 new pieces of companion gear** and **50 new skill icons** for them.
+- **Menagerie filters:** show all, owned or locked companions.
+- **Three skills for every companion.** Each of the first nine companions has two new skills (18 in all). Buy them with Souls in the Menagerie and choose which two to bring before a run. The second slot opens at companion level 10. Lead with a companion and use its skills with key 1 and key 4, or Y on a gamepad.
 - **Companion Energy.** Skills now cost Energy, which comes back every turn and faster when the companion's basic attacks land. A companion that only brings its first skill plays as before.
 - **27 new icons.** Every companion skill and passive has its own drawn icon on the action bar, in the Menagerie and in the Codex.
 - **Ten biomes and a road that forks.** The Descent now runs through six biomes to the Void at B26, with its guardian at B30. After each guardian you choose one of two biomes for the next five floors. Six are new: Frostbound Vaults, Fungal Hollows, Hallowed Ruin, Prism Deep, Storm Spire and the Flesh Pits. The Daily Challenge picks the road for you, Boss Rush faces six guardians on a random road, and Endless visits all ten biomes.

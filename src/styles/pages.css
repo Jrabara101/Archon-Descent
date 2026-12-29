@@ -369,6 +369,7 @@
 .party-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-panel); margin-bottom: var(--space-3); }
 .party-strip__count { font-weight: 700; color: var(--text-strong); }
 .party-strip .btn { white-space: normal; min-width: 0; }
+.menagerie-filter { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .menagerie-grid { align-items: start; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
 @media (max-width: 1000px) { .menagerie-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .menagerie-grid { grid-template-columns: minmax(0, 1fr); } }

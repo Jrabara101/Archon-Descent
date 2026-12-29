@@ -36,8 +36,8 @@ let r = await run(() => {
     const gridCols = getComputedStyle(document.querySelector('.menagerie-grid')).gridTemplateColumns.split(' ').length;
     return { cards: cards.length, ids, complete, gridCols };
 });
-check('Menagerie: all 9 companion cards render with stats row and passive/skill/ultimate texts',
-    r.cards === 9 && r.complete && ['wolf', 'drake', 'golem', 'wisp', 'nyx', 'moth', 'corvus', 'chompers', 'sporeling'].every(id => r.ids.includes(id)), JSON.stringify(r));
+check('Menagerie: all 19 companion cards render with stats row and passive/skill/ultimate texts',
+    r.cards === 19 && r.complete && ['wolf', 'drake', 'golem', 'wisp', 'nyx', 'moth', 'corvus', 'chompers', 'sporeling', 'rattles', 'cogwick', 'owl', 'turtle', 'toad', 'stag', 'quill', 'stormwing', 'sanguine', 'voidling'].every(id => r.ids.includes(id)), JSON.stringify(r));
 check('Menagerie desktop (>1000px) uses 3-column responsive grid', r.gridCols === 3, JSON.stringify(r));
 
 r = await run(() => (document.querySelector('.hub-menagerie .party-strip') || {}).textContent || '');
@@ -116,6 +116,14 @@ await page.click('.hub-arsenal [role=tab][data-class="warrior"]');
 check('buttons use aria-disabled, never disabled', await run(() => document.querySelectorAll('.hub-menagerie button[disabled], .hub-arsenal button[disabled]').length) === 0);
 
 // Tablet 800px: 2 columns
+{   // filters: All / Owned / Locked, with counts that follow a purchase
+    const cards = () => page.locator('.hub-menagerie [data-companion]').count(), f = id => page.locator(`[data-menag-filter="${id}"]`);
+    const owned = await run(() => ['wolf', 'drake', 'golem', 'wisp', 'nyx', 'moth', 'corvus', 'chompers', 'sporeling', 'rattles', 'cogwick', 'owl', 'turtle', 'toad', 'stag', 'quill', 'stormwing', 'sanguine', 'voidling'].filter(id => window.game.companionState(id).unlocked).length);
+    const n = [await cards()]; await f('owned').click(); n.push(await cards()); await f('locked').click(); n.push(await cards());
+    await run(() => { window.game.meta.souls = 5000; window.game.unlockCompanion('voidling'); }); await page.waitForTimeout(100); n.push(await cards());
+    const text = await f('owned').innerText(), pressed = await f('locked').getAttribute('aria-pressed'); await f('all').click(); n.push(await cards());
+    check('Menagerie filters show all, owned and locked companions', JSON.stringify(n) === JSON.stringify([19, owned, 19 - owned, 18 - owned, 19]) && text.includes(String(owned + 1)) && pressed === 'true', JSON.stringify([n, owned, text, pressed]));
+}
 await page.setViewportSize({ width: 800, height: 800 });
 await page.waitForTimeout(150);
 r = await run(() => getComputedStyle(document.querySelector('.menagerie-grid')).gridTemplateColumns.split(' ').length);
@@ -133,11 +141,11 @@ r = await run(() => {
     const gridCols = getComputedStyle(document.querySelector('.menagerie-grid')).gridTemplateColumns.split(' ').length;
     const buttons = [...document.querySelectorAll('.hub-menagerie [data-companion] [data-unlock], .hub-menagerie [data-companion] [data-upgrade-companion]')];
     const allInViewportWidth = buttons.every(b => { const rect = b.getBoundingClientRect(); return rect.width > 0 && rect.left >= 0 && rect.right <= 360.5; });
-    const allMaxLv50 = cards.length === 9 && cards.every(el => /Max Lv 50/.test(el.textContent));
+    const allMaxLv50 = cards.length === 19 && cards.every(el => /Max Lv 50/.test(el.textContent));
     return { sw: document.documentElement.scrollWidth, gridCols, btnCount: buttons.length, allInViewportWidth, allMaxLv50 };
 });
-check('360 px wide: 1 column, no horizontal overflow, all 9 unlock/upgrade buttons reachable, Max Lv 50 shown',
-    r.sw <= 360 && r.gridCols === 1 && r.btnCount === 9 && r.allInViewportWidth && r.allMaxLv50, JSON.stringify(r));
+check('360 px wide: 1 column, no horizontal overflow, all 19 unlock/upgrade buttons reachable, Max Lv 50 shown',
+    r.sw <= 360 && r.gridCols === 1 && r.btnCount === 19 && r.allInViewportWidth && r.allMaxLv50, JSON.stringify(r));
 if (SHOTS) {
     await page.click('[data-companion="wolf"] summary').catch(() => {});
     await page.screenshot({ path: SHOTS + '/menagerie-phone.png', fullPage: true });

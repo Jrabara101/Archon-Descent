@@ -216,7 +216,12 @@ function CompanionCard({ c, meta, engine }) {
     );
 }
 
+const FILTERS = [['all', 'All'], ['owned', 'Owned'], ['locked', 'Locked']];
+
 export default function HubMenagerie({ meta, engine }) {
+    const [filter, setFilter] = useState('all');
+    const roster = Object.values(COMPANION_DB);
+    const by = { all: roster, owned: roster.filter(c => engine.companionState(c.id).unlocked), locked: roster.filter(c => !engine.companionState(c.id).unlocked) };
     const slots = meta.partySlots || 1;
     const nextSlot = slots + 1;
     const maxed = nextSlot > MAX_SLOTS;
@@ -233,8 +238,16 @@ export default function HubMenagerie({ meta, engine }) {
                         {affordable ? `Buy slot ${nextSlot} · ${cost}` : `Slot ${nextSlot}: need ${cost}`}
                     </button>}
             </div>
+            <div className="menagerie-filter" role="group" aria-label="Show companions">
+                {FILTERS.map(([id, label]) => (
+                    <button key={id} type="button" className={`btn ${filter === id ? 'btn--gold' : 'btn--ghost'}`} data-menag-filter={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>
+                        {label} <span className="num">{by[id].length}</span>
+                    </button>
+                ))}
+            </div>
+            {by[filter].length === 0 && <p className="muted" data-menag-empty>{filter === 'owned' ? 'No companions yet.' : 'Every companion has joined you.'}</p>}
             <div className="menagerie-grid">
-                {Object.values(COMPANION_DB).map(c => <CompanionCard key={c.id} c={c} meta={meta} engine={engine} />)}
+                {by[filter].map(c => <CompanionCard key={c.id} c={c} meta={meta} engine={engine} />)}
             </div>
         </section>
     );

@@ -110,7 +110,7 @@ is('tide_shell', [100, 1000, 40, 0, 940, false]); is('bubble', [false, true, 120
 is('slow_venom', 3); is('tongue_lash', [true, 1, 100, '20,24', 100]); is('bile_spit', [true, 80, 5]); is('belly_flop', [true, 1, 90, 90]); is('swallow', [1, 3, 300, true, false, 0]); is('swallowBoss', ['23,20', 100]); is('swallowDown', [false, 0], 'a fallen toad lets go');
 is('gentle_dawn', 520); is('radiant_charge', [true, '24,20', 120, 120, 0]); is('blessing', [true, 1.2, 1, 1]); is('judgement', [200, 150]); is('daybreak', [100, 4, 700, false, 3]);
 is('glass_spines', [0.25, 0.5, 0.5]); is('quill_burst', [true, 80, 80, 0]); is('refraction', [true, true, 0, 100, true]); is('shard_storm', [70, 210, 0]);
-is('arc_feathers', [0, 60]); is('chain_bolt', [true, 80, 80, 0]); is('static_charge', [true, 140, 84]); is('tailwind', [true, true, false]); is('thunderhead', [600, 0]);
+is('arc_feathers', [0, 60]); is('chain_bolt', [true, 70, 70, 0]); is('static_charge', [true, 130, 78]); is('tailwind', [true, true, false]); is('thunderhead', [600, 0]);
 is('shared_blood', [120, 510]); is('drain', [true, 110, 144, 522]); is('blood_pact', [false, true, 160, 620, false]); is('frenzy', [true, 140, 1.2]); is('crimson_feast', [100, 100, true, 570]);
 is('phase', [0, 1]); is('phaseLead', [0, '20,20'], 'the steered companion is never moved by Phase'); is('banish', [true, 60, true, 0, false], 'Banish takes the foe on the hero first'); is('banishNever', false); is('gravity_well', [true, 50, 50, true, true]); is('echo', [false, true, 150]); is('event_horizon', [180, 180, 1, '23,20']);
 for (const k of ['crowd', 'hidden', 'save', 'gear']) check(k, Array.isArray(r[k]) && r[k].length === 0, JSON.stringify(r[k]).slice(0, 700));

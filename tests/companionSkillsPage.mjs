@@ -9,7 +9,7 @@ await wait(500);
 if (!await page.locator('[data-companion="wolf"]').count()) { await page.getByRole('tab', { name: /menagerie/i }).first().click(); await wait(400); }
 const wolf = page.locator('[data-companion="wolf"]'), sk = id => wolf.locator(`[data-comp-skill="${id}"]`), n = l => l.count();
 check('each card shows five drawn icons', await n(wolf.locator('.companion-abilities svg.skill-svg')) === 2 && await n(wolf.locator('[data-comp-skill] svg.skill-svg')) === 3);
-check('all nine companions show theirs', await n(page.locator('[data-comp-skill] svg.skill-svg')) === 27);
+check('all nineteen companions show theirs', await n(page.locator('[data-comp-skill] svg.skill-svg')) === 57);
 check('Energy, wait time and price are shown', /35 Energy/.test(await sk('rend').innerText()) && /5 turns/.test(await sk('rend').innerText()) && /60/.test(await sk('rend').innerText()), await sk('rend').innerText());
 check('a locked companion sells no skills', await n(page.locator('[data-companion="nyx"] [data-buy-comp-skill]')) === 0);
 await sk('rend').locator('[data-buy-comp-skill]').click(); await wait(200);
@@ -40,5 +40,5 @@ const states = await page.evaluate(async () => { const g = window.game, c = g.co
 check('slot 2 says it opens at level 10, or that it is empty', /level 10/.test(states[0]) && /empty/i.test(states[1]), JSON.stringify(states));
 await page.setViewportSize({ width: 1280, height: 800 }); await page.evaluate(() => { window.game.ui.navigate('codex', { tab: 'companions' }); }); await wait(600);
 if (!await page.locator('.codex-card').count()) { await page.getByRole('tab', { name: /companions/i }).first().click(); await wait(400); }
-const codex = await page.locator('main').innerText(); check('the Codex lists every skill with its icon', /Blood Scent/.test(codex) && /Nutrient Spores/.test(codex) && await page.locator('main svg.skill-svg').count() === 45, String(await page.locator('main svg.skill-svg').count())); await shot('codex');
+const codex = await page.locator('main').innerText(); check('the Codex lists every skill with its icon', /Blood Scent/.test(codex) && /Nutrient Spores/.test(codex) && await page.locator('main svg.skill-svg').count() === 95, String(await page.locator('main svg.skill-svg').count())); await shot('codex');
 await done();
