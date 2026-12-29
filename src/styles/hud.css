@@ -927,7 +927,7 @@ html[data-route="play"]:has(.party-alert) .toasts {
     .hud--touch .zoom-btn { width: 44px; padding: 0; }
     .party-alert {
         top: auto;
-        bottom: calc(12.9rem + var(--safe-bottom));
+        bottom: calc(13.5rem + var(--safe-bottom));
         left: 0.75rem;
         right: calc(var(--space-4) + var(--safe-right) + 56px);
         transform: none;
@@ -1191,3 +1191,4 @@ html[data-route="play"]:has(.party-alert) .toasts {
 .comp-slot__tag { display: inline-flex; align-items: center; gap: 1px; }
 /* The Energy bar sits between the belt and the carried supplies */
 .pack-strip--raised { margin-bottom: 1.6rem; }
+.hud--touch .pack-strip--raised { margin-bottom: 0.7rem; } /* room for the alert banner above it on small phones */
