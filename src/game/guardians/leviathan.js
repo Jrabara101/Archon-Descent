@@ -9,7 +9,7 @@ const WARN_TURNS = 2, STRIKE_MULT = 1.6, EXPOSED_TURNS = 3;
 function dive(g, boss, target) {
     const tiles = square(target, 1).filter(t => !solidAt(g, t.x, t.y)), marks = tiles.map(t => ({ ...t, turnsLeft: WARN_TURNS }));
     if (!steered(g).every(a => canEscape(g, a, marks))) return false;
-    for (const t of tiles) g.warn(t.x, t.y, { dmg: boss.atk * STRIKE_MULT, turns: WARN_TURNS, source: boss.name, kind: 'ripple' });
+    for (const t of tiles) g.warn(t.x, t.y, { dmg: g.markPower(boss) * STRIKE_MULT, turns: WARN_TURNS, source: boss.name, kind: 'ripple' });
     Object.assign(boss.gs.move, { x: target.x, y: target.y, hit: false });
     boss.under = true;
     boss.heldHp = boss.hp; // nothing takes it below this until it surfaces (holdSubmerged)

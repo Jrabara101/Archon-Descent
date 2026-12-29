@@ -72,8 +72,16 @@ function SkillRow({ c, s, st, meta, engine }) {
     const { owned, slots } = companionLoadout(c.id, st);
     const has = st.unlocked && owned.includes(s.id), affordable = meta.souls >= s.souls;
     const descId = `menag-skill-${s.id}`;
+    // Buying replaces the button: keyboard focus moves on to the slot buttons that take its place
+    const rowRef = useRef(null), bought = useRef(false);
+    useEffect(() => {
+        if (!has || !bought.current) return;
+        bought.current = false;
+        const next = rowRef.current && rowRef.current.querySelector('[data-comp-slot="2"]');
+        if (next) next.focus();
+    }, [has]);
     return (
-        <li className="companion-skill" data-comp-skill={s.id}>
+        <li className="companion-skill" data-comp-skill={s.id} ref={rowRef}>
             <Art id={s.id} color={c.color} />
             <div className="companion-skill__text">
                 <h5 className="companion-skill__name">{s.name}</h5>
@@ -81,12 +89,14 @@ function SkillRow({ c, s, st, meta, engine }) {
                 <p id={descId}>{s.desc}</p>
             </div>
             {st.unlocked && !has && <button className="btn btn--gold" data-buy-comp-skill aria-disabled={!affordable} aria-describedby={descId} aria-label={affordable ? `Unlock ${s.name} for ${s.souls} Souls` : `${s.name}: need ${s.souls} Souls`}
-                onClick={() => { if (affordable) engine.buyCompanionSkill(c.id, s.id); }}>{affordable ? `Unlock · ${s.souls}` : `Need ${s.souls}`}</button>}
+                onClick={() => { if (affordable) { bought.current = true; engine.buyCompanionSkill(c.id, s.id); } }}>{affordable ? `Unlock · ${s.souls}` : `Need ${s.souls}`}</button>}
             {has && owned.length > 1 && <div className="companion-skill__slots" role="group" aria-label={`Slot for ${s.name}`}>
                 {[0, 1].map(i => {
                     const on = slots[i] === s.id;
-                    return <button key={i} className={`btn ${on ? 'btn--gold' : 'btn--ghost'}`} data-comp-slot={i + 1} aria-pressed={on} aria-label={`${s.name} in slot ${i + 1}`}
-                        onClick={() => { if (!on) engine.setCompanionSkill(c.id, i, s.id); else if (i === 1) engine.setCompanionSkill(c.id, 1, null); }}>Slot {i + 1}</button>;
+                    // Slot 1 is never empty: its own skill stays, and cannot leave while slot 2 has nothing to swap in
+                    const fixed = slots[0] === s.id && (i === 0 || !slots[1]);
+                    return <button key={i} className={`btn ${on ? 'btn--gold' : 'btn--ghost'}`} data-comp-slot={i + 1} aria-pressed={on} aria-disabled={fixed || undefined} aria-label={`${s.name} in slot ${i + 1}`}
+                        onClick={() => { if (fixed) return; if (!on) engine.setCompanionSkill(c.id, i, s.id); else if (i === 1) engine.setCompanionSkill(c.id, 1, null); }}>Slot {i + 1}</button>;
                 })}
             </div>}
         </li>

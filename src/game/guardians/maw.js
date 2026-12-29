@@ -79,7 +79,7 @@ export const maw = {
         const prey = partyOf(g).filter(a => line.has(key(a.x, a.y)) && inSight(g, boss, a)).sort((a, b) => cheb(a, boss) - cheb(b, boss));
         for (const a of prey) {
             drag(g, boss, a);
-            if (cheb(a, boss) <= 1) g.strikeWarning({ x: a.x, y: a.y, dmg: boss.atk * BITE_MULT, source: boss.name }, bitten);
+            if (cheb(a, boss) <= 1) g.strikeWarning({ x: a.x, y: a.y, dmg: g.markPower(boss) * BITE_MULT, source: boss.name }, bitten);
         }
         if (prey.length) { g.logMessage(`${boss.name} drags ${prey.some(a => a === g.player) ? 'you' : prey[0].name} in!`, 'log-combat-enemy'); g.triggerCameraShake(8, 200); }
         if (boss.gs.n % 2 === 0) spit(g, boss);

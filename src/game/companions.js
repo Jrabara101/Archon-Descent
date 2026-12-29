@@ -186,6 +186,11 @@ export const companionMethods = {
     },
 
     companionAct(c) {
+        if (c.holdTurns > 0) { // the toad stands still with its mouth full
+            const near = this.foesAdjacentTo(c).filter(e => e.aware);
+            if (near.length) this.companionBasicAttack(c, near.find(e => e.held === c.cid) || near[0]);
+            return;
+        }
         if (this.partyMode === 'search' && this.stepPartyRoamer) {
             this.stepPartyRoamer(c, { isHero: false });
             return;

@@ -88,6 +88,7 @@ export const combatMethods = {
             this.fxNova(enemy.x, enemy.y, '#7dd3fc', 0.9, 360);
             return 0;
         }
+        if (!opts.by && !opts.world) this.noteHeroBlow(enemy);
         let mult = 1;
         // A sleeping foe takes double damage from the hit that wakes it (Sentry Keep), unless a hazard woke it first
         if (enemy.asleep) { if (enemy.aware === false) mult *= 2; enemy.asleep = false; enemy.aware = true; }
@@ -600,6 +601,7 @@ export const combatMethods = {
                     }
                 }
                 this.foeFell(enemy); // last, so whatever it leaves lands on the settled floor
+                this.companionDawn(); // the Dawn Stag: any foe's death, guardians and falls too
                 if (!enemy.isBoss && !enemy.noDrop) { this.companionPilfer(enemy); this.companionKillKit(enemy); } // Nyx; Chompers, Sporeling
                 // Burst, sound, and shake fire on the pop frame (see popEnemy in the game loop)
                 this.checkLevelUp();
@@ -961,7 +963,7 @@ export const combatMethods = {
                         const tx = target.x + dx, ty = target.y + dy;
                         if (tx < 0 || tx >= this.mapWidth || ty < 0 || ty >= this.mapHeight) continue;
                         if (this.map[ty][tx] === 0 || this.map[ty][tx] === 4) continue;
-                        this.telegraphs.push({ x: tx, y: ty, turnsLeft: 1, dmg: enemy.atk * 1.3, spawnTime: Date.now(), thin: true, source: enemy.name, ...(kit ? { clean: true } : {}) });
+                        this.telegraphs.push({ x: tx, y: ty, turnsLeft: 1, dmg: this.markPower(enemy) * 1.3, spawnTime: Date.now(), thin: true, source: enemy.name, ...(kit ? { clean: true } : {}) });
                     }
                 }
                 this.logMessage(`${enemy.name} calls down a ring of devastation!`, 'log-combat-enemy');
@@ -973,13 +975,13 @@ export const combatMethods = {
                 for (let step = 1; step <= 3; step++) {
                     const tx = enemy.x + dx * step, ty = enemy.y + dy * step;
                     if (tx < 0 || tx >= this.mapWidth || ty < 0 || ty >= this.mapHeight || this.map[ty][tx] === 0 || this.map[ty][tx] === 4) break;
-                    this.telegraphs.push({x: tx, y: ty, turnsLeft: 1, dmg: enemy.atk * 1.5, spawnTime: Date.now(), thin: true, source: enemy.name});
+                    this.telegraphs.push({x: tx, y: ty, turnsLeft: 1, dmg: this.markPower(enemy) * 1.5, spawnTime: Date.now(), thin: true, source: enemy.name});
                 }
                 this.logMessage(`${enemy.name} charges forward!`, 'log-combat-enemy');
                 return;
             }
             if (dist <= 4 && Math.random() < (enemy.phase >= 2 ? 0.4 : 0.3)) { // Chance to cast AoE if near
-                this.telegraphs.push({x: target.x, y: target.y, turnsLeft: 1, dmg: enemy.atk * 2, spawnTime: Date.now(), source: enemy.name, ...(kit ? { clean: true } : {})});
+                this.telegraphs.push({x: target.x, y: target.y, turnsLeft: 1, dmg: this.markPower(enemy) * 2, spawnTime: Date.now(), source: enemy.name, ...(kit ? { clean: true } : {})});
                 this.logMessage(`${enemy.name} begins a massive attack!`, 'log-combat-enemy');
                 return;
             }

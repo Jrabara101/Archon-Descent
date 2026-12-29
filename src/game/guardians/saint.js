@@ -10,7 +10,7 @@ function warnSet(g, boss) {
     const move = boss.gs.move;
     for (const [dx, dy] of move.set % 2 ? DIAGONAL : STRAIGHT) {
         for (const t of lineOut(g, boss.x, boss.y, dx, dy, REACH).tiles) {
-            g.warn(t.x, t.y, { dmg: boss.atk * BEAM_MULT, burn: BURN_TURNS, source: boss.name, kind: 'light' });
+            g.warn(t.x, t.y, { dmg: g.markPower(boss) * BEAM_MULT, burn: BURN_TURNS, source: boss.name, kind: 'light' });
         }
     }
     move.set++;

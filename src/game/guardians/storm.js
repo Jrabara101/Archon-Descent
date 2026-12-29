@@ -23,7 +23,7 @@ function strike(g, boss, opposite, turns) {
     const spared = new Set(steered(g).filter(a => !safeStepExists(g, a, danger)).map(a => key(a.x, a.y)));
     for (const t of tiles) {
         if (spared.has(key(t.x, t.y))) continue;
-        g.warn(t.x, t.y, { dmg: boss.atk * STORM_MULT, turns, source: boss.name, kind: 'storm' });
+        g.warn(t.x, t.y, { dmg: g.markPower(boss) * STORM_MULT, turns, source: boss.name, kind: 'storm' });
     }
 }
 

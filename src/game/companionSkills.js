@@ -57,7 +57,7 @@ export const companionSkillMethods = {
     // Worth more than a basic bite: the AI does not spend Energy on a foe about to fall anyway.
     worthASkill(c, e) { return e.isBoss || e.hp > c.atk; },
 
-    foeNearHero(r = 1) { return this.enemies.some(e => !e.dying && !e.under && e.hp > 0 && e.aware && cheb(e, this.player) <= r); },
+    foeNearHero(r = 1) { return this.enemies.some(e => !e.dying && !e.under && e.hp > 0 && e.aware && cheb(e, this.player) <= r && this.hasClearLine(e.x, e.y, this.player.x, this.player.y)); },
 
     // Crowd skills: with the AI, two foes or one that threatens the hero.
     crowdIsWorthIt(foes, manual) { return foes.length > 0 && (manual || foes.length >= 2 || foes.some(e => e.isBoss || cheb(e, this.player) <= 1)); },
@@ -98,6 +98,7 @@ export const companionSkillMethods = {
         this.logMessage(`${c.name} sweeps its tail!`, 'log-combat-player');
         if (this.fxNova) this.fxNova(c.x, c.y, c.color, 1.2, 320);
         for (const e of foes) {
+            if (e.dying || e.hp <= 0) continue;
             this.companionAttack(c, e, 0.9);
             if (e.hp > 0 && !e.dying) this.pushActor(e, Math.sign(e.x - c.x), Math.sign(e.y - c.y), c.name);
         }
@@ -121,6 +122,7 @@ export const companionSkillMethods = {
         if (!this.calmMotion()) this.triggerCameraShake(6, 160);
         if (this.fxNova) this.fxNova(c.x, c.y, c.color, 1.2, 360);
         for (const e of foes) {
+            if (e.dying || e.hp <= 0) continue;
             this.companionAttack(c, e);
             if (e.hp > 0) this.applyStatus(e, 'stun', 1);
         }

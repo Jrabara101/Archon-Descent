@@ -1,6 +1,7 @@
 // Stage 5B: what the ten biome companions do. Data is in companionRoster.js; the shared rules
 // (Energy, slots, targets, `manual`) are those of companionSkills.js and companions.js.
 import { COMPANION_DB } from './companionData.js';
+import { TILE } from './terrain.js';
 
 const ADJ = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
 const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
@@ -150,11 +151,21 @@ export const companionWildMethods = {
         return true;
     },
 
+    // Echo's memory: the first foe the hero hurts in a turn, by weapon or spell. Splashes come after it.
+    noteHeroBlow(enemy) {
+        const turn = this.player ? this.player.turnNo || 0 : 0;
+        if (this.worldPhase || (this.struckTurn === turn && this.lastStruck && this.enemies.includes(this.lastStruck))) return;
+        this.lastStruck = enemy; this.struckTurn = turn;
+    },
+
     // Rimeguard: how hard a chilled foe still hits.
     chilledFoeMult(enemy) {
         const c = this.hasStatus(enemy, 'chill') && this.companions && this.standingWithPassive('rimeguard');
         return c ? 1 - this.passiveAmount(c) / 100 : 1;
     },
+
+    // The strength behind a guardian's marked blows: a chilled one marks softer ones.
+    markPower(boss) { return boss.atk * this.chilledFoeMult(boss); },
 
     // Phase: an attack passes through. The steered companion stays where the player put it.
     companionPhases(c, attacker) {
@@ -253,7 +264,7 @@ export const companionWildMethods = {
         let made = 0;
         for (let i = 0; i < want; i++) {
             const spot = this.freeTileBeside(c.x, c.y);
-            if (spot && this.addRisenAlly({ ...spot, name: 'Skeleton Guard', icon: '💀', color: c.color, atk: Math.round(c.atk * 0.6 * mods.mult), turnsLeft: 12 + mods.extra, owner: c.cid })) made++;
+            if (spot && this.addRisenAlly({ ...spot, name: 'Skeleton Guard', icon: '💀', color: c.color, atk: Math.round(c.atk * 0.6 * mods.mult), turnsLeft: 12 + mods.extra + 1, owner: c.cid })) made++;
         }
         this.logMessage(`${made} skeleton${made === 1 ? '' : 's'} rise${made === 1 ? 's' : ''} to ${c.name}'s call!`, 'log-combat-player');
         for (const e of this.ultimateTargets(c, 4)) this.addGearStatuses(c, e, mods);
@@ -267,7 +278,7 @@ export const companionWildMethods = {
         const spots = ADJ.map(([dx, dy]) => ({ x: c.x + dx, y: c.y + dy })).filter(s => this.isFreeSpawnTile(s.x, s.y) && this.hasClearLine(c.x, c.y, s.x, s.y));
         if (near) spots.sort((a, b) => Math.hypot(a.x - near.x, a.y - near.y) - Math.hypot(b.x - near.x, b.y - near.y));
         if (!spots.length) return null;
-        const m = this.addRisenAlly({ ...spots[0], name, icon, color: c.color, atk: Math.round(c.atk * mult), turnsLeft: turns + this.passiveAmount(c), owner: c.cid });
+        const m = this.addRisenAlly({ ...spots[0], name, icon, color: c.color, atk: Math.round(c.atk * mult), turnsLeft: turns + this.passiveAmount(c) + 1, owner: c.cid }); // +1: summons count down before they act
         if (m) m.machine = { range, blast, double };
         return m;
     },
@@ -330,7 +341,7 @@ export const companionWildMethods = {
     mineBlast(trap) {
         this.logMessage('The mine bursts in a hail of shrapnel!', 'log-combat-player');
         if (this.fxNova) this.fxNova(trap.x, trap.y, '#f59e0b', 1.4, 360);
-        for (const e of this.enemies.filter(f => alive(f) && cheb(f, trap) <= 1)) {
+        for (const e of this.enemies.filter(f => alive(f) && cheb(f, trap) <= 1 && this.hasClearLine(trap.x, trap.y, f.x, f.y))) {
             const dmg = this.applyDamageToEnemy(e, trap.mine.raw, { world: true });
             e.hp -= dmg; e.aware = true;
             if (e.hp <= 0) e.killedBy = trap.mine.by;
@@ -402,8 +413,10 @@ export const companionWildMethods = {
 
     companionBubble(c, { manual = false } = {}) {
         if (!manual && !this.foeNearHero(2)) return false;
-        const mods = this.companionSkillMods(c), p = this.player;
-        if (p.hp <= 0 || !this.shieldHero(p.maxHp * 0.12 * mods.mult, 5 + mods.extra)) return false;
+        const mods = this.companionSkillMods(c), p = this.player, hp = p.maxHp * 0.12 * mods.mult;
+        // The AI keeps a shield that lasts until it breaks, while half as much as this one is left of it
+        if (!manual && p.bubble && p.bubble.turns === null && p.bubble.hp >= hp / 2) return false;
+        if (p.hp <= 0 || !this.shieldHero(hp, 5 + mods.extra)) return false;
         this.logMessage(`${c.name} wraps you in a bubble.`, 'log-combat-player');
         for (const e of mods.statuses.length ? this.foesAdjacentTo(p) : []) this.addGearStatuses(c, e, mods);
         return true;
@@ -499,7 +512,7 @@ export const companionWildMethods = {
         this.releaseHeld(c);
         const turns = e.isBoss ? 1 : 3 + mods.extra;
         e.held = c.cid; e.aware = true;
-        c.holdTurns = turns; c.holdMult = mods.mult;
+        c.holdTurns = turns; c.holdMult = mods.mult; c.holdNear = cheb(c, e) <= 1;
         this.applyStatus(e, 'stun', turns);
         this.addGearStatuses(c, e, mods);
         this.logMessage(`${c.name} clamps its jaws around ${e.name}!`, 'log-combat-player');
@@ -509,6 +522,11 @@ export const companionWildMethods = {
     biteHeld(c) {
         const e = this.enemies.find(f => f.held === c.cid && alive(f));
         if (!e) { c.holdTurns = 0; return; }
+        if (c.holdNear && cheb(c, e) > 1) { // one of them was moved away
+            this.releaseHeld(c);
+            this.logMessage(`${e.name} slips out of ${c.name}'s jaws.`, 'log-system');
+            return;
+        }
         this.quietStrike(c, e, c.holdMult || 1);
         if (this.companionTier(c) >= 5) this.healHero(5);
         if (--c.holdTurns > 0 && alive(e)) return;
@@ -529,6 +547,12 @@ export const companionWildMethods = {
     },
 
     // ---------------------------------------------------------------- Dawn Stag
+
+    // Gentle Dawn
+    companionDawn() {
+        const stag = this.standingWithPassive('gentle_dawn');
+        if (stag) this.healHero(this.passiveAmount(stag));
+    },
 
     companionRadiantCharge(c, { manual = false } = {}) {
         const mods = this.companionSkillMods(c), far = 4 + mods.extraRadius;
@@ -757,7 +781,7 @@ export const companionWildMethods = {
             const next = [];
             for (const [rx, ry] of ring) for (const [dx, dy] of ADJ) {
                 const x = rx + dx, y = ry + dy, k = `${x},${y}`;
-                if (seen.has(k) || this.blocksLine(x, y) || !this.hasClearLine(rx, ry, x, y)) continue;
+                if (seen.has(k) || this.blocksLine(x, y) || this.map[y][x] === TILE.CHASM || !this.hasClearLine(rx, ry, x, y)) continue;
                 seen.add(k); next.push([x, y]);
                 if (step >= 6 && this.isFreeSpawnTile(x, y)) out.push({ x, y });
             }
@@ -796,7 +820,7 @@ export const companionWildMethods = {
 
     companionEcho(c, { manual = false } = {}) {
         const near = e => this.enemies.includes(e) && alive(e) && cheb(c, e) <= 6 && this.hasClearLine(c.x, c.y, e.x, e.y);
-        const e = [this.lastPlayerTarget, c.lastTarget].find(near);
+        const e = [this.lastStruck, this.lastPlayerTarget, c.lastTarget].find(near);
         if (!e || (!manual && !this.worthASkill(c, e))) return false;
         this.logMessage(`Your last blow happens to ${e.name} again!`, 'log-combat-player');
         if (this.fxNova) this.fxNova(e.x, e.y, c.color, 1, 280);

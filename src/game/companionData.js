@@ -206,7 +206,7 @@ const EXTRA_SKILLS = {
         ['blood_scent', 'Blood Scent', 'Marks the nearest foe within 6 tiles: it takes 25% more damage from everyone for 4 turns.', 40, 8, 80]],
     drake: [
         ['tail_sweep', 'Tail Sweep', 'Hits every adjacent foe for 90% damage and pushes it back a tile.', 30, 5, 60],
-        ['molten_scales', 'Molten Scales', 'For 4 turns it takes 40% less damage and burns whoever strikes it.', 40, 9, 80]],
+        ['molten_scales', 'Molten Scales', 'For 4 turns it takes 40% less damage and burns whoever attacks it. Blows on marked tiles do not count.', 40, 9, 80]],
     golem: [
         ['ground_slam', 'Ground Slam', 'Hits every adjacent foe for full damage and stuns it for 1 turn.', 45, 8, 60],
         ['stone_ward', 'Stone Ward', 'Restores one used Stoneskin block.', 50, 12, 80]],

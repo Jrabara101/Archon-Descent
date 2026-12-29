@@ -39,6 +39,7 @@ All notable changes to Archon's Descent are documented in this file.
 
 ### Fixed
 
+- **Touch controls on phones no longer overlap.** The ability bar used to cover part of the direction pad on most phones held upright.
 - Enemies no longer start a floor on the same tile as another enemy, or inside a crate.
 - A shrine can no longer block the only way to the stairs.
 - "Champion ahead" waits until you can really see the Champion.

@@ -19,7 +19,7 @@ function warnLine(g, boss) {
     const { dx, dy } = boss.gs.move;
     const { tiles } = lineOut(g, boss.x, boss.y, dx, dy, CHARGE_REACH);
     if (!tiles.length || !allCanStep(g, new Set(tiles.map(t => key(t.x, t.y))))) return false;
-    for (const t of tiles) g.warn(t.x, t.y, { dmg: boss.atk * CHARGE_MULT, source: boss.name, kind: 'charge', dx, dy });
+    for (const t of tiles) g.warn(t.x, t.y, { dmg: g.markPower(boss) * CHARGE_MULT, source: boss.name, kind: 'charge', dx, dy });
     return true;
 }
 

@@ -25,7 +25,7 @@ function straightTiles(g, boss, target) {
 }
 
 function markShots(g, boss) {
-    for (const s of boss.gs.move.shots) for (const t of s.tiles) g.warn(t.x, t.y, { dmg: boss.atk * SHOT_MULT, source: boss.name, kind: 'shard' });
+    for (const s of boss.gs.move.shots) for (const t of s.tiles) g.warn(t.x, t.y, { dmg: g.markPower(boss) * SHOT_MULT, source: boss.name, kind: 'shard' });
 }
 
 // Grow up to n crystals: on the pillar ring first, then anywhere free around the guardian.

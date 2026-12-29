@@ -16,7 +16,7 @@ function flood(g, boss, opposite) {
     const spared = new Set(steered(g).filter(a => !safeStepExists(g, a, danger)).map(a => key(a.x, a.y)));
     m.tiles = tiles.filter(t => !spared.has(key(t.x, t.y))).map(t => key(t.x, t.y));
     m.flowing = false;
-    for (const k of m.tiles) { const [x, y] = k.split(',').map(Number); g.warn(x, y, { dmg: boss.atk * STRIKE_MULT, turns: WARN_TURNS, source: boss.name, kind: 'slag', burn: 2 }); }
+    for (const k of m.tiles) { const [x, y] = k.split(',').map(Number); g.warn(x, y, { dmg: g.markPower(boss) * STRIKE_MULT, turns: WARN_TURNS, source: boss.name, kind: 'slag', burn: 2 }); }
 }
 
 function cool(g, boss) {

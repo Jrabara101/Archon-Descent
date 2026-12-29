@@ -494,8 +494,6 @@ Object.assign(companionKitMethods, {
 
     // Non-boss kill hooks: Chompers' spat coin, Sporeling's fungal rise.
     companionKillKit(enemy) {
-        const stag = this.standingWithPassive('gentle_dawn');
-        if (stag) this.healHero(this.passiveAmount(stag));
         const ch = this.standingWithPassive('deep_pockets');
         if (ch && cheb(ch, enemy) <= 3) {
             const p = COMPANION_DB[ch.cid].passive;

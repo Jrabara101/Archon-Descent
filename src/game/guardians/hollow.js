@@ -21,7 +21,7 @@ export const ECHOES = Object.fromEntries(Object.entries(KINDS).flatMap(([kind, i
 function mark(g, boss, tiles, turns, mult) {
     const open = tiles.filter(t => !solidAt(g, t.x, t.y));
     if (!open.length || !steered(g).every(a => canEscape(g, a, open.map(t => ({ ...t, turnsLeft: turns }))))) return false;
-    for (const t of open) g.warn(t.x, t.y, { dmg: boss.atk * mult, turns, source: boss.name, kind: 'void' });
+    for (const t of open) g.warn(t.x, t.y, { dmg: g.markPower(boss) * mult, turns, source: boss.name, kind: 'void' });
     return true;
 }
 

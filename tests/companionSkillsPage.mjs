@@ -15,6 +15,8 @@ check('a locked companion sells no skills', await n(page.locator('[data-companio
 await sk('rend').locator('[data-buy-comp-skill]').click(); await wait(200);
 const st = () => page.evaluate(() => { const c = window.game.meta.companions.wolf; return JSON.stringify([window.game.meta.souls, c.ownedSkills, c.loadout]); });
 check('buying puts it in slot 2', await st() === '[140,["rend"],["pounce","rend"]]', await st());
+check('focus moves to the new slot buttons after buying', await page.evaluate(() => document.activeElement.getAttribute('aria-label')) === 'Rend in slot 2', await page.evaluate(() => document.activeElement.outerHTML.slice(0, 160)));
+check('a slot button with nothing to do says so', await sk('pounce').locator('[data-comp-slot="1"]').getAttribute('aria-disabled') === 'true' && await sk('rend').locator('[data-comp-slot="1"]').getAttribute('aria-disabled') !== 'true');
 const pressed = (id, s) => sk(id).locator(`[data-comp-slot="${s}"]`).getAttribute('aria-pressed');
 check('the slots show what is chosen', await pressed('pounce', 1) === 'true' && await pressed('rend', 2) === 'true' && await pressed('rend', 1) === 'false');
 await sk('rend').locator('[data-comp-slot="1"]').click(); await wait(200); check('choosing slot 1 swaps them', /\["rend","pounce"\]/.test(await st()), await st());
