@@ -4,6 +4,10 @@ All notable changes to Archon's Descent are documented in this file.
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-29
+
+The biggest update so far: six new biomes, a longer story, and ten new companions.
+
 ### Changed
 
 - **Daily Challenge and Trial floors are different from before this update.** A Daily floor is now also built the same way every time you enter it.
@@ -40,6 +44,8 @@ All notable changes to Archon's Descent are documented in this file.
 ### Fixed
 
 - **Touch controls on phones no longer overlap.** The ability bar used to cover part of the direction pad on most phones held upright.
+- A rescued captive never ends up on the same tile as one of your companions.
+- Silk Ward is no longer wasted on a foe behind a wall.
 - Enemies no longer start a floor on the same tile as another enemy, or inside a crate.
 - A shrine can no longer block the only way to the stairs.
 - "Champion ahead" waits until you can really see the Champion.

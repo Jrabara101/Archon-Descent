@@ -266,9 +266,9 @@ await page.waitForSelector('.news-list', { timeout: 5000 });
 r = await run(() => {
     const items = [...document.querySelectorAll('.news-list li')].map(li => li.textContent);
     const joined = items.join(' ');
-    return { n: items.length, ok: /Companions/.test(joined) && /Arcane Anvil/.test(joined) && /Black Market/.test(joined) && /Codex/.test(joined) };
+    return { n: items.length, ok: /Ten biomes/.test(joined) && /Nineteen companions/.test(joined) && /Arcane Anvil/.test(joined) && /Black Market/.test(joined) && /Codex/.test(joined) };
 });
-check("What's New modal renders 8 bullets covering Phases 1-6", r.n === 8 && r.ok, JSON.stringify(r));
+check("What's New modal renders 8 bullets, the new ones and the systems before them", r.n === 8 && r.ok, JSON.stringify(r));
 await page.getByRole('button', { name: 'Got it' }).click();
 
 // Open How to Play from Title and verify Phase 6 controls, Bond Hearts & Hub summary
