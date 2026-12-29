@@ -2,6 +2,7 @@
 import { COMPANION_DB, ENERGY_MAX, companionLoadout, GAUGE_MAX, ULT_UNLOCK_LEVEL, companionStats, loyaltyState, companionActions, companionXpToNext, AFFECTION_START, AFFECTION_DECAY, COMPANION_LEVEL_CAP, FOOD_DB, FOOD_AFFECTION, FAVOURITE_AFFECTION, reviveCost, COMPANION_DAMAGE_TAKEN, companionStartLevel, bondHearts, bondPerkFor, COMPANION_MEMORY_BARKS } from './companionData.js';
 import { COMPANION_GEAR, gearTier } from './companionGearData.js';
 import { EXTRA_SKILL_HANDLERS, SLOT_COOLDOWN } from './companionSkills.js';
+import { WILD_SKILL_HANDLERS, WILD_ULT_HANDLERS } from './companionWilds.js';
 import { AStar } from './astar.js';
 import { computeHit } from './progression.js';
 
@@ -10,8 +11,8 @@ const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
 const sum = (list, key) => list.reduce((s, e) => s + (e[key] || 0), 0);
 
 // Skill / ultimate id -> engine method. An id with no entry fires nothing (data-only companions are safe).
-const SKILL_HANDLERS = { ...EXTRA_SKILL_HANDLERS, pounce: 'companionPounce', cinder_breath: 'companionCinderBreath', intercept: 'companionIntercept', flare: 'companionFlare', mending_dust: 'companionMendingDust', shadow_swap: 'companionShadowSwap', peck: 'companionPeck', devour: 'companionDevour', bloom: 'companionBloom' };
-const ULT_HANDLERS = { alpha_howl: 'ultAlphaHowl', wyrmfire: 'ultWyrmfire', titan_wall: 'ultTitanWall', soulbloom: 'ultSoulbloom', sanctuary: 'ultSanctuary', nine_shadows: 'ultNineShadows', murder_of_crows: 'ultMurderOfCrows', jackpot: 'ultJackpot', fungal_bloom: 'ultFungalBloom' };
+const SKILL_HANDLERS = { ...EXTRA_SKILL_HANDLERS, ...WILD_SKILL_HANDLERS, pounce: 'companionPounce', cinder_breath: 'companionCinderBreath', intercept: 'companionIntercept', flare: 'companionFlare', mending_dust: 'companionMendingDust', shadow_swap: 'companionShadowSwap', peck: 'companionPeck', devour: 'companionDevour', bloom: 'companionBloom' };
+const ULT_HANDLERS = { ...WILD_ULT_HANDLERS, alpha_howl: 'ultAlphaHowl', wyrmfire: 'ultWyrmfire', titan_wall: 'ultTitanWall', soulbloom: 'ultSoulbloom', sanctuary: 'ultSanctuary', nine_shadows: 'ultNineShadows', murder_of_crows: 'ultMurderOfCrows', jackpot: 'ultJackpot', fungal_bloom: 'ultFungalBloom' };
 
 export const companionMethods = {
     companionsAllowed() { return !this.trialMode; },
@@ -97,10 +98,12 @@ export const companionMethods = {
         const made = ids.slice(0, this.meta.partySlots || 1).map(id => this.makeCompanion(id, companionStartLevel(this.player && this.player.lvl)));
         this.allies = (this.allies || []).filter(a => a.type !== 'companion').concat(made);
         this.placeCompanionsNearPlayer(made);
+        this.clearPartyBoons();
         for (const c of made) this.companionKitFloorStart(c);
     },
 
     companionFloorStart() {
+        this.clearPartyBoons();
         const list = this.companions();
         if (list.length === 0) return;
         let memShown = false;
@@ -259,7 +262,7 @@ export const companionMethods = {
             this.spawnDamageNumber(c.x, c.y, 'MISS', '#94a3b8');
             return 0;
         }
-        let raw = c.atk * mult;
+        let raw = c.atk * mult * this.companionDamageMult(c);
         if (c.wyrmTurns > 0) raw *= 1.3;
         if (COMPANION_DB[c.cid].passive.id === 'pack_instinct' && enemy === this.lastPlayerTarget) raw *= 1 + this.passiveAmount(c) / 100;
         const weapon = this.companionEffects(c, 'weapon');
@@ -305,6 +308,7 @@ export const companionMethods = {
         }
         // Omen (Corvus): every hit marks the foe (statuses tick before it acts: 3 turns = pass 4)
         if (dmg > 0 && enemy.hp > 0 && COMPANION_DB[c.cid].passive.id === 'omen' && this.markPct(enemy) <= this.passiveAmount(c)) this.applyStatus(enemy, 'marked', 4, { pct: this.passiveAmount(c) });
+        if (dmg > 0) this.companionAfterHit(c, enemy, dmg, opts);
         if (this.addGauge) this.addGauge(c, 10);
         if (this.checkEnemyDeaths) this.checkEnemyDeaths();
         return dmg;
@@ -322,15 +326,16 @@ export const companionMethods = {
             this.spawnDamageNumber(c.x, c.y, 'DODGE', c.color);
             return 0;
         }
+        if (this.companionPhases(c, attacker)) return 0;
         // Molten Scales and Lid Lock
         if (c.ward && c.ward.burn && attacker && !attacker.dying && attacker.hp > 0) this.applyStatus(attacker, 'burn', 3, { source: c.name });
-        const dmg = computeHit(raw * COMPANION_DAMAGE_TAKEN * (c.ward ? 1 - c.ward.pct / 100 : 1), c.def);
+        const dmg = computeHit(raw * COMPANION_DAMAGE_TAKEN * (c.ward ? 1 - c.ward.pct / 100 : 1) * (c.frenzyTurns > 0 ? 1.2 : 1), c.def);
         c.hp -= dmg;
         this.triggerHitFlash(c); this.resetGhostDelay(c);
         if (attacker) this.triggerKnockback(c, attacker.x, attacker.y, 3);
         this.spawnDamageNumber(c.x, c.y, `-${dmg}`, '#fca5a5');
         if (attacker && !attacker.dying && attacker.hp > 0) {
-            const thorns = sum(effs.filter(e => e.kind === 'thorns'), 'pct');
+            const thorns = sum(effs.filter(e => e.kind === 'thorns'), 'pct') + this.companionSpines(c);
             if (thorns > 0) {
                 const ret = this.applyDamageToEnemy(attacker, Math.max(1, Math.floor(dmg * thorns / 100)), { world: true });
                 attacker.hp -= ret;
@@ -361,6 +366,8 @@ export const companionMethods = {
     },
 
     knockDownCompanion(c, sourceName) {
+        if (this.companionRises(c)) return;
+        this.wildReset(c);
         Object.assign(c, { down: true, hp: 0, gauge: 0, statuses: [], titanWall: 0, ward: undefined, silkTurns: 0, path: [] });
         this.logMessage(`${c.name} is knocked down${sourceName ? ` by ${sourceName}` : ''}!`, 'log-combat-enemy');
         this.companionKnockedDownKit(c); // Rot Cloud

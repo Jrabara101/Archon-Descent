@@ -50,16 +50,16 @@ const SPEC_GEAR_NAMES = {
     }
 };
 
-test('every companion has 5 weapons and 5 armors (90 items total, unique ids)', () => {
+test('the first nine have 5 weapons and 5 armors, the biome ten 2 and 2 (130 items, unique ids)', () => {
     const allIds = Object.keys(COMPANION_DB);
-    assert.equal(allIds.length, 9);
+    assert.equal(allIds.length, 19);
     const allItems = Object.values(COMPANION_GEAR);
-    assert.equal(allItems.length, 90);
-    assert.equal(new Set(allItems.map(i => i.id)).size, 90);
+    assert.equal(allItems.length, 130);
+    assert.equal(new Set(allItems.map(i => i.id)).size, 130);
     for (const id of allIds) {
-        const items = gearFor(id);
-        assert.equal(items.filter(i => i.slot === 'weapon').length, 5, `${id} weapons`);
-        assert.equal(items.filter(i => i.slot === 'armor').length, 5, `${id} armors`);
+        const items = gearFor(id), each = SPEC_GEAR_NAMES[id] ? 5 : 2;
+        assert.equal(items.filter(i => i.slot === 'weapon').length, each, `${id} weapons`);
+        assert.equal(items.filter(i => i.slot === 'armor').length, each, `${id} armors`);
         for (const it of items) {
             assert.equal(it.tiers.length, 5, it.id);
             for (const t of it.tiers) assert.ok(t.text && typeof t.text === 'string', it.id);

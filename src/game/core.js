@@ -19,6 +19,7 @@ import { combatMethods } from './combat.js';
 import { companionMethods } from './companions.js';
 import { companionKitMethods } from './companionKits.js';
 import { companionSkillMethods } from './companionSkills.js';
+import { companionWildMethods } from './companionWilds.js';
 import { partyControlMethods } from './partyControl.js';
 import { COMPANION_DB, isEvolved, loyaltyState, GAUGE_MAX, ULT_UNLOCK_LEVEL } from './companionData.js';
 import { skillMethods } from './skills.js';
@@ -642,6 +643,8 @@ export class DungeonEngine {
                 ...(p.immuneTurns > 0 ? [{ type: 'immune', turns: p.immuneTurns }] : []),
                 ...(p.titanWall > 0 ? [{ type: 'titan_wall', text: `(${p.titanWall})` }] : []),
                 ...(p.boneShield > 0 ? [{ type: 'bone_armor', text: `${p.boneShield} HP` }] : []),
+                ...(p.bubble ? [{ type: 'bubble', text: `${p.bubble.hp} HP` }] : []),
+                ...[['blessTurns', 'blessed'], ['tailwindTurns', 'tailwind'], ['refractTurns', 'refraction']].filter(([k]) => p[k] > 0).map(([k, type]) => ({ type, turns: p[k] })),
             ],
             talents: this.talents.map(id => TALENT_DEFS[id] || { id, name: id, icon: '⚡', desc: '' }),
             relics: this.relics.map(id => RELIC_POOL.find(r => r.id === id)).filter(Boolean),
@@ -676,6 +679,6 @@ export class DungeonEngine {
 
 Object.assign(
     DungeonEngine.prototype,
-    metaMethods, runMethods, generationMethods, combatMethods, companionMethods, companionKitMethods, companionSkillMethods, partyControlMethods,
+    metaMethods, runMethods, generationMethods, combatMethods, companionMethods, companionKitMethods, companionSkillMethods, companionWildMethods, partyControlMethods,
     skillMethods, passiveMethods, motionMethods, itemMethods, renderMethods, inputMethods, terrainMethods, terrainNewMethods, guardianMethods, foeMethods
 );

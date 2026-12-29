@@ -1,6 +1,6 @@
 // ============================================================================
 // --- COMPANION GEAR DATA (spec section 9) ---
-// All 9 companions: 5 weapons + 5 armors each (90 items), Tiers I-V. Pure data.
+// The first nine companions: 5 weapons + 5 armors each (90 items); the ten biome companions: 2 + 2 each (40). Tiers I-V. Pure data.
 // Each tier's `effects` is cumulative: the effects active at that tier.
 // ============================================================================
 
@@ -191,7 +191,58 @@ export const COMPANION_GEAR = Object.fromEntries([
     A('sporeling', 'Mycelium Mesh', '🕸️', 55, { def: 4, hp: 20 }, (l) => ({ kind: 'thorns', pct: l === 1 ? 15 : 25 }), { kind: 'guardPlayer', pct: 8 }, skill({ dmgPct: 25, text: 'hardens minis (+25% damage)' }), ult({ dmgPct: 25, text: 'raises +25% stronger mushrooms' }), 'Shared fungal weave (hardens Bloom minis at Tier IV)'),
     A('sporeling', 'Rot Shell', '🦠', 50, { def: 3, hp: 22 }, (l) => oh('poison', l === 1 ? 0.3 : 0.45, 3), { kind: 'thorns', pct: 12 }, skill({ extraTurns: 2, text: 'minis last 2 turns longer' }), ult({ extraTurns: 2 }), 'Toxic shell (poisons attackers)'),
     A('sporeling', 'Glowcap Veil', '✨', 50, { def: 2, hp: 20 }, (l) => ({ kind: 'regen', hp: l === 1 ? 2 : 4 }), { kind: 'dodge', chance: 0.1 }, skill({ extraTurns: 2, text: 'minis last 2 turns longer' }), ult({ healPlayerPct: 15 }), 'Bioluminescent veil (light + regen)'),
-    A('sporeling', 'Ancient Stump', '🌳', 65, { def: 4, hp: 40 }, (l) => ({ kind: 'regen', hp: l === 1 ? 3 : 5 }), { kind: 'guardPlayer', pct: 10 }, skill({ dmgPct: 20, extraTurns: 2, text: 'minis deal +20% damage and last 2 turns longer' }), ult({ dmgPct: 25, healPlayerPct: 12, text: 'raises +25% stronger mushrooms and heals the player 12%' }), 'Gnarled heartwood (high HP + regen)')
+    A('sporeling', 'Ancient Stump', '🌳', 65, { def: 4, hp: 40 }, (l) => ({ kind: 'regen', hp: l === 1 ? 3 : 5 }), { kind: 'guardPlayer', pct: 10 }, skill({ dmgPct: 20, extraTurns: 2, text: 'minis deal +20% damage and last 2 turns longer' }), ult({ dmgPct: 25, healPlayerPct: 12, text: 'raises +25% stronger mushrooms and heals the player 12%' }), 'Gnarled heartwood (high HP + regen)'),
+
+    // --- Stage 5B: the ten biome companions, two weapons and two armors each ---
+    W('rattles', 'Notched Longsword', '🗡️', 55, { atk: 4 }, (l) => oh('bleed', l === 1 ? 0.2 : 0.32, 3), { kind: 'bonusVsStatus', status: 'stun', pct: 20 }, skill({ dmgPct: 20 }), ult({ dmgPct: 25, text: 'raises skeletons that hit 25% harder' }), 'Chance to bleed on hit'),
+    W('rattles', 'Gravedigger Spade', '⛏️', 65, { atk: 5 }, (l) => ({ kind: 'execute', belowPct: l === 1 ? 15 : 22 }), oh('stun', 0.1, 1), skill({ addStatus: { type: 'stun', turns: 1 } }), ult({ extraTurns: 4, text: 'keeps its skeletons 4 turns longer' }), 'Finishes foes at low HP'),
+    A('rattles', 'Rusted Hauberk', '🛡️', 45, { def: 4, hp: 20 }, (l) => ({ kind: 'thorns', pct: l === 1 ? 14 : 24 }), { kind: 'guardPlayer', pct: 6 }, skill({ dmgPct: 15 }), ult({ healPlayerPct: 12 }), 'Jagged rings (thorns)'),
+    A('rattles', 'Funeral Shroud', '🧣', 55, { def: 2, hp: 30 }, (l) => ({ kind: 'regen', hp: l === 1 ? 2 : 4 }), { kind: 'dodge', chance: 0.1 }, skill({ addStatus: { type: 'cursed', turns: 3 } }), ult({ addStatus: { type: 'cursed', turns: 3 }, text: 'curses foes within 4 tiles for 3 turns' }), 'Old linen that knits bone (regen)'),
+
+    W('cogwick', 'Rivet Gun', '🔩', 55, { atk: 4 }, (l) => oh('marked', l === 1 ? 0.22 : 0.35, 3), { kind: 'bonusVsStatus', status: 'marked', pct: 15 }, skill({ dmgPct: 20, text: 'shots hit 20% harder' }), ult({ dmgPct: 20, text: 'shots hit 20% harder' }), 'Rivets mark foes'),
+    W('cogwick', 'Boiler Hammer', '🔨', 65, { atk: 5 }, (l) => oh('burn', l === 1 ? 0.2 : 0.32, 3), { kind: 'execute', belowPct: 12 }, skill({ extraTurns: 2 }), ult({ extraTurns: 2 }), 'Scalding blows (burn)'),
+    A('cogwick', 'Copper Casing', '🥉', 45, { def: 5, hp: 18 }, (l) => ({ kind: 'guardPlayer', pct: l === 1 ? 8 : 14 }), { kind: 'thorns', pct: 10 }, skill({ extraRadius: 1 }), ult({ extraRadius: 1 }), 'Thick plating (guards you)'),
+    A('cogwick', 'Self-Winding Core', '⏱️', 60, { def: 3, hp: 22 }, (l) => ({ kind: 'regen', hp: l === 1 ? 2 : 4 }), { kind: 'dodge', chance: 0.1 }, skill({ extraTurns: 2 }), ult({ healPlayerPct: 12 }), 'Repairs itself (regen)'),
+
+    W('owl', 'Rime Talons', '❄️', 55, { atk: 4 }, (l) => oh('chill', l === 1 ? 0.22 : 0.35, 2), { kind: 'bonusVsStatus', status: 'chill', pct: 15 }, skill({ dmgPct: 20 }), ult({ extraTurns: 1, text: 'chills for 1 turn longer' }), 'Chance to chill on hit'),
+    W('owl', 'Moonlit Beak', '🌙', 65, { atk: 4, crit: 6 }, (l) => ({ kind: 'bonusVsStatus', status: 'chill', pct: l === 1 ? 18 : 30 }), oh('blind', 0.15, 2), skill({ addStatus: { type: 'blind', turns: 2 } }), ult({ addStatus: { type: 'marked', turns: 4 } }), 'Strikes chilled foes harder'),
+    A('owl', 'Snowdown Mantle', '🧥', 45, { def: 2, hp: 20 }, (l) => ({ kind: 'dodge', chance: l === 1 ? 0.13 : 0.22 }), { kind: 'regen', hp: 1 }, skill({ extraTurns: 1, text: 'chills for 1 turn longer' }), ult({ healPlayerPct: 12 }), 'Silent feathers (dodge)'),
+    A('owl', 'Icebound Crest', '🧊', 55, { def: 4, hp: 18 }, (l) => ({ kind: 'thorns', pct: l === 1 ? 15 : 26 }), { kind: 'guardPlayer', pct: 6 }, skill({ extraRadius: 1 }), ult({ dmgPct: 30, text: 'also deals 30% damage' }), 'Ice splinters (thorns)'),
+
+    W('turtle', 'Coral Beak', '🦀', 50, { atk: 3, def: 1 }, (l) => ({ kind: 'healPlayerOnHit', hp: l === 1 ? 4 : 7 }), oh('chill', 0.15, 2), skill({ dmgPct: 20, text: 'shields for 20% more' }), ult({ dmgPct: 25 }), 'Each hit heals you'),
+    W('turtle', 'Anchor Flail', '⚓', 65, { atk: 4, def: 2 }, (l) => oh('stun', l === 1 ? 0.12 : 0.2, 1), { kind: 'bonusVsStatus', status: 'chill', pct: 20 }, skill({ addStatus: { type: 'chill', turns: 3 }, text: 'chills foes beside you for 2 turns' }), ult({ addStatus: { type: 'stun', turns: 1 } }), 'Heavy swings (stun)'),
+    A('turtle', 'Barnacle Plate', '🐚', 45, { def: 5, hp: 25 }, (l) => ({ kind: 'guardPlayer', pct: l === 1 ? 9 : 15 }), { kind: 'thorns', pct: 12 }, skill({ extraTurns: 2 }), ult({ extraTurns: 1, text: 'chills for 1 turn longer' }), 'A wall of shells (guards you)'),
+    A('turtle', 'Tidepool Garden', '🌱', 60, { def: 3, hp: 35 }, (l) => ({ kind: 'regen', hp: l === 1 ? 3 : 5 }), { kind: 'guardPlayer', pct: 6 }, skill({ dmgPct: 15, text: 'shields for 15% more' }), ult({ healPlayerPct: 15 }), 'Living shell (regen)'),
+
+    W('toad', 'Barbed Tongue', '👅', 55, { atk: 4 }, (l) => oh('bleed', l === 1 ? 0.22 : 0.34, 3), { kind: 'bonusVsStatus', status: 'poison', pct: 15 }, skill({ dmgPct: 20 }), ult({ dmgPct: 25 }), 'Barbs that bleed'),
+    W('toad', 'Rotgut Gland', '🧪', 65, { atk: 4 }, (l) => ({ kind: 'bonusVsStatus', status: 'poison', pct: l === 1 ? 20 : 32 }), oh('cursed', 0.15, 3), skill({ addStatus: { type: 'poison', turns: 3 } }), ult({ addStatus: { type: 'poison', turns: 4 } }), 'Hits poisoned foes harder'),
+    A('toad', 'Slick Hide', '💧', 45, { def: 3, hp: 22 }, (l) => ({ kind: 'dodge', chance: l === 1 ? 0.12 : 0.2 }), { kind: 'regen', hp: 2 }, skill({ extraRadius: 1 }), ult({ extraRadius: 1 }), 'Blows slide off (dodge)'),
+    A('toad', 'Mire King Crown', '👑', 60, { def: 4, hp: 30 }, (l) => ({ kind: 'thorns', pct: l === 1 ? 15 : 25 }), { kind: 'guardPlayer', pct: 7 }, skill({ dmgPct: 15 }), ult({ extraTurns: 1, text: 'holds a foe 1 turn longer (not guardians)' }), 'Warty and proud (thorns)'),
+
+    W('stag', 'Sunrise Antlers', '🌞', 60, { atk: 5 }, (l) => oh('burn', l === 1 ? 0.2 : 0.32, 3), { kind: 'bonusVsStatus', status: 'burn', pct: 15 }, skill({ dmgPct: 15 }), ult({ dmgPct: 25 }), 'Burning tines (burn)'),
+    W('stag', 'Saint Bell', '🛎️', 70, { atk: 4, crit: 4 }, (l) => ({ kind: 'healPlayerOnHit', hp: l === 1 ? 4 : 7 }), oh('stun', 0.1, 1), skill({ addStatus: { type: 'stun', turns: 1 } }), ult({ healPlayerPct: 10 }), 'Each hit heals you'),
+    A('stag', 'Gilded Barding', '🏇', 50, { def: 4, hp: 22 }, (l) => ({ kind: 'guardPlayer', pct: l === 1 ? 8 : 14 }), { kind: 'thorns', pct: 12 }, skill({ dmgPct: 15 }), ult({ addStatus: { type: 'blind', turns: 3 } }), 'Bright armour (guards you)'),
+    A('stag', 'Meadow Garland', '🌸', 55, { def: 2, hp: 30 }, (l) => ({ kind: 'regen', hp: l === 1 ? 2 : 4 }), { kind: 'dodge', chance: 0.1 }, skill({ extraRadius: 1 }), ult({ healPlayerPct: 12 }), 'Flowers that never wilt (regen)'),
+
+    W('quill', 'Prism Needles', '📌', 55, { atk: 4 }, (l) => oh('blind', l === 1 ? 0.18 : 0.3, 2), { kind: 'bonusVsStatus', status: 'blind', pct: 18 }, skill({ dmgPct: 20 }), ult({ dmgPct: 20 }), 'Dazzling needles (blind)'),
+    W('quill', 'Splinter Ruff', '🎯', 60, { atk: 4, def: 1 }, (l) => oh('bleed', l === 1 ? 0.22 : 0.35, 3), { kind: 'execute', belowPct: 12 }, skill({ addStatus: { type: 'bleed', turns: 3 } }), ult({ extraTurns: 1 }), 'Splinters that bleed'),
+    A('quill', 'Faceted Hide', '💠', 50, { def: 5, hp: 20 }, (l) => ({ kind: 'thorns', pct: l === 1 ? 15 : 28 }), { kind: 'guardPlayer', pct: 6 }, skill({ extraRadius: 1 }), ult({ dmgPct: 20 }), 'More edges (thorns)'),
+    A('quill', 'Rainbow Burrow', '🌈', 55, { def: 3, hp: 28 }, (l) => ({ kind: 'regen', hp: l === 1 ? 2 : 4 }), { kind: 'dodge', chance: 0.08 }, skill({ dmgPct: 15 }), ult({ healPlayerPct: 12 }), 'A warm place to hide (regen)'),
+
+    W('stormwing', 'Thunder Talons', '⚡', 60, { atk: 4, crit: 4 }, (l) => oh('stun', l === 1 ? 0.1 : 0.17, 1), { kind: 'bonusVsStatus', status: 'stun', pct: 20 }, skill({ dmgPct: 15 }), ult({ dmgPct: 20 }), 'Shocking grip (stun)'),
+    W('stormwing', 'Copper Spurs', '🔌', 70, { atk: 5 }, (l) => oh('marked', l === 1 ? 0.22 : 0.34, 3), { kind: 'mpOnHit', mp: 2 }, skill({ extraTurns: 1, text: 'jumps to 1 more foe' }), ult({ extraTurns: 1 }), 'Draws the lightning (marks foes)'),
+    A('stormwing', 'Updraft Plumes', '🍃', 45, { def: 2, hp: 16 }, (l) => ({ kind: 'dodge', chance: l === 1 ? 0.14 : 0.24 }), { kind: 'regen', hp: 1 }, skill({ dmgPct: 15 }), ult({ extraTurns: 1 }), 'Rides the wind (dodge)'),
+    A('stormwing', 'Static Down', '🌩️', 55, { def: 3, hp: 20 }, (l) => ({ kind: 'thorns', pct: l === 1 ? 16 : 28 }), { kind: 'guardPlayer', pct: 6 }, skill({ addStatus: { type: 'marked', turns: 4 } }), ult({ healPlayerPct: 12 }), 'Shocks attackers (thorns)'),
+
+    W('sanguine', 'Hollow Fangs', '🧛', 60, { atk: 4 }, (l) => ({ kind: 'lifesteal', pct: l === 1 ? 12 : 20 }), oh('bleed', 0.18, 3), skill({ dmgPct: 15 }), ult({ dmgPct: 20 }), 'Drinks deeper (lifesteal)'),
+    W('sanguine', 'Scarlet Hooks', '🦂', 65, { atk: 5, crit: 4 }, (l) => oh('bleed', l === 1 ? 0.24 : 0.36, 3), { kind: 'bonusVsStatus', status: 'bleed', pct: 15 }, skill({ addStatus: { type: 'bleed', turns: 4 } }), ult({ addStatus: { type: 'bleed', turns: 3 } }), 'Chance to bleed on hit'),
+    A('sanguine', 'Velvet Wings', '🦹', 50, { def: 2, hp: 18 }, (l) => ({ kind: 'dodge', chance: l === 1 ? 0.13 : 0.22 }), { kind: 'regen', hp: 1 }, skill({ extraRadius: 1 }), ult({ healPlayerPct: 12 }), 'Gone in a flutter (dodge)'),
+    A('sanguine', 'Beating Heart', '❤️', 65, { def: 3, hp: 34 }, (l) => ({ kind: 'regen', hp: l === 1 ? 3 : 5 }), { kind: 'thorns', pct: 12 }, skill({ dmgPct: 15 }), ult({ addStatus: { type: 'cursed', turns: 3 } }), 'It will not stop (regen)'),
+
+    W('voidling', 'Starless Beak', '🌑', 60, { atk: 5 }, (l) => oh('cursed', l === 1 ? 0.2 : 0.32, 3), { kind: 'bonusVsStatus', status: 'cursed', pct: 15 }, skill({ dmgPct: 25 }), ult({ dmgPct: 20 }), 'Its touch curses'),
+    W('voidling', 'Eight Regrets', '🕳️', 80, { atk: 5, crit: 6 }, (l) => ({ kind: 'execute', belowPct: l === 1 ? 15 : 22 }), { kind: 'mpOnHit', mp: 2 }, skill({ addStatus: { type: 'cursed', turns: 4 } }), ult({ addStatus: { type: 'marked', turns: 4 } }), 'Unmakes foes at low HP'),
+    A('voidling', 'Folded Skin', '🎭', 55, { def: 3, hp: 20 }, (l) => ({ kind: 'dodge', chance: l === 1 ? 0.1 : 0.18 }), { kind: 'regen', hp: 2 }, skill({ extraRadius: 1 }), ult({ extraRadius: 1 }), 'Not quite there (dodge)'),
+    A('voidling', 'Quiet Orbit', '🌌', 65, { def: 4, hp: 26 }, (l) => ({ kind: 'guardPlayer', pct: l === 1 ? 9 : 15 }), { kind: 'dodge', chance: 0.08 }, skill({ addStatus: { type: 'stun', turns: 2 } }), ult({ healPlayerPct: 15 }), 'Bends blows away from you (guards you)')
 ]);
 
 export const gearFor = (companionId) => Object.values(COMPANION_GEAR).filter(i => i.companion === companionId);

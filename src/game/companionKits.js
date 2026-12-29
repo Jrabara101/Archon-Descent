@@ -157,6 +157,7 @@ export const companionKitMethods = {
         if (def.passive.id === 'stoneskin') c.stoneskin = this.passiveAmount(c);
         SLOT_COOLDOWN.forEach((k, slot) => { const sk = this.companionSlotSkill(c, slot); if (sk && sk.id === 'flare') c[k] = 0; });
         delete c.ward; c.silkTurns = 0;
+        this.wildFloorStart(c);
         c.fungalTurns = 0; // the Fungal Bloom rise window never carries to a new floor
         // Omen: a warning when the floor holds an elite
         if (def.passive.id === 'omen' && !c.down && this.enemies.some(e => e.elite && !e.dying && e.hp > 0)) {
@@ -178,6 +179,7 @@ export const companionKitMethods = {
         const pid = COMPANION_DB[c.cid].passive.id;
         const p = this.player;
         this.tickCompanionWards(c);
+        this.tickCompanionWilds(c);
         if (c.fungalTurns > 0) c.fungalTurns--;
         if (pid === 'glimmer') {
             const every = this.passiveAmount(c);
@@ -204,7 +206,8 @@ export const companionKitMethods = {
     // Does this companion's ultimate fire by itself once its gauge is full?
     // Default rule: an aware foe in view within 4 tiles. Kits override per companion.
     companionAutoUlt(c) {
-        const p = this.player;
+        const p = this.player, wild = this.wildAutoUlt(c);
+        if (wild !== undefined) return wild;
         switch (c.cid) {
             case 'golem':
                 return p.hp < p.maxHp * 0.5 && this.enemies.some(e => !e.dying && e.hp > 0 && e.aware && cheb(e, p) <= 2);
@@ -491,6 +494,8 @@ Object.assign(companionKitMethods, {
 
     // Non-boss kill hooks: Chompers' spat coin, Sporeling's fungal rise.
     companionKillKit(enemy) {
+        const stag = this.standingWithPassive('gentle_dawn');
+        if (stag) this.healHero(this.passiveAmount(stag));
         const ch = this.standingWithPassive('deep_pockets');
         if (ch && cheb(ch, enemy) <= 3) {
             const p = COMPANION_DB[ch.cid].passive;

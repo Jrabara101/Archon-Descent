@@ -153,7 +153,7 @@ export const passiveMethods = {
             this.logMessage(`You slip past ${enemy.name}'s attack!`, 'log-combat-player');
             return true;
         }
-        return false;
+        return this.heroTailwindDodge(enemy);
     },
 
     // Mana Shield: part of the hit is paid from MP. Returns the HP part.

@@ -39,6 +39,7 @@ export const combatMethods = {
         if (this.isPlayerImmune()) { this.spawnDamageNumber(this.player.x, this.player.y, 'IMMUNE', '#a8b59a'); return 0; }
         // Stoneskin (Bulwark Golem): the first direct hit of the floor is blocked outright (never DoT ticks)
         if (!dot && this.stoneskinBlock()) { this.spawnDamageNumber(this.player.x, this.player.y, 'Stoneskin!', '#a8b59a'); return 0; }
+        if (!dot && this.refractBlock()) { this.spawnDamageNumber(this.player.x, this.player.y, 'REFRACTED', '#b58ce0'); return 0; } // Quillstone
         let dmg = rawDmg * this.getIncomingDamageMultiplier() * this.companionGuardMult();
         if (this.relics.includes('glass_cannon')) dmg *= 1.15;
         if (this.activeMutators && this.activeMutators.includes('glass')) dmg *= 1.3;
@@ -47,6 +48,7 @@ export const combatMethods = {
         if (dot && this.hasCursedItem('plague_censer')) dmg *= 2; // Plague Censer curse: DoTs bite twice as hard
         dmg = Math.max(1, Math.ceil(dmg));
         dmg = this.absorbBoneShield(dmg);
+        dmg = this.absorbBubble(dmg); // Tidehome Turtle
         dmg = this.manaShieldSplit(dmg);
         // Sanctuary floorOne: while the player stands inside, nothing takes them below 1 HP
         if (this.player.hp - dmg < 1 && this.inSanctuary(this.player, true)) dmg = Math.max(0, this.player.hp - 1);
@@ -97,6 +99,7 @@ export const combatMethods = {
         if (this.player && this.player.forgeDamageBonus) mult *= 1 + this.player.forgeDamageBonus;
         if (this.hasStatus(enemy, 'cursed')) mult *= 1.25; // Curse of Weakness
         if (enemy.exposed > 0) mult *= EXPOSED_MULT; // a guardian beaten at its own trick
+        if (this.player && this.player.blessTurns > 0 && !opts.world) mult *= 1.2; // the Dawn Stag's Blessing
         const mark = this.markPct(enemy); // Corvus's mark
         if (mark > 0) mult *= 1 + mark / 100;
         // Opportunist (Rogue passive): more damage to poisoned or stunned enemies
@@ -790,7 +793,7 @@ export const combatMethods = {
 
     // A cursed enemy deals 40% less (Curse of Weakness)
     enemyAttackPower(enemy) {
-        return enemy.atk * (this.hasStatus(enemy, 'cursed') ? 0.6 : 1) * this.foePower(enemy);
+        return enemy.atk * (this.hasStatus(enemy, 'cursed') ? 0.6 : 1) * this.foePower(enemy) * this.chilledFoeMult(enemy);
     },
 
     // Bone Armor soaks damage first; Tier V shatters outward for the full shield when it breaks
@@ -829,6 +832,7 @@ export const combatMethods = {
         this.tickTerrain(); // before immunity runs down, so this turn's shield still counts
         if (p && p.immuneTurns > 0) p.immuneTurns--;
         this.tickTitanWall();
+        this.tickPartyBoons();
         // Fire spreads along webs one ring per turn, and burning actors light the web they stand on
         this.tickWildfire();
         this.igniteUnderBurningActors();
@@ -1192,6 +1196,7 @@ export const combatMethods = {
         if (idx === -1) return;
         const trap = this.playerTraps[idx];
         this.playerTraps.splice(idx, 1);
+        if (trap.mine) { this.mineBlast(trap); return; }
         const dmg = this.applyDamageToEnemy(enemy, trap.dmg, { world: true });
         enemy.hp -= dmg;
         this.applyStatus(enemy, 'stun', 2);
@@ -1250,6 +1255,7 @@ export const combatMethods = {
                     continue;
                 }
             }
+            if (a.machine) { this.machineTurn(a); continue; }
             const target = this.enemies.find(e => !e.dying && e.hp > 0 && Math.abs(e.x - a.x) + Math.abs(e.y - a.y) <= 1);
             if (target) {
                 const dmg = this.applyDamageToEnemy(target, a.atk, { by: a });

@@ -5,6 +5,7 @@
 // ============================================================================
 
 import { xpToNext } from './progression.js';
+import { BIOME_COMPANIONS, BIOME_EXTRA_SKILLS, BIOME_FOODS, BIOME_MEMORY_BARKS, BIOME_SIGNATURE_ENERGY } from './companionRoster.js';
 
 export const COMPANION_LEVEL_CAP = 50;
 export const SKILL_UNLOCK_LEVEL = 3;
@@ -35,7 +36,8 @@ export const FOOD_DB = {
     nectar: { id: 'nectar', name: 'Nectar', icon: '🍯', price: 15 },
     grave_beetles: { id: 'grave_beetles', name: 'Grave Beetles', icon: '🪲', price: 15 },
     gold_coins: { id: 'gold_coins', name: 'Gold Coins', icon: '🪙', price: 15 },
-    rotten_log: { id: 'rotten_log', name: 'Rotten Log', icon: '🪵', price: 15 }
+    rotten_log: { id: 'rotten_log', name: 'Rotten Log', icon: '🪵', price: 15 },
+    ...BIOME_FOODS
 };
 
 export const COMPANION_DB = {
@@ -191,11 +193,12 @@ export const COMPANION_DB = {
             revived: 'The sporeling sprouts anew.',
             fed: 'The sporeling nibbles the log happily.'
         }
-    }
+    },
+    ...BIOME_COMPANIONS
 };
 
 // Energy each signature skill costs: never more than comes back during its cooldown, so it is never held back.
-const SIGNATURE_ENERGY = { pounce: 25, cinder_breath: 25, intercept: 25, flare: 20, shadow_swap: 25, mending_dust: 30, peck: 15, devour: 20, bloom: 35 };
+const SIGNATURE_ENERGY = { pounce: 25, cinder_breath: 25, intercept: 25, flare: 20, shadow_swap: 25, mending_dust: 30, peck: 15, devour: 20, bloom: 35, ...BIOME_SIGNATURE_ENERGY };
 // Two more skills per companion, bought once with Souls: [id, name, desc, energy, cooldown, souls]
 const EXTRA_SKILLS = {
     wolf: [
@@ -224,7 +227,8 @@ const EXTRA_SKILLS = {
         ['lid_lock', 'Lid Lock', 'For 2 turns, foes within 2 tiles go for him and he takes 50% less damage.', 45, 9, 80]],
     sporeling: [
         ['spore_puff', 'Spore Puff', 'Poisons every foe within 2 tiles for 3 turns.', 35, 7, 60],
-        ['nutrient_spores', 'Nutrient Spores', 'Heals the most hurt member of the party, you included, by 15%.', 45, 9, 80]]
+        ['nutrient_spores', 'Nutrient Spores', 'Heals the most hurt member of the party, you included, by 15%.', 45, 9, 80]],
+    ...BIOME_EXTRA_SKILLS
 };
 for (const c of Object.values(COMPANION_DB)) {
     c.skill.energy = SIGNATURE_ENERGY[c.skill.id];
@@ -274,7 +278,8 @@ export const COMPANION_MEMORY_BARKS = {
     moth: 'The moth circles your helm once, steady as an old lantern in deep air.',
     corvus: 'Corvus tilts his head and croaks — he still remembers the guardians waiting below.',
     chompers: 'Chompers clacks its lid fondly, recalling every vault you cracked together.',
-    sporeling: 'The sporeling releases a warm puff of spores; these stones feel like home now.'
+    sporeling: 'The sporeling releases a warm puff of spores; these stones feel like home now.',
+    ...BIOME_MEMORY_BARKS
 };
 
 export function bondHearts(bondXp = 0) {

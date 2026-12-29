@@ -48,8 +48,8 @@ test('xp, revive and bond curves', () => {
     assert.equal(isEvolved(3), true);
 });
 
-test('roster has all nine', () => {
-    assert.equal(Object.keys(COMPANION_DB).length, 9);
+test('roster has all nineteen', () => {
+    assert.equal(Object.keys(COMPANION_DB).length, 19);
     assert.equal(MAX_PARTY_SLOTS, 5);
 });
 

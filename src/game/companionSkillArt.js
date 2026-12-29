@@ -6,7 +6,10 @@
 // Pure data: { name, motion, svg } keyed by skill id from companionData.js.
 // ============================================================================
 
+import { COMPANION_WILD_ART } from './companionWildArt.js';
+
 export const COMPANION_SKILL_ART = {
+    ...COMPANION_WILD_ART,
     // --- Spirit Wolf ---
     pounce: { name: 'Pounce', motion: 'blink', svg: `
                 <path class="fx-fill fx-ghost" opacity="0.3" d="M3.5 9.6c0-1.5 1.1-2.6 2.5-2.6s2.5 1.1 2.5 2.6c0 1.2-1.1 1.9-2.5 1.9s-2.5-.7-2.5-1.9Z"/>

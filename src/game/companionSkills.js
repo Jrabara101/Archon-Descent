@@ -37,8 +37,9 @@ export const companionSkillMethods = {
 
     // An ordinary attack, the only kind that gives Energy.
     companionBasicAttack(c, enemy) {
-        const dmg = this.companionAttack(c, enemy);
+        const dmg = this.companionAttack(c, enemy, c.chargeTurns > 0 ? 1.4 : 1);
         if (dmg > 0) this.addEnergy(c, ENERGY_PER_HIT);
+        this.companionArc(c, enemy, dmg);
         return dmg;
     },
 

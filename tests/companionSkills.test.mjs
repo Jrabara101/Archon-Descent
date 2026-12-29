@@ -17,7 +17,7 @@ test('every companion has three skills, the signature first and free', () => {
         assert.deepEqual(c.skills.map(s => s.souls || 0), [0, 60, 80], c.id);
         for (const s of c.skills) assert.ok(s.name && s.desc && s.cooldown > 0 && s.energy > 0 && s.energy <= ENERGY_MAX, s.id);
     }
-    assert.equal(new Set(all.flatMap(c => c.skills.map(s => s.id))).size, 27);
+    assert.equal(new Set(all.flatMap(c => c.skills.map(s => s.id))).size, 57);
 });
 
 test('a signature skill is never held back by Energy', () => {

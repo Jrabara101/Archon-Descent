@@ -10,9 +10,9 @@ const KNOWN_MOTIONS = new Set(['blink', 'cry', 'drain', 'drip', 'flame', 'frost'
 
 const ids = Object.values(COMPANION_DB).flatMap(c => [c.passive.id, ...(c.skills || []).map(s => s.id), c.ultimate.id]);
 
-test('there are 9 companions with a passive, three skills and an ultimate each', () => {
-    assert.equal(Object.keys(COMPANION_DB).length, 9);
-    assert.equal(new Set(ids).size, 45);
+test('there are 19 companions with a passive, three skills and an ultimate each', () => {
+    assert.equal(Object.keys(COMPANION_DB).length, 19);
+    assert.equal(new Set(ids).size, 95);
 });
 
 for (const id of ids) {
