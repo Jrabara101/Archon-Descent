@@ -77,6 +77,7 @@ for (let i = 0; i < 4; i++) {
     const sealMsg = logs.filter(l => /sealed/i.test(l)).pop() || null;
     g.transition = null;
     // Kill the guardian
+    boss.under = false; // a dived Leviathan cannot die
     boss.hp = 0; g.checkEnemyDeaths();
     // Wait for the death animation to finish and the corpse to leave the list (up to 8 s)
     for (let w = 0; w < 80 && g.enemies.some(e => e.isBoss); w++) await new Promise(r => setTimeout(r, 100));
