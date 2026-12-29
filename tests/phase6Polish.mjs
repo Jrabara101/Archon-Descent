@@ -221,8 +221,8 @@ r = await run(() => ({
     count: document.querySelectorAll('[data-codex-companion]').length,
     wolfText: (document.querySelector('[data-codex-companion="wolf"]') || {}).textContent || ''
 }));
-check('Codex Companions tab renders all 9 companions with custom nickname and Bond Perk',
-    r.count === 9 && /Frostbite/.test(r.wolfText) && /Soulbound/.test(r.wolfText), JSON.stringify(r));
+check('Codex Companions tab renders all 19 companions with custom nickname and Bond Perk',
+    r.count === 19 && /Frostbite/.test(r.wolfText) && /Soulbound/.test(r.wolfText), JSON.stringify(r));
 
 await page.click('[data-codex-tab="arsenal"]');
 await page.waitForSelector('[data-codex-arsenal]', { timeout: 5000 });

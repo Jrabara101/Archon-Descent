@@ -213,6 +213,8 @@ export const companionWildMethods = {
     wildAutoUlt(c) {
         const p = this.player;
         if (c.cid === 'turtle') { const n = this.ultimateTargets(c, 5).length; return n >= 2 || (n > 0 && p.hp < p.maxHp * 0.6); }
+        if (c.cid === 'toad') return this.companionSkillTargets(c, 4).length > 0;
+        if (c.cid === 'cogwick') return this.ultimateTargets(c, 4).length > 0 && ADJ.some(([dx, dy]) => this.isFreeSpawnTile(c.x + dx, c.y + dy) && this.hasClearLine(c.x, c.y, c.x + dx, c.y + dy));
         if (c.cid === 'voidling') return this.ultimateTargets(c, 6).length >= 2 || this.ultimateTargets(c, 4).some(e => e.isBoss);
         return undefined;
     },
@@ -312,11 +314,12 @@ export const companionWildMethods = {
     },
 
     companionShrapnelMine(c) {
-        if (this.playerTraps.filter(t => t.mine).length >= MINE_CAP) return false;
+        const laid = this.playerTraps.filter(t => t.mine);
         for (const e of this.companionSkillTargets(c, 5)) {
             if (cheb(c, e) < 2 || e.ai === 'rooted') continue;
             const spot = this.traceLine(e.x, e.y, c.x, c.y).find(s => this.isFreeSpawnTile(s.x, s.y) && !this.playerTraps.some(t => t.x === s.x && t.y === s.y));
             if (!spot) continue;
+            if (laid.length >= MINE_CAP) this.playerTraps.splice(this.playerTraps.indexOf(laid[0]), 1); // the oldest makes room
             this.playerTraps.push({ ...spot, dmg: 0, mine: { raw: Math.round(c.atk * 1.3), by: c.name } });
             this.logMessage(`${c.name} rolls a mine into ${e.name}'s path.`, 'log-combat-player');
             return true;
@@ -340,7 +343,7 @@ export const companionWildMethods = {
     ultSiegeEngine(c, mods) {
         const m = this.buildMachine(c, { name: 'Siege Engine', icon: '🏰', mult: 1.2 * mods.mult, range: 6 + mods.extraRadius, turns: 8 + mods.extra, blast: true, double: this.companionTier(c) >= 5 });
         this.logMessage(m ? `${c.name} raises a Siege Engine!` : `${c.name} finds no room to build.`, 'log-combat-player');
-        if (!m) c.gauge = 100; // nothing was built: keep the charge
+        if (!m) return false;
         for (const e of this.ultimateTargets(c, 6)) this.addGearStatuses(c, e, mods);
     },
 
@@ -407,7 +410,7 @@ export const companionWildMethods = {
     },
 
     companionUndertow(c, { manual = false } = {}) {
-        const foes = this.companionSkillTargets(c, 3).filter(e => !this.hasStatus(e, 'chill'));
+        const foes = this.companionSkillTargets(c, 3).filter(e => manual || !this.hasStatus(e, 'chill'));
         if (!this.crowdIsWorthIt(foes, manual)) return false;
         this.logMessage(`${c.name} pulls the water out from under its foes.`, 'log-combat-player');
         for (const e of foes) {
@@ -468,7 +471,8 @@ export const companionWildMethods = {
     },
 
     companionBileSpit(c, { manual = false } = {}) {
-        const e = this.companionSkillTargets(c, 4).find(f => !this.hasStatus(f, 'poison') && (manual || this.worthASkill(c, f)));
+        const foes = this.companionSkillTargets(c, 4);
+        const e = foes.find(f => !this.hasStatus(f, 'poison') && (manual || this.worthASkill(c, f))) || (manual ? foes[0] : null);
         if (!e) return false;
         this.logMessage(`${c.name} spits bile at ${e.name}!`, 'log-combat-player');
         if (this.fxBeam) this.fxBeam(c.x, c.y, e.x, e.y, '#84cc16', 240);
@@ -488,8 +492,8 @@ export const companionWildMethods = {
     },
 
     ultSwallowWhole(c, mods) {
-        const e = strongest(this.ultimateTargets(c, 4 + mods.extraRadius).filter(f => this.hasClearLine(c.x, c.y, f.x, f.y)));
-        if (!e) { this.logMessage(`${c.name} snaps at nothing.`, 'log-system'); c.gauge = 100; return; }
+        const e = strongest(this.companionSkillTargets(c, 4 + mods.extraRadius));
+        if (!e) { this.logMessage(`${c.name} snaps at nothing.`, 'log-system'); return false; }
         this.toadPull(c, e);
         if (!alive(e)) return;
         this.releaseHeld(c);

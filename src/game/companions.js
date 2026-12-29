@@ -548,11 +548,12 @@ export const companionMethods = {
         const handler = ULT_HANDLERS[ult.id];
         if (!handler || !this[handler]) return false;
         const mods = this.ultimateMods(who);
+        const gauge = who.gauge;
         who.gauge = 0;
+        if (this[handler](who, mods) === false) { who.gauge = gauge; return false; } // it could not act: nothing is spent
         this.showLoreToast(`${who.icon} ${who.name.toUpperCase()} - ${ult.name.toUpperCase()}!`);
         if (!this.calmMotion()) this.triggerCameraShake(10, 250);
         this.spawnLevelUpParticles();
-        this[handler](who, mods);
         if (mods.heal > 0 && this.player.hp > 0 && this.canPlayerHeal()) {
             const heal = Math.min(this.player.maxHp - this.player.hp, Math.ceil(this.player.maxHp * mods.heal / 100));
             if (heal > 0) { this.player.hp += heal; this.spawnDamageNumber(this.player.x, this.player.y, `+${heal}`, '#34d399'); }
